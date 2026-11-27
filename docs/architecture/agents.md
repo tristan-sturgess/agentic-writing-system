@@ -20,13 +20,15 @@ An unexpected exception leaves the tool and stops the run. `create_agent` does t
 
 On a conflict, the tool reloads and runs the same commit again, as the persistence doc says. A revision belongs to a record, not to the story, so a sibling that wrote a different record causes no conflict at all, and the conflicts that remain are on the record this write is about: a create whose slug a sibling just took, a guard that moved, or an update of a record someone else changed. A create reapplies and mints the next slug. A guard that only moved a revision reapplies. If the writer, or another call, changed the fields of a record this write updates or deletes, the tool returns the error and the record now stored, and does not reapply. The writer's edit stands. If a reapply breaks a Story Bible rule, the refusal is the tool result. The tool makes a bounded number of attempts, then returns the conflict as an error result with the current records. A conflict that survives them means something is writing the same record repeatedly, and the model should read before it writes again.
 
-A write tool passes the source of its commit: `tool`, the conversation's `thread_id` and the agent `run_id` from `runtime.execution_info`, and its own tool-call id from `runtime.tool_call_id`, which the logging doc's tool record also carries. The `run_id` is the one the caller put in the invoke config, as the logging doc says. The persistence doc writes those on the commit record, so the history view can show what one turn changed and the writer can revert that turn. The agent has no revert tool. Undoing is the writer's action on the history, and a tool that could undo would let one turn erase another.
+A write tool passes the source of its commit: `tool`, the conversation's `thread_id` and the agent `run_id` from `runtime.execution_info`, and its own tool-call id from `runtime.tool_call_id`, which the logging doc's tool record also carries. The `run_id` is the one the caller put in the invoke config, as the logging doc says. The persistence doc writes those on the commit record, so the history view can show what one turn changed and the writer can revert that turn.
+
+The agent has a revert tool, so the writer can ask it to undo something instead of finding the commit on the history view. The tool calls the revert in the persistence doc, the one the history view calls, under the same rules: a record edited since is a conflict, and a delete something still names is a refusal, and each is an error result that says what is in the way. The agent's revert is a commit of its turn. It is recorded with source `revert` and the same three ids a `tool` commit carries, so the history shows that the agent undid something, in which turn, and which commits. A revert erases nothing. The commits it undid stay in the history, and reverting the revert puts them back, so the writer can undo a revert the agent got wrong. The tool may undo any commit of this story, the writer's hand edits included, because the writer may ask for any of them to be undone. The story comes from the agent context, as it does for every tool, so the tool cannot reach another story's commits. The agent finds the commits to undo with a read of the history. What that read returns is specified with the tools.
 
 A write tool rejects markup that leaked into a string argument. Version 2 saved field values that still contained the tool-call XML, including a `<parameter>` tag or the tag of a sibling argument concatenated into an earlier string. The check is on the tool, before the commit. A string argument is refused when it contains a tool-call tag. The refusal names the field. The value is not stored. A writer's edit is not checked this way. The writer can type those characters on purpose.
 
 A batch of tool calls from one message may run at the same time. The persistence doc already makes that safe: each call commits its own snapshot, revisions are per record so unrelated writes never conflict, a conflict on the same record reapplies only when that record's fields are unchanged, and a call that names an id a sibling has not created yet is refused with the legal ids. The model sees the sibling's result in the same round and issues the dependent call again. That costs a turn, and only for a dependent batch. This doc keeps that behavior. There is no middleware that serializes every tool call in the process, and there is no middleware that keeps only the first write in a message. Version 2 added both after concurrent calls raced on one in-memory world. The race was the shared object. The gates are not ported.
 
-Read tools do not write. They return stored records, or the in-force view when the question is what holds at a time. A read does not paraphrase a record into a new claim.
+Read tools do not write. They return stored records, the in-force view when the question is what holds at a time, or the story's commits when the question is what changed. A read does not paraphrase a record into a new claim.
 
 A read of story time returns what the service computed: the resolved Event times, the statement times, and the in-force view in [application.md](application.md), which are the results the views draw. The rules are not written a second time for the agent. What a read returns beyond those, such as what is in progress at a time, is designed with the tools.
 
@@ -62,22 +64,25 @@ The base prompt carries these instructions. The wording is the prompt builder's.
 - Use the tools. Do not treat a record as stored until an ordinary tool result says so. A result with status `error` is a refusal. Correct that call. Do not repeat the refused write. Use the ids the tools return.
 - When the world changes, leave the old Property or Assertion in place, adjust its spans, and create a new record. Do not rewrite the old sentence so that it means something else.
 - Keep an agent-written statement concise and narrow. Do not "correct" wording the writer saved unless the writer asks.
+- Revert when the user asks for something to be undone. Read the history first, and undo the commits the user means.
 - Missing information stays unspecified. Do not invent a fact to fill a gap the user did not ask for.
 - Do not create an Event for a detail nothing depends on. A large development is several Events, not one.
 - Locations are Entities. Do not invent routes or travel times.
 
 ### Tools
 
-The toolset is the Story Bible, plus the framing fields on the story. Names can vary. The actions are these.
+The toolset is the Story Bible, plus the framing fields on the story, the story's history, and the revert. Names can vary. The actions are these.
 
 | Action | Commit | What the model supplies | What the tool returns |
 | --- | --- | --- | --- |
 | Read framing, or one record, or a list of one kind | no | An id, when the read is of one record | The stored fields, or the ids and primary text of the list |
 | Read what is in force at a story time | no | The time, and the Entities or Events in question | The in-force view from the Story Bible doc |
+| Read the story's history | no | What narrows the read, specified with the tools | The commits, newest first, each with its id, its source, and what it changed |
 | Set framing fields | yes | The fields to change: `title`, `description`, `premise`, `tone`, `themes`, `writing_style` | The fields now stored |
 | Create a record | yes | The fields of that kind. The kind is which tool, or a discriminator on one tool | The minted id and the stored record |
 | Update a record | yes | The id and the fields of that kind that are changing | The stored record |
 | Delete a record | yes | The id | The refusal and the referring records, when something still names it |
+| Revert commits | yes | The ids of the commits to undo | What the revert changed, or the conflict or refusal and what is in the way |
 
 Each action the model fills has a schema of that record's fields. A create takes the fields of an Entity, a Property, an Assertion, an Event, or an Arc, as one tool per kind or as one tool with a discriminated kind. An update takes the id and the fields of that kind that are changing. A shape the schema rejects fails before the commit. A shape the schema accepts and the Story Bible refuses is the error result above. Tool names can vary.
 

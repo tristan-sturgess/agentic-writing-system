@@ -63,9 +63,9 @@ The first endpoints. The story endpoints, the commit, import, the Event times, t
 | `GET /stories/{story_id}/in-force-stretches` | The stretches of story time in which one Entity's in-force set stays the same, and the statements in each. [The in-force stretches](#the-in-force-stretches) below. |
 | `POST /stories/{story_id}/commits` | One commit. Its source is `user`, or `api` when the body carries a `run_id`. The body is an ordered list of writes: create, update, or delete of one record, or a change to the framing fields or `unit_ids`, each update and delete carrying the revision the frontend loaded. A later write may name what an earlier one created. The three outcomes above. |
 | `GET /stories/{story_id}/history` | The commit records, newest first. Each is the commit record without `user_id` and `story_id`, and each change carries its before and after. No filters. Filters, and grouping by turn, are planned with the turns. [The history](#the-history) below. |
-| `POST /stories/{story_id}/revert` | A revert commit. The body is `{ "commit_ids": [...] }`, with at least one id. The `thread_id` and `run_id` form, for a whole turn, arrives with the turns. One commit; it lands whole or not at all. [The revert](#the-revert) below. |
+| `POST /stories/{story_id}/revert` | A revert commit. The body is `{ "commit_ids": [...] }`, with at least one id, and a `run_id` when a client that is not the app's screens sends it. The form that undoes a whole turn arrives with the turns. One commit; it lands whole or not at all. [The revert](#the-revert) below. |
 | `GET /stories/{story_id}/export` | The story's export document, as the persistence doc defines it. No revisions, no history, no conversations, no application data. |
-| `POST /stories/import` | A new story from an export document. The import is a commit; a refusal is `422` and nothing is created. A schema version that does not match is that refusal. Returns the new story. |
+| `POST /stories/import` | A new story from an export document. The import is a commit; a refusal is `422` and nothing is created. A schema version that does not match is that refusal. Returns the new story. A `run_id` query parameter marks an import a client that is not the app's screens made. |
 
 A per-record read is not needed for the pictures, because `GET /stories/{story_id}` is one consistent snapshot and the frontend edits from it. One may be added when a view wants it; it is a projection of `load`, not a new store operation.
 
@@ -175,7 +175,9 @@ An agent outside the app sends this same body, with the revision it read for eac
 
 The body may also carry `run_id`, a non-empty string the client chooses. It is how a client that is not the app's screens marks its commits. A commit whose body has a `run_id` is recorded with source `api` and that `run_id`. A commit whose body has none is recorded with source `user`, a hand edit. An agent outside the app gives a `run_id` on every commit, and gives the same one to every commit of one piece of work, so the history tells its commits from hand edits and shows what that piece of work changed. The service does not interpret the id. The local install resolves every request to one user, so the body is the only place a request can say where it came from. An empty `run_id` is `400`. A request cannot claim another source: `tool`, `import`, `draft`, `revert`, and `eval` are written by the service's own paths.
 
-The `run_id` field is planned, with the rest of the API's support for an agent outside the app. Until it is built, every commit from this endpoint is `user`.
+A revert and an import take a `run_id` too, with the same meaning, and an empty one is the same `400`. The revert carries it in its body, beside `commit_ids`. The import's body is the story document, which has no place for it, so the import takes it as a query parameter: `POST /stories/import?run_id=...`. The source of those commits stays `revert` and `import`, because the source says what the commit did. The `run_id` on the record says a client of the API made it. A revert or an import with no `run_id` is the writer's. An agent outside the app gives the `run_id` of the piece of work on these as it does on a commit, so everything that piece of work did to a story carries one id.
+
+The `run_id` is planned on all three, with the rest of the API's support for an agent outside the app. Until it is built, every commit from the commit endpoint is `user`, and a revert and an import carry no `run_id`.
 
 A create may carry a `ref`, a label the caller chooses. A later write in the same body names that record as `@label` wherever an id goes: in a field that holds an id, in a list of ids, in a time point's `event_id`, or as the `id` of an `update` or `delete`. The commit puts the minted id in its place before it checks the rules. An `update` or `delete` whose `id` is a ref carries no `revision`, because the record did not exist when the frontend loaded. A label no earlier create in the body carries is a refusal. This is how an Entity and its first Property land in one commit, and how a Narrative Unit is created and placed in `unit_ids` or a `child_ids` list in one commit, which it has to be, because a unit outside every list is refused.
 
@@ -189,11 +191,11 @@ The import does not use refs. Its ids come from the file.
 
 `GET /stories/{story_id}/history` returns a list of the story's commit records, newest first. Each entry is the commit record in the persistence doc without `user_id` and `story_id`: `commit_id`, `committed_at`, `source`, `thread_id`, `run_id`, `tool_call_id`, `reverts`, and `changes`. A change has the record id, the kind, the operation, and the fields before and after, as that doc says. A change on the story row has a null record id and kind `story`.
 
-There are no filters on this read. Filters on source, `thread_id`, `run_id`, and a time range, and grouping by `thread_id` and `run_id`, are planned with the turns. Grouping `api` commits by `run_id` arrives with them. An unknown story is `404`.
+There are no filters on this read. Filters on source, `thread_id`, `run_id`, and a time range, and grouping by `thread_id` and `run_id`, are planned with the turns. Grouping a client's commits by the `run_id` it gave arrives with them. An unknown story is `404`.
 
 #### The revert
 
-The body of `POST /stories/{story_id}/revert` is `{ "commit_ids": [...] }`, with at least one id. An empty list is `400`. A body that names a `thread_id` and a `run_id`, for every commit of one turn, arrives with the turns.
+The body of `POST /stories/{story_id}/revert` is `{ "commit_ids": [...] }`, with at least one id. An empty list is `400`. The body may also carry the client's `run_id`, as [The commit body](#the-commit-body) says. That `run_id` marks the revert itself. It does not choose what is undone. A form that undoes every commit of one turn, named by its `thread_id` and `run_id`, arrives with the turns, and it names the turn in a field of its own, so the two do not share a name.
 
 The named commits are undone newest first, as the persistence doc says, whatever order the ids are given in. The `200` body is the commit body. `created` lists the records the revert recreated, each with its `kind`, its original `id`, and `ref` null.
 

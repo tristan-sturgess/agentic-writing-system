@@ -126,7 +126,9 @@ Commits are listed newest first. Each shows its time, its source, and one line p
 
 Grouping an agent's commits by turn, and reverting a whole turn, arrive with the arc-planning agent. Until then the view lists every commit.
 
-A commit from a client of the API that is not these screens has source `api` and a `run_id`, as [architecture/application.md](architecture/application.md) says. The view names that source once the API records it. It groups those commits by `run_id`, and reverts a group, when it groups an agent's commits by turn.
+A commit from a client of the API that is not these screens has source `api` and a `run_id`, as [architecture/application.md](architecture/application.md) says. A revert or an import that client made keeps its source and carries the `run_id`. The view names the `api` source, and marks a revert or an import that carries a client's `run_id` as that client's, once the API records them. It groups a client's commits by `run_id`, and reverts a group, when it groups an agent's commits by turn.
+
+The app's agent can revert too, when the writer asks it to, as [architecture/agents.md](architecture/agents.md) says. That revert is listed with the turn that made it, and the writer can revert it like any other commit.
 
 ## Screens that are planned
 
