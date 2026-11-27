@@ -61,7 +61,7 @@ The first endpoints. The story endpoints, the commit, import, the Event times, t
 | `GET /stories/{story_id}/statement-times` | Each Property and each Assertion in story time, in the same point shape as the Event times. [Statement times](#statement-times) below. |
 | `GET /stories/{story_id}/in-force` | The Properties and Assertions in force at one query point, with each comparison that did not resolve marked. [The in-force view](#the-in-force-view) below. |
 | `GET /stories/{story_id}/in-force-stretches` | The stretches of story time in which one Entity's in-force set stays the same, and the statements in each. [The in-force stretches](#the-in-force-stretches) below. |
-| `POST /stories/{story_id}/commits` | One commit, source `user`. The body is an ordered list of writes: create, update, or delete of one record, or a change to the framing fields or `unit_ids`, each update and delete carrying the revision the frontend loaded. A later write may name what an earlier one created. The three outcomes above. |
+| `POST /stories/{story_id}/commits` | One commit. Its source is `user`, or `api` when the body carries a `run_id`. The body is an ordered list of writes: create, update, or delete of one record, or a change to the framing fields or `unit_ids`, each update and delete carrying the revision the frontend loaded. A later write may name what an earlier one created. The three outcomes above. |
 | `GET /stories/{story_id}/history` | The commit records, newest first. Each is the commit record without `user_id` and `story_id`, and each change carries its before and after. No filters. Filters, and grouping by turn, are planned with the turns. [The history](#the-history) below. |
 | `POST /stories/{story_id}/revert` | A revert commit. The body is `{ "commit_ids": [...] }`, with at least one id. The `thread_id` and `run_id` form, for a whole turn, arrives with the turns. One commit; it lands whole or not at all. [The revert](#the-revert) below. |
 | `GET /stories/{story_id}/export` | The story's export document, as the persistence doc defines it. No revisions, no history, no conversations, no application data. |
@@ -171,6 +171,12 @@ The body of `POST /stories/{story_id}/commits` is `{ "writes": [...] }`, at leas
 
 `revision` is the one the frontend loaded for that record or for the story. If the stored revision is different, or the record is gone, the commit is a conflict.
 
+An agent outside the app sends this same body, with the revision it read for each record it updates or deletes. There is no form of the endpoint that leaves the revision out. An outside agent holds what it read between requests, as the frontend does, and a write with no revision would replace a hand edit made in between without either side being told. The app's own tools use the same commit and differ only in where the revision comes from: a tool takes none from the model, and guards with the revisions of the snapshot it loaded for that call, as [agents.md](agents.md) says.
+
+The body may also carry `run_id`, a non-empty string the client chooses. It is how a client that is not the app's screens marks its commits. A commit whose body has a `run_id` is recorded with source `api` and that `run_id`. A commit whose body has none is recorded with source `user`, a hand edit. An agent outside the app gives a `run_id` on every commit, and gives the same one to every commit of one piece of work, so the history tells its commits from hand edits and shows what that piece of work changed. The service does not interpret the id. The local install resolves every request to one user, so the body is the only place a request can say where it came from. An empty `run_id` is `400`. A request cannot claim another source: `tool`, `import`, `draft`, `revert`, and `eval` are written by the service's own paths.
+
+The `run_id` field is planned, with the rest of the API's support for an agent outside the app. Until it is built, every commit from this endpoint is `user`.
+
 A create may carry a `ref`, a label the caller chooses. A later write in the same body names that record as `@label` wherever an id goes: in a field that holds an id, in a list of ids, in a time point's `event_id`, or as the `id` of an `update` or `delete`. The commit puts the minted id in its place before it checks the rules. An `update` or `delete` whose `id` is a ref carries no `revision`, because the record did not exist when the frontend loaded. A label no earlier create in the body carries is a refusal. This is how an Entity and its first Property land in one commit, and how a Narrative Unit is created and placed in `unit_ids` or a `child_ids` list in one commit, which it has to be, because a unit outside every list is refused.
 
 The `200` body has the `commit_id`, the new `revision` of each record the commit created or updated, the story's new `revision` when the commit changed the story's own fields, the ids it deleted, and a `created` list with the `kind`, the minted `id`, and the `ref` of each create, in order. A commit whose writes leave the story as it was writes no commit record, and returns `200` with a null `commit_id`.
@@ -183,7 +189,7 @@ The import does not use refs. Its ids come from the file.
 
 `GET /stories/{story_id}/history` returns a list of the story's commit records, newest first. Each entry is the commit record in the persistence doc without `user_id` and `story_id`: `commit_id`, `committed_at`, `source`, `thread_id`, `run_id`, `tool_call_id`, `reverts`, and `changes`. A change has the record id, the kind, the operation, and the fields before and after, as that doc says. A change on the story row has a null record id and kind `story`.
 
-There are no filters on this read. Filters on source, `thread_id`, `run_id`, and a time range, and grouping by `thread_id` and `run_id`, are planned with the turns. An unknown story is `404`.
+There are no filters on this read. Filters on source, `thread_id`, `run_id`, and a time range, and grouping by `thread_id` and `run_id`, are planned with the turns. Grouping `api` commits by `run_id` arrives with them. An unknown story is `404`.
 
 #### The revert
 

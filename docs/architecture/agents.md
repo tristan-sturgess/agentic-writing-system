@@ -4,6 +4,8 @@ This is how an agent changes the Story Bible, and what the first workflow does. 
 
 ## What an agent may change
 
+This doc is about the agents the app runs. An agent outside the app is a client of the API. It reads and changes a story through the story endpoints, under the contract in [application.md](application.md), and of what follows only the Story Bible rules that every commit checks apply to it.
+
 An agent reads and writes the Story Bible only through tools. It does not receive a live story object, and it does not edit the stored document by any other path. A user edit uses the same commit the tools use. The two paths differ in who calls the commit, not in the rules the commit checks.
 
 The story and the user come from the agent context the logging doc passes on the invoke. The tool reads them from `runtime.context`. They are not arguments the model supplies. A tool argument that named a story would let the model write a story this conversation does not belong to.

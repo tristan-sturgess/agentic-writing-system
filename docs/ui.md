@@ -126,6 +126,8 @@ Commits are listed newest first. Each shows its time, its source, and one line p
 
 Grouping an agent's commits by turn, and reverting a whole turn, arrive with the arc-planning agent. Until then the view lists every commit.
 
+A commit from a client of the API that is not these screens has source `api` and a `run_id`, as [architecture/application.md](architecture/application.md) says. The view names that source once the API records it. It groups those commits by `run_id`, and reverts a group, when it groups an agent's commits by turn.
+
 ## Screens that are planned
 
 These are required by other docs, and none is built. Each gets a section or a doc here before it is built, and nothing about its layout is decided yet. [build-sequence.md](build-sequence.md) places each one.

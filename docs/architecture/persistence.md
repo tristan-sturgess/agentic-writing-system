@@ -98,6 +98,8 @@ The screen holds the user's edit until the commit succeeds. The stored story cha
 
 A user edit and an agent write use this same commit. Version 2 gave rollback to tool calls only.
 
+An agent outside the app is a caller like the screen. Its updates and deletes carry the revisions it read, and a conflict returns the rows that moved, as [application.md](application.md) says. Its commit is recorded with source `api` and the `run_id` it gave.
+
 ### Tool calls on one story
 
 Version 2 ran the tool calls of one model message at the same time, against one in-memory world. A later call in the batch could name a record an earlier call had not created yet, or could validate against a half-updated story. The mitigation serialized every tool call in the process. That was correct, and it gave up every other kind of parallelism.
@@ -127,8 +129,8 @@ Every save writes one commit record, in the same transaction as the rows it chan
 | `commit_id` | Key. Assigned by the store. |
 | `story_id`, `user_id` | The story and the acting user. |
 | `committed_at` | When the save landed. |
-| `source` | `user`, `tool`, `import`, `draft`, `revert`, or `eval`. |
-| `thread_id`, `run_id`, `tool_call_id` | For `tool` and `draft`: the conversation, the agent run that is the turn, and the id the model gave the tool call, which the logging doc's `tool_call` record also carries. Empty for the others. For `eval`, the evaluation run's `workflow_run_id` is in `run_id`. |
+| `source` | `user`, `tool`, `api`, `import`, `draft`, `revert`, or `eval`. `user` is a hand edit on the app's screens. `api` is a commit from any other client of the API, such as an agent outside the app. |
+| `thread_id`, `run_id`, `tool_call_id` | For `tool` and `draft`: the conversation, the agent run that is the turn, and the id the model gave the tool call, which the logging doc's `tool_call` record also carries. Empty for the others. For `eval`, the evaluation run's `workflow_run_id` is in `run_id`. For `api`, `run_id` is the id the client gave for the piece of work the commit belongs to, and the other two are empty. |
 | `reverts` | For `revert`: the commit ids this one undid. Empty otherwise. |
 | `changes` | One entry per record the save created, updated, or deleted, in the order the writes were applied. |
 
@@ -136,7 +138,7 @@ A change entry has the record id, the kind, the operation, the fields before, an
 
 The before-image is taken from the row the save read to check its revision, inside the transaction, so it is the state the write replaced and not a later one. That read already happens. Keeping what it returned is the whole cost.
 
-A turn's changes are the `tool` commits with that `thread_id` and `run_id`. The write tool passes those from the agent context and from its own tool-call id, as the agents doc says. The call log records what the model asked and what the tool answered; this record is what the story did. The two are joined by `tool_call_id`.
+A turn's changes are the `tool` commits with that `thread_id` and `run_id`. One piece of an outside agent's work is the `api` commits with one `run_id`. The write tool passes those from the agent context and from its own tool-call id, as the agents doc says. The call log records what the model asked and what the tool answered; this record is what the story did. The two are joined by `tool_call_id`.
 
 ### Revert
 
