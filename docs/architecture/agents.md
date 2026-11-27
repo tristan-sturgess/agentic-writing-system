@@ -32,6 +32,8 @@ Read tools do not write. They return stored records, the in-force view when the 
 
 A read of story time returns what the service computed: the resolved Event times, the statement times, and the in-force view in [application.md](application.md), which are the results the views draw. The rules are not written a second time for the agent. What a read returns beyond those, such as what is in progress at a time, is designed with the tools.
 
+An order between two Events is stored on one of them, as [story-bible.md](../story-bible.md) says. A read of an Event returns the order spans it holds and the order spans on other Events that name it, each read from this Event's side, so the agent sees the order whichever Event it asked for. The agent then has no reason to write the order a second time on the other Event, which the Story Bible refuses as a cycle. When it does, the refusal says the order is already recorded and names the Event that holds it. The shape of this is specified with the tools.
+
 ## The arc-planning chat
 
 The first workflow is the chat agent. It is one `create_agent` agent, built by the shared agent builder, on the registry node `chat`. Its default role is `orchestration`. The conversation it runs in is the LangGraph thread from the persistence doc. The logging context is `workflow` `chat`, `node_id` `chat`, and that thread's id. `workflow_run_id` stays empty, because the agent is the run.
@@ -66,6 +68,8 @@ The base prompt carries these instructions. The wording is the prompt builder's.
 - Keep an agent-written statement concise and narrow. Do not "correct" wording the writer saved unless the writer asks.
 - Revert when the user asks for something to be undone. Read the history first, and undo the commits the user means.
 - Missing information stays unspecified. Do not invent a fact to fill a gap the user did not ask for.
+- Give an Event the time the description supports and no more. A date is a timestamp. The same moment as another Event starts or ends is that Event as a time point. An order with no time, such as "later" or "before the wedding", is an `after` or a `before` span. Do not invent a date to place an Event, and do not use another Event as a time point when the description only gives an order. With nothing to go on, leave `when` empty.
+- Write an order once, on one of the two Events. A read of either Event shows it.
 - Do not create an Event for a detail nothing depends on. A large development is several Events, not one.
 - Locations are Entities. Do not invent routes or travel times.
 
@@ -96,7 +100,7 @@ A note about the page or record the user currently has open is a content block o
 
 The workspace shows one conversation on a story: the latest. The writer can start a new one, and it becomes the one shown. The store keeps the earlier conversations, and the agent runs on the conversation it was given. A list of the earlier ones, with a way to reopen one, waits in [future-work.md](../future-work.md).
 
-A new conversation is how the writer resets what the agent carries from earlier turns. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 4 in [open-questions.md](../open-questions.md).
+A new conversation is how the writer resets what the agent carries from earlier turns. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 3 in [open-questions.md](../open-questions.md).
 
 ## Cancellation
 
@@ -142,4 +146,4 @@ The turn stream carries the assistant text and the tool calls and results as typ
 
 ## What stays open
 
-[open-questions.md](../open-questions.md) holds the choices this doc has to close for the arc chat: whether a model call retries and with what settings, how long a conversation thread may grow, and, with the Story Bible doc, how the agent places an Event that comes after another when no time is given. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says.
+[open-questions.md](../open-questions.md) holds the choices this doc has to close for the arc chat: whether a model call retries and with what settings, and how long a conversation thread may grow. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says.

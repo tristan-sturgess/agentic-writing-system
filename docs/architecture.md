@@ -73,7 +73,7 @@ The frontend framework is decided: React and TypeScript, built by Vite, with Man
 
 The application layer is decided as the Python API, and the application doc states it and the frontend build. The subsystem docs already say what that API must call and must not touch, and the application doc gives its own shape: a chat turn is a job with a durable turn row and a stop the running turn reads at each superstep boundary; the stream is typed events over SSE with an in-process replay buffer; and the heartbeat, retention, turn task, and evaluation runner all run in the service process, locally and hosted. Authentication is placed at the API edge, with the hosted mechanism left as an adapter behind that step, to be chosen when hosting is built. The story endpoints are built from that doc.
 
-Four decisions are open, and the arc-planning agent needs each of them: whether an Event can be placed after another with no time given, which LangChain integration reaches OpenRouter, whether a model call retries, and how long a conversation thread may grow.
+Three decisions are open, and the arc-planning agent needs each of them: which LangChain integration reaches OpenRouter, whether a model call retries, and how long a conversation thread may grow.
 
 Restart durability for a workflow and the later candidate exploration and character queries wait in the future work doc. Nothing in the proof of concept needs them. There is no review gate before a commit: the writer's review is the history view and its revert, as [architecture/agents.md](architecture/agents.md) says.
 

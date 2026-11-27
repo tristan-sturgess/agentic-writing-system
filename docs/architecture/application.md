@@ -75,7 +75,7 @@ The story read, the import, the export, and an evaluation's bible copies use one
 
 | Field | Contents |
 | --- | --- |
-| `schema_version` | The version of this shape. `1`. |
+| `schema_version` | The version of this shape. `1`. The order spans do not change it. They add kinds of span to `when`, a document written before them is still valid, and a new version would make the import refuse every export made so far. |
 | `title`, `description`, `premise`, `tone`, `themes`, `writing_style` | The framing fields. Each is text, and each may be empty. |
 | `unit_ids` | The top-level Narrative Units in reading order. |
 | `entities`, `properties`, `assertions`, `events`, `units`, `arcs` | One list per kind of record, each record with the fields [story-bible.md](../story-bible.md) gives that kind. |
@@ -90,9 +90,9 @@ The service resolves story time, and the frontend lays the result out. The reaso
 
 The Story Bible layer resolves each Event's spans from one `load`, by the rules in [story-bible.md](../story-bible.md), and `GET /stories/{story_id}/event-times` returns the result. The timeline in [ui/timeline.md](../ui/timeline.md) draws from it, and the agent's read tool that tells it when Events happen returns the same result. The frontend does not resolve a time point itself.
 
-The body is `{ "events": [...] }`, one entry for each Event, in the order the story document lists them. An entry has the Event's `id` and its `spans`, one for each span in the Event's `when` list, in the stored order. An Event with an empty `when` has an empty `spans`.
+The body is `{ "events": [...], "untimed_order": [...] }`. `events` has one entry for each Event, in the order the story document lists them. An entry has the Event's `id` and its `spans`, one for each span in the Event's `when` list, in the stored order. An Event with an empty `when` has an empty `spans`. `untimed_order` is described under [Events with an order and no time](#events-with-an-order-and-no-time) below.
 
-A span has its `kind` and one entry for each point it stores: `at` on an `at` span, and `start` and `end` on a `range`. A bound the span does not store is absent here too. Each point has:
+A span has its `kind` and one entry for each point it stores: `at` on an `at` span, `start` and `end` on a `range`, `after` on an `after` span, and `before` on a `before` span. A bound the span does not store is absent here too. Each point has:
 
 | Field | Contents |
 | --- | --- |
@@ -107,11 +107,21 @@ The reason codes follow the Story Bible doc's rule for a time point that names a
 
 | Code | The chain stopped at an Event that |
 | --- | --- |
-| `no_time` | Has an empty `when`. |
-| `several_spans` | Has more than one span, so it has no single start or end. |
+| `no_time` | Has no time span: an empty `when`, or only order spans. |
+| `several_spans` | Has more than one time span, so it has no single start or end. |
 | `bound_absent` | Is a period whose `start` or `end`, whichever the point means, is not recorded. |
 
 The result is computed on each request and is not stored. It has no revision. The frontend loads it with the story and loads both again after a commit. An unknown story is `404`.
+
+##### Events with an order and no time
+
+An order span, `after` or `before`, is in `spans` like any other span, and its point is read by the same rules. With no stored `edge`, a point that names an Event is read as that Event's end on an `after` span and as its start on a `before` span, as the Story Bible doc says. The `timestamp` on that point is the time the Event does not start before, or does not end after. It is not a time the Event has, and a reader does not place the Event there.
+
+`untimed_order` lists the ids of the Events that have no time span and that an order span connects: each one holds an order span, or is named by one. They are in an order that breaks none of the story's order spans, followed through any Event between them, dated or not. Where the spans leave two of them unordered, they are in the order the story document lists them. An Event with an empty `when` that no order span names is not in the list.
+
+The service computes this list for the same reason it resolves a time point. The timeline draws it, and an agent's read of the order of Events returns it, so the order is worked out once.
+
+The order spans and `untimed_order` are planned. Until they are built, the body is `{ "events": [...] }` and a span is an `at` or a `range`.
 
 #### Statement times
 
@@ -183,7 +193,7 @@ A create may carry a `ref`, a label the caller chooses. A later write in the sam
 
 The `200` body has the `commit_id`, the new `revision` of each record the commit created or updated, the story's new `revision` when the commit changed the story's own fields, the ids it deleted, and a `created` list with the `kind`, the minted `id`, and the `ref` of each create, in order. A commit whose writes leave the story as it was writes no commit record, and returns `200` with a null `commit_id`.
 
-The `422` body has a message and a list of problems. Each problem has a code, a message, and what applies of: the record and the field, the position of the write, the ids at fault, the legal ids for that kind, and the referring records. The `409` body lists the rows that moved, each with its current fields and revision, or marked as gone.
+The `422` body has a message and a list of problems. Each problem has a code, a message, and what applies of: the record and the field, the position of the write, the ids at fault, the legal ids for that kind, and the referring records. A problem can be on a record the body did not write. An order span on one Event can be contradicted by a new date on another, and the problem then names the Event that holds the span, with the Events on the chain between the two timestamps as the ids at fault and both timestamps in the message. The `409` body lists the rows that moved, each with its current fields and revision, or marked as gone.
 
 The import does not use refs. Its ids come from the file.
 
@@ -364,4 +374,4 @@ The frontend does own rendering: the views in [ui.md](../ui.md), the structured 
 
 These wait until after the proof of concept, and [future-work.md](../future-work.md) holds them. The hosted authentication mechanism is an adapter behind the edge described above and is chosen when hosting is built. A workflow that survives a restart is the condition for a worker and for an out-of-process stream buffer; this doc revises with the persistence doc when that is needed. Fanning the stream across replicas waits with hosting. A list of a story's earlier conversations is a frontend addition over `GET /stories/{story_id}/conversations`.
 
-Whether a model call retries is question 3 in [open-questions.md](../open-questions.md). A retry middleware, if there is one, joins the builder's list in [Starting a turn](#starting-a-turn).
+Whether a model call retries is question 2 in [open-questions.md](../open-questions.md). A retry middleware, if there is one, joins the builder's list in [Starting a turn](#starting-a-turn).
