@@ -60,7 +60,14 @@ function addSpans(
   spans: Span[],
 ) {
   for (const span of spans) {
-    const points = span.kind === 'at' ? [span.at] : [span.start, span.end]
+    const points =
+      span.kind === 'at'
+        ? [span.at]
+        : span.kind === 'range'
+          ? [span.start, span.end]
+          : span.kind === 'after'
+            ? [span.after]
+            : [span.before]
     for (const point of points) {
       if (point && 'event_id' in point) add(from, point.event_id, 'when')
     }

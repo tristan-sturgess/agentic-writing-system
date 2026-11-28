@@ -324,6 +324,58 @@
           "end": { "event_id": "event_the_oath", "edge": "end" }
         }
       ]
+    },
+    {
+      "id": "event_the_letter",
+      "title": "The letter",
+      "description": "A letter arrives after the feast. No one writes down the hour.",
+      "entity_ids": ["entity_queen_maret"],
+      "when": [
+        {
+          "kind": "after",
+          "after": { "event_id": "event_the_feast" }
+        }
+      ]
+    },
+    {
+      "id": "event_the_reply",
+      "title": "The reply",
+      "description": "The reply is sent after the letter, and still no hour is written down.",
+      "entity_ids": ["entity_queen_maret"],
+      "when": [
+        {
+          "kind": "after",
+          "after": { "event_id": "event_the_letter" }
+        }
+      ]
+    },
+    {
+      "id": "event_the_summons",
+      "title": "The summons",
+      "description": "A summons that has to be answered before the coronation, with no date of its own.",
+      "entity_ids": ["entity_queen_maret"],
+      "when": [
+        {
+          "kind": "before",
+          "before": { "event_id": "event_the_coronation" }
+        }
+      ]
+    },
+    {
+      "id": "event_the_second_toast",
+      "title": "The second toast",
+      "description": "A second toast, a minute after the first, which the story also says comes after the toast.",
+      "entity_ids": ["entity_queen_maret", "entity_the_hall"],
+      "when": [
+        {
+          "kind": "at",
+          "at": { "timestamp": "1012-11-03T21:01" }
+        },
+        {
+          "kind": "after",
+          "after": { "event_id": "event_the_toast" }
+        }
+      ]
     }
   ],
   "units": [],
@@ -350,7 +402,8 @@
         "event_the_ride",
         "event_the_dance",
         "event_the_argument",
-        "event_the_toast"
+        "event_the_toast",
+        "event_the_letter"
       ]
     },
     {

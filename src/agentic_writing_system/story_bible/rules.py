@@ -10,9 +10,11 @@ from pydantic import BaseModel, ConfigDict
 from agentic_writing_system.story_bible.records import (
     DOCUMENT_LISTS,
     PRIMARY_TEXT_FIELDS,
+    AfterSpan,
     Arc,
     Assertion,
     AtSpan,
+    BeforeSpan,
     Event,
     EventPoint,
     NarrativeUnit,
@@ -22,6 +24,7 @@ from agentic_writing_system.story_bible.records import (
     RecordKind,
     Span,
     StoryDocument,
+    TimePoint,
     TimestampPoint,
     timestamp_value,
 )
@@ -40,6 +43,7 @@ RuleProblemCode = Literal[
     "duplicate_in_list",
     "range_start_after_end",
     "at_needs_edge",
+    "order_span_not_on_event",
     "span_cycle",
 ]
 
@@ -89,21 +93,24 @@ def _append_unique(ids: list[str], value: str) -> None:
         ids.append(value)
 
 
+def _event_points(span: Span) -> list[EventPoint]:
+    candidates: list[TimePoint | None]
+    if isinstance(span, AtSpan):
+        candidates = [span.at]
+    elif isinstance(span, RangeSpan):
+        candidates = [span.start, span.end]
+    elif isinstance(span, AfterSpan):
+        candidates = [span.after]
+    else:
+        candidates = [span.before]
+    return [point for point in candidates if isinstance(point, EventPoint)]
+
+
 def _event_ids_in_when(when: Iterable[Span]) -> list[str]:
     result: list[str] = []
     for span in when:
-        points: list[EventPoint | None] = []
-        if isinstance(span, AtSpan):
-            if isinstance(span.at, EventPoint):
-                points.append(span.at)
-        elif isinstance(span, RangeSpan):
-            if span.start is not None and isinstance(span.start, EventPoint):
-                points.append(span.start)
-            if span.end is not None and isinstance(span.end, EventPoint):
-                points.append(span.end)
-        for pt in points:
-            if pt is not None:
-                _append_unique(result, pt.event_id)
+        for point in _event_points(span):
+            _append_unique(result, point.event_id)
     return result
 
 
@@ -638,6 +645,105 @@ def _find_at_spans_that_need_an_edge(document: StoryDocument) -> list[Problem]:
     return problems
 
 
+def _find_order_spans_not_on_events(document: StoryDocument) -> list[Problem]:
+    """An order span records an order, and only an Event holds one.
+
+    A Property or an Assertion says when a claim holds. The refusal names the
+    record, the span's position, and the Event that span names when it names one.
+    """
+    problems: list[Problem] = []
+    for record in _all_records(document):
+        if not isinstance(record, (Property, Assertion)):
+            continue
+        for index, span in enumerate(record.when):
+            if not isinstance(span, (AfterSpan, BeforeSpan)):
+                continue
+            point = span.after if isinstance(span, AfterSpan) else span.before
+            named = (
+                f" that names {point.event_id}" if isinstance(point, EventPoint) else ""
+            )
+            article = "an" if isinstance(span, AfterSpan) else "a"
+            problems.append(
+                Problem(
+                    code="order_span_not_on_event",
+                    message=(
+                        f"{record.id} has {article} {span.kind} span in when "
+                        f"at position {index}{named}. "
+                        f"An order span is only on an Event."
+                    ),
+                    record_id=record.id,
+                    field="when",
+                    ids=[point.event_id] if isinstance(point, EventPoint) else [],
+                )
+            )
+    return problems
+
+
+def _order_edge(span: AfterSpan | BeforeSpan) -> Literal["start", "end"] | None:
+    """The end an order span names. A missing edge is the range default."""
+    point = span.after if isinstance(span, AfterSpan) else span.before
+    if not isinstance(point, EventPoint):
+        return None
+    if point.edge is not None:
+        return point.edge
+    return "end" if isinstance(span, AfterSpan) else "start"
+
+
+def _spans_naming(event: Event, other_id: str) -> list[AfterSpan | BeforeSpan] | None:
+    """Order spans on `event` that name `other_id`.
+
+    None when some other kind of span names it too, so the cycle is not one
+    order written on both Events.
+    """
+    found: list[AfterSpan | BeforeSpan] = []
+    for span in event.when:
+        if other_id not in [point.event_id for point in _event_points(span)]:
+            continue
+        if not isinstance(span, (AfterSpan, BeforeSpan)):
+            return None
+        found.append(span)
+    return found
+
+
+def _same_recorded_order(left: Event, right: Event) -> bool:
+    """True when the two Events state one precedence, one `before` and one `after`.
+
+    Defaults count: `after` with no edge is the named Event's end, and `before`
+    with no edge is its start. Edges that name different ends are a different
+    cycle, not the same order written twice.
+    """
+    left_spans = _spans_naming(left, right.id)
+    right_spans = _spans_naming(right, left.id)
+    if left_spans is None or right_spans is None:
+        return False
+    if len(left_spans) != 1 or len(right_spans) != 1:
+        return False
+    one, two = left_spans[0], right_spans[0]
+    if isinstance(one, BeforeSpan) and isinstance(two, AfterSpan):
+        return _order_edge(one) == "start" and _order_edge(two) == "end"
+    if isinstance(one, AfterSpan) and isinstance(two, BeforeSpan):
+        return _order_edge(one) == "end" and _order_edge(two) == "start"
+    return False
+
+
+def _already_recorded_on(
+    event_id: str, chain: list[str], events: dict[str, Event]
+) -> str | None:
+    """The other Event, when this cycle is one order written on both."""
+    if len(chain) != 3 or chain[0] != event_id or chain[2] != event_id:
+        return None
+    other_id = chain[1]
+    if other_id == event_id:
+        return None
+    event = events.get(event_id)
+    other = events.get(other_id)
+    if event is None or other is None:
+        return None
+    if not _same_recorded_order(event, other):
+        return None
+    return other_id
+
+
 def _span_cycle_chain(event_id: str, events: dict[str, Event]) -> list[str] | None:
     start = events.get(event_id)
     if start is None:
@@ -672,19 +778,28 @@ def _find_span_cycles(document: StoryDocument) -> list[Problem]:
     problems: list[Problem] = []
     for event in document.events:
         chain = _span_cycle_chain(event.id, events)
-        if chain is not None:
-            problems.append(
-                Problem(
-                    code="span_cycle",
-                    message=(
-                        f"{event.id} uses Events as time points that lead back "
-                        f"to it: {' > '.join(chain)}."
-                    ),
-                    record_id=event.id,
-                    field="when",
-                    ids=chain,
-                )
+        if chain is None:
+            continue
+        other = _already_recorded_on(event.id, chain, events)
+        if other is None:
+            message = (
+                f"{event.id} uses Events as time points that lead back "
+                f"to it: {' > '.join(chain)}."
             )
+        else:
+            message = (
+                f"The order between {event.id} and {other} is already "
+                f"recorded on {other}."
+            )
+        problems.append(
+            Problem(
+                code="span_cycle",
+                message=message,
+                record_id=event.id,
+                field="when",
+                ids=chain,
+            )
+        )
     return problems
 
 
@@ -781,6 +896,7 @@ def check_document(
     problems.extend(_find_duplicates_in_lists(document))
     problems.extend(_find_ranges_that_start_after_they_end(document))
     problems.extend(_find_at_spans_that_need_an_edge(document))
+    problems.extend(_find_order_spans_not_on_events(document))
     problems.extend(_find_span_cycles(document))
 
     return problems

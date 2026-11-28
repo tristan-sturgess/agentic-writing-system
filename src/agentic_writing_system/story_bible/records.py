@@ -117,8 +117,22 @@ class RangeSpan(BaseModel):
     end: TimePoint | None = None
 
 
+class AfterSpan(BaseModel):
+    model_config = _FORBID
+
+    kind: Literal["after"] = "after"
+    after: TimePoint
+
+
+class BeforeSpan(BaseModel):
+    model_config = _FORBID
+
+    kind: Literal["before"] = "before"
+    before: TimePoint
+
+
 Span = Annotated[
-    AtSpan | RangeSpan,
+    AtSpan | RangeSpan | AfterSpan | BeforeSpan,
     Field(discriminator="kind"),
 ]
 

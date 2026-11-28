@@ -29,4 +29,10 @@ test('a when list is written as span text', () => {
       index,
     ),
   ).toBe('from 1921-06-14 03:15')
+  expect(
+    formatFieldValue({ kind: 'after', after: { event_id: 'event_arrival' } }, index),
+  ).toBe('after “Arrival”')
+  expect(
+    formatFieldValue({ kind: 'before', before: { timestamp: '1921-06-10' } }, index),
+  ).toBe('before 1921-06-10')
 })

@@ -188,7 +188,7 @@ function PanelBody({
           }}
         />
       ) : found ? (
-        <StoredFields story={story} recordId={recordId} index={index} />
+        <StoredFields story={story} recordId={recordId} index={index} onSelect={onSelect} />
       ) : (
         <Empty>There is no record with this id in the story.</Empty>
       )}
@@ -328,10 +328,12 @@ function StoredFields({
   story,
   index,
   recordId,
+  onSelect,
 }: {
   story: Story
   index: RecordIndex
   recordId: string
+  onSelect: SelectRecord
 }) {
   const entity = story.entities.find((item) => item.id === recordId)
   if (entity) {
@@ -351,6 +353,7 @@ function StoredFields({
       <Stack gap="xs">
         {event.description && <Prose>{event.description}</Prose>}
         <When spans={event.when} index={index} empty="Time unspecified" />
+        <OrdersHeldElsewhere story={story} eventId={event.id} index={index} onSelect={onSelect} />
       </Stack>
     )
   }
@@ -374,6 +377,61 @@ function StoredFields({
     )
   }
   return null
+}
+
+/**
+ * An order stored on another Event, read from this side. Editing this Event
+ * does not write a second copy; the span stays on the Event that holds it.
+ */
+function OrdersHeldElsewhere({
+  story,
+  eventId,
+  index,
+  onSelect,
+}: {
+  story: Story
+  eventId: string
+  index: RecordIndex
+  onSelect: SelectRecord
+}) {
+  const orders = ordersHeldElsewhere(story, eventId)
+  if (orders.length === 0) return null
+  return (
+    <Stack gap={2}>
+      {orders.map((order) => (
+        <Text key={`${order.holderId}-${order.direction}-${order.position}`} size="sm">
+          Comes {order.direction}{' '}
+          <RecordLink id={order.holderId} onSelect={onSelect}>
+            {labelOf(index, order.holderId)}
+          </RecordLink>
+          . This span is edited on{' '}
+          <RecordLink id={order.holderId} onSelect={onSelect}>
+            {labelOf(index, order.holderId)}
+          </RecordLink>
+          .
+        </Text>
+      ))}
+    </Stack>
+  )
+}
+
+function ordersHeldElsewhere(
+  story: Story,
+  eventId: string,
+): { holderId: string; direction: 'before' | 'after'; position: number }[] {
+  const found: { holderId: string; direction: 'before' | 'after'; position: number }[] = []
+  for (const event of story.events) {
+    if (event.id === eventId) continue
+    event.when.forEach((span, position) => {
+      if (span.kind === 'after' && 'event_id' in span.after && span.after.event_id === eventId) {
+        found.push({ holderId: event.id, direction: 'before', position })
+      }
+      if (span.kind === 'before' && 'event_id' in span.before && span.before.event_id === eventId) {
+        found.push({ holderId: event.id, direction: 'after', position })
+      }
+    })
+  }
+  return found
 }
 
 function ReferenceGroups({

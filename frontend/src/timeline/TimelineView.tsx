@@ -13,7 +13,7 @@ import {
   UnstyledButton,
   type NativeSelectProps,
 } from '@mantine/core'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 
 import {
@@ -38,6 +38,8 @@ import {
   type MarkEndpoint,
   type PlacedEvent,
   type TimeSelection,
+  type OrderedEntry,
+  type OrderRelation,
   type TimelineLayout,
   type UnplacedEntry,
   type UnplacedReason,
@@ -71,7 +73,9 @@ export function TimelineView() {
     // The layout renders this view before the story has loaded, and passes no
     // context. There is nothing to ask the service for until a story id exists.
     // `updatedAt` is part of the load so a save, which changes it, fetches again.
-    if (storyId === '' || updatedAt === '') return Promise.resolve({ events: [] })
+    if (storyId === '' || updatedAt === '') {
+      return Promise.resolve({ events: [], untimed_order: [] })
+    }
     return getEventTimes(storyId)
   }, [storyId, updatedAt])
   const times = useLoad(load)
@@ -603,7 +607,7 @@ function EventHeading({
   related: boolean
   dimmed: boolean
   onSelect: (id: string) => void
-  note?: string
+  note?: ReactNode
 }) {
   return (
     <Group gap={6} wrap="wrap" align="baseline" style={{ opacity: dimmed ? 0.35 : 1 }}>
@@ -815,7 +819,9 @@ function Unplaced({
       text: () => 'The start is after the end.',
     },
   ]
-  if (groups.every((group) => group.entries.length === 0)) return null
+  if (groups.every((group) => group.entries.length === 0) && layout.ordered.length === 0) {
+    return null
+  }
   return (
     <Stack gap="sm">
       <Title order={3}>Events with no place</Title>
@@ -842,7 +848,68 @@ function Unplaced({
           </div>
         ),
       )}
+      {layout.ordered.length > 0 && (
+        <div>
+          <Text fw={600} size="sm">
+            Ordered, with no time
+          </Text>
+          <Stack gap={4} mt={4}>
+            {layout.ordered.map((entry) => (
+              <EventHeading
+                key={entry.eventId}
+                eventId={entry.eventId}
+                name={name}
+                selected={entry.eventId === selectedId}
+                related={false}
+                dimmed={isDimmed(entry.eventId, shown, highlightIds)}
+                onSelect={onSelect}
+                note={orderNote(entry, name, onSelect)}
+              />
+            ))}
+          </Stack>
+        </div>
+      )}
     </Stack>
+  )
+}
+
+function orderNote(
+  entry: OrderedEntry,
+  name: (id: string) => string,
+  onSelect: (id: string) => void,
+): ReactNode {
+  const parts = [
+    ...entry.after.map((relation) => ({ word: 'after', relation })),
+    ...entry.before.map((relation) => ({ word: 'before', relation })),
+  ]
+  if (parts.length === 0) return 'The story records an order and no time.'
+  return parts.map((part, index) => (
+    <Text span key={`${part.word}-${part.relation.eventId ?? part.relation.written}-${index}`}>
+      {index === 0 ? '' : '; '}
+      {part.word} {relationPhrase(part.relation, name, onSelect)}
+    </Text>
+  ))
+}
+
+function relationPhrase(
+  relation: OrderRelation,
+  name: (id: string) => string,
+  onSelect: (id: string) => void,
+): ReactNode {
+  if (!relation.eventId) {
+    return (relation.written ?? relation.timestamp ?? '').replace('T', ' ')
+  }
+  const title = `“${name(relation.eventId)}”`
+  const label =
+    relation.edge === 'start' || relation.edge === 'end' ? `the ${relation.edge} of ${title}` : title
+  const time = relation.timestamp ? ` (${relation.timestamp.replace('T', ' ')})` : ''
+  return (
+    <>
+      <Anchor component="button" type="button" onClick={() => onSelect(relation.eventId ?? '')}>
+        {label}
+      </Anchor>
+      {time}
+    </>
   )
 }
 

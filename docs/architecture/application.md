@@ -121,8 +121,6 @@ An order span, `after` or `before`, is in `spans` like any other span, and its p
 
 The service computes this list for the same reason it resolves a time point. The timeline draws it, and an agent's read of the order of Events returns it, so the order is worked out once.
 
-The order spans and `untimed_order` are planned. Until they are built, the body is `{ "events": [...] }` and a span is an `at` or a `range`.
-
 #### Statement times
 
 The same resolving covers a Property or an Assertion. `GET /stories/{story_id}/statement-times` returns it, from one `load`. The entities view in [ui/entities.md](../ui/entities.md) draws each span from it. An agent's read that needs a statement's time returns the same result. The frontend does not resolve a time point itself.

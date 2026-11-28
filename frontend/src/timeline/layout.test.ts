@@ -81,16 +81,23 @@ function derivedPoint(
   }
 }
 
-function timesOf(rows: { id: string; spans: EventTimes['events'][number]['spans'] }[]): EventTimes {
-  return { events: rows }
+function timesOf(
+  rows: { id: string; spans: EventTimes['events'][number]['spans'] }[],
+  untimedOrder: string[] = [],
+): EventTimes {
+  return { events: rows, untimed_order: untimedOrder }
 }
 
 function layoutOf(
   rows: { id: string; when?: Span[]; spans: EventTimes['events'][number]['spans'] }[],
+  untimedOrder: string[] = [],
 ): TimelineLayout {
   return layOutTimeline(
     story(rows.map((row) => event(row.id, row.when ?? []))),
-    timesOf(rows.map((row) => ({ id: row.id, spans: row.spans }))),
+    timesOf(
+      rows.map((row) => ({ id: row.id, spans: row.spans })),
+      untimedOrder,
+    ),
   )
 }
 
@@ -603,6 +610,133 @@ test("an Arc highlight follows the Arc's list, including an Event with no place"
     'event_feast',
     'event_forgotten',
   ])
+})
+
+test('the ordered group follows untimed_order and is not also time unspecified', () => {
+  const layout = layoutOf(
+    [
+      {
+        id: 'event_feast',
+        when: [
+          {
+            kind: 'range',
+            start: { timestamp: '1012-11-03T18:00' },
+            end: { timestamp: '1012-11-03T23:00' },
+          },
+        ],
+        spans: [
+          {
+            kind: 'range',
+            start: writtenPoint('1012-11-03T18:00'),
+            end: writtenPoint('1012-11-03T23:00'),
+            ends_before_start: false,
+          },
+        ],
+      },
+      {
+        id: 'event_letter',
+        when: [{ kind: 'after', after: { event_id: 'event_feast' } }],
+        spans: [
+          {
+            kind: 'after',
+            after: {
+              point: { event_id: 'event_feast', edge: null },
+              edge: 'end',
+              timestamp: '1012-11-03T23:00:00',
+              unresolved: null,
+            },
+          },
+        ],
+      },
+      {
+        id: 'event_reply',
+        when: [{ kind: 'after', after: { event_id: 'event_letter' } }],
+        spans: [
+          {
+            kind: 'after',
+            after: {
+              point: { event_id: 'event_letter', edge: null },
+              edge: 'end',
+              timestamp: null,
+              unresolved: { code: 'no_time', event_ids: ['event_letter'] },
+            },
+          },
+        ],
+      },
+      { id: 'event_forgotten', when: [], spans: [] },
+      {
+        id: 'event_summons',
+        when: [{ kind: 'before', before: { event_id: 'event_coronation' } }],
+        spans: [
+          {
+            kind: 'before',
+            before: {
+              point: { event_id: 'event_coronation', edge: null },
+              edge: 'start',
+              timestamp: '1000-01-01T00:00:00',
+              unresolved: null,
+            },
+          },
+        ],
+      },
+    ],
+    ['event_letter', 'event_reply', 'event_summons'],
+  )
+  expect(layout.ordered.map((entry) => entry.eventId)).toEqual([
+    'event_letter',
+    'event_reply',
+    'event_summons',
+  ])
+  expect(layout.timeUnspecified.map((entry) => entry.eventId)).toEqual(['event_forgotten'])
+  expect(layout.placed.map((event) => event.eventId)).toEqual(['event_feast'])
+  expect(layout.ordered[0]?.after).toEqual([
+    { eventId: 'event_feast', written: null, edge: null, timestamp: '1012-11-03T23:00:00' },
+  ])
+  expect(layout.ordered[0]?.before).toEqual([
+    { eventId: 'event_reply', written: null, edge: null, timestamp: null },
+  ])
+  expect(layout.ordered[1]?.after.map((relation) => relation.eventId)).toEqual(['event_letter'])
+  expect(layout.ordered[1]?.before).toEqual([])
+  expect(layout.ordered[2]?.before[0]).toMatchObject({
+    eventId: 'event_coronation',
+    timestamp: '1000-01-01T00:00:00',
+  })
+  expect(layout.ordered[2]?.after).toEqual([])
+})
+
+test('a dated Event with an order span is placed by its time span only', () => {
+  const layout = layoutOf([
+    {
+      id: 'event_toast',
+      when: [{ kind: 'at', at: { timestamp: '1012-11-03T21:00' } }],
+      spans: [{ kind: 'at', at: writtenPoint('1012-11-03T21:00') }],
+    },
+    {
+      id: 'event_second',
+      when: [
+        { kind: 'at', at: { timestamp: '1012-11-03T21:01' } },
+        { kind: 'after', after: { event_id: 'event_toast' } },
+      ],
+      spans: [
+        { kind: 'at', at: writtenPoint('1012-11-03T21:01') },
+        {
+          kind: 'after',
+          after: {
+            point: { event_id: 'event_toast', edge: null },
+            edge: 'end',
+            timestamp: '1012-11-03T21:00:00',
+            unresolved: null,
+          },
+        },
+      ],
+    },
+  ])
+  expect(layout.ordered).toEqual([])
+  expect(layout.timeUnspecified).toEqual([])
+  expect(layout.notResolved).toEqual([])
+  const second = layout.placed.find((event) => event.eventId === 'event_second')
+  expect(kinds(second?.marks ?? [])).toEqual(['point'])
+  expect(layout.placed.map((event) => event.eventId).sort()).toEqual(['event_second', 'event_toast'])
 })
 
 test('selecting an Event does not highlight it', () => {

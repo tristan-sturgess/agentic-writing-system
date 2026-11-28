@@ -80,6 +80,8 @@ def test_a_story_response_requires_every_field_the_service_sends(
         "EventTime",
         "EventTimeAt",
         "EventTimeRange",
+        "EventTimeAfter",
+        "EventTimeBefore",
         "EventTimePoint",
         "UnresolvedTime",
     ):

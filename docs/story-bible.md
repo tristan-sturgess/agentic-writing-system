@@ -196,7 +196,7 @@ This is one rule for every reader of story time: the in-force view below, the ti
 
 ### An order with no time
 
-A description often gives an order and no dates: the letter comes, and some time later Mara leaves. A time point that names an Event cannot record that. It says the two moments are the same moment. An order span records it. Order spans are planned, and [build-sequence.md](build-sequence.md) says when they are built.
+A description often gives an order and no dates: the letter comes, and some time later Mara leaves. A time point that names an Event cannot record that. It says the two moments are the same moment. An order span records it.
 
 An order span is on an Event and holds one time point:
 

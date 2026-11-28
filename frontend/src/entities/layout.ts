@@ -139,6 +139,8 @@ export function describeResolvedSpan(
   if (span.kind === 'at') {
     return `observed at ${describeResolvedPoint(span.at, labelOf)}`
   }
+  // An order span is not stored on a statement, and this view does not draw one.
+  if (span.kind !== 'range') return ''
   const start = span.start ? describeResolvedPoint(span.start, labelOf) : null
   const end = span.end ? describeResolvedPoint(span.end, labelOf) : null
   let text = 'a period with neither bound recorded'
@@ -193,7 +195,8 @@ function rowsFor(owned: (StatementRow & { index: number })[]): StatementRow[] {
 function earliest(spans: readonly StatementSpan[]): string | null {
   let best: string | null = null
   for (const span of spans) {
-    const points = span.kind === 'at' ? [span.at] : [span.start, span.end]
+    const points =
+      span.kind === 'at' ? [span.at] : span.kind === 'range' ? [span.start, span.end] : []
     for (const point of points) {
       if (point?.timestamp && (best === null || point.timestamp < best)) best = point.timestamp
     }

@@ -1,5 +1,6 @@
-// The editor for a `when` list. A span is a moment or a period. A time point
-// is a timestamp or an Event, and an Event can name which end is meant.
+// The editor for a `when` list. A span is a moment, a period, or, on an Event,
+// an order. A time point is a timestamp or an Event, and an Event can name
+// which end is meant.
 
 import { Button, Group, Input, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
 import { randomId, useUncontrolled } from '@mantine/hooks'
@@ -7,7 +8,9 @@ import type { FocusEventHandler, ReactNode } from 'react'
 
 import type { Choice } from './choices'
 import {
+  emptyAfter,
   emptyAt,
+  emptyBefore,
   emptyRange,
   impliedEdge,
   type EdgeValue,
@@ -27,6 +30,7 @@ export function SpanListEditor({
   onBlur,
   disabled,
   events,
+  orders = false,
 }: {
   label?: string
   error?: ReactNode
@@ -37,6 +41,8 @@ export function SpanListEditor({
   onBlur?: FocusEventHandler<HTMLDivElement>
   disabled?: boolean
   events: Choice[]
+  /** An Event records an order. A Property or an Assertion does not. */
+  orders?: boolean
 }) {
   const [spans, setSpans] = useUncontrolled({
     value,
@@ -64,13 +70,8 @@ export function SpanListEditor({
                 size="xs"
                 value={span.kind}
                 disabled={disabled}
-                data={[
-                  { value: 'at', label: 'Moment' },
-                  { value: 'range', label: 'Period' },
-                ]}
-                onChange={(kind) =>
-                  update(replace(spans, index, { ...span, kind: kind === 'range' ? 'range' : 'at' }))
-                }
+                data={kindOptions(orders, span.kind)}
+                onChange={(kind) => update(replace(spans, index, { ...span, kind: spanKind(kind) }))}
               />
               <Button
                 type="button"
@@ -93,7 +94,7 @@ export function SpanListEditor({
                 bound={null}
                 onChange={(at) => update(replace(spans, index, { ...span, at }))}
               />
-            ) : (
+            ) : span.kind === 'range' ? (
               <>
                 <PointEditor
                   label="From"
@@ -114,6 +115,16 @@ export function SpanListEditor({
                   onChange={(end) => update(replace(spans, index, { ...span, end }))}
                 />
               </>
+            ) : (
+              <PointEditor
+                label={span.kind === 'after' ? 'After' : 'Before'}
+                point={span.order}
+                events={events}
+                disabled={disabled}
+                allowEmpty={false}
+                bound={span.kind === 'after' ? 'start' : 'end'}
+                onChange={(order) => update(replace(spans, index, { ...span, order }))}
+              />
             )}
           </Stack>
         ))}
@@ -136,6 +147,28 @@ export function SpanListEditor({
           >
             Add a period
           </Button>
+          {orders && (
+            <>
+              <Button
+                type="button"
+                variant="default"
+                size="xs"
+                disabled={disabled}
+                onClick={() => update([...spans, emptyAfter(randomId())])}
+              >
+                Add an after
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                size="xs"
+                disabled={disabled}
+                onClick={() => update([...spans, emptyBefore(randomId())])}
+              >
+                Add a before
+              </Button>
+            </>
+          )}
         </Group>
       </Stack>
     </Input.Wrapper>
@@ -156,7 +189,10 @@ function PointEditor({
   events: Choice[]
   disabled?: boolean
   allowEmpty: boolean
-  /** Set on a range bound, where an empty edge has a meaning. Null on a moment. */
+  /**
+   * Set where an empty edge has a meaning: a range bound, an after (as a
+   * start), or a before (as an end). Null on a moment.
+   */
   bound: Bound | null
   onChange: (point: PointDraft) => void
 }) {
@@ -238,6 +274,22 @@ function PointEditor({
       )}
     </Stack>
   )
+}
+
+function kindOptions(orders: boolean, kind: SpanDraft['kind']) {
+  const data = [
+    { value: 'at', label: 'Moment' },
+    { value: 'range', label: 'Period' },
+  ]
+  if (orders || kind === 'after' || kind === 'before') {
+    data.push({ value: 'after', label: 'After' }, { value: 'before', label: 'Before' })
+  }
+  return data
+}
+
+function spanKind(kind: string): SpanDraft['kind'] {
+  if (kind === 'range' || kind === 'after' || kind === 'before') return kind
+  return 'at'
 }
 
 function edgeValue(edge: string | null): EdgeValue {

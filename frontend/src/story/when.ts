@@ -27,6 +27,12 @@ export function describeSpan(
   if (span.kind === 'at') {
     return `at ${describePoint(span.at, labelOf)}`
   }
+  if (span.kind === 'after') {
+    return `after ${describePoint(span.after, labelOf)}`
+  }
+  if (span.kind === 'before') {
+    return `before ${describePoint(span.before, labelOf)}`
+  }
   const start = span.start ? describePoint(span.start, labelOf) : null
   const end = span.end ? describePoint(span.end, labelOf) : null
   if (start && end) return `from ${start} to ${end}`

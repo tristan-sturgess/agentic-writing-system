@@ -95,6 +95,7 @@ export function EventForm({
             {...form.getInputProps('entity_ids')}
           />
           <SpanListEditor
+            orders
             events={eventChoices(story)}
             key={form.key('when')}
             {...form.getInputProps('when')}

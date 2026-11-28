@@ -197,6 +197,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AfterSpan */
+        AfterSpan: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "after";
+            /** After */
+            after: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
+        };
         /** Arc */
         Arc: {
             /** Title */
@@ -265,7 +275,7 @@ export interface components {
             /** Statement */
             statement: string;
             /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Caused By */
             caused_by?: string | null;
             /** Id */
@@ -282,7 +292,7 @@ export interface components {
             /** Statement */
             statement: string;
             /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Caused By */
             caused_by?: string | null;
         };
@@ -300,7 +310,7 @@ export interface components {
              */
             statement: string;
             /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Caused By */
             caused_by?: string | null;
         };
@@ -315,7 +325,7 @@ export interface components {
             /** Statement */
             statement: string;
             /** When */
-            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Caused By */
             caused_by: string | null;
             /** Id */
@@ -332,6 +342,16 @@ export interface components {
             kind: "at";
             /** At */
             at: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
+        };
+        /** BeforeSpan */
+        BeforeSpan: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "before";
+            /** Before */
+            before: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
         };
         /**
          * ChangeView
@@ -625,7 +645,7 @@ export interface components {
             /** Entity Ids */
             entity_ids?: string[];
             /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Id */
             id: string;
         };
@@ -643,7 +663,7 @@ export interface components {
             /** Entity Ids */
             entity_ids?: string[];
             /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
         };
         /** EventPatch */
         EventPatch: {
@@ -660,7 +680,7 @@ export interface components {
             /** Entity Ids */
             entity_ids?: string[];
             /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
         };
         /** EventPoint */
         EventPoint: {
@@ -677,7 +697,19 @@ export interface components {
             /** Id */
             id: string;
             /** Spans */
-            spans: (components["schemas"]["EventTimeAt"] | components["schemas"]["EventTimeRange"])[];
+            spans: (components["schemas"]["EventTimeAt"] | components["schemas"]["EventTimeRange"] | components["schemas"]["EventTimeAfter"] | components["schemas"]["EventTimeBefore"])[];
+        };
+        /**
+         * EventTimeAfter
+         * @description An after span. The point is a bound, not a time the Event has.
+         */
+        EventTimeAfter: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "after";
+            after: components["schemas"]["EventTimePoint"];
         };
         /**
          * EventTimeAt
@@ -690,6 +722,18 @@ export interface components {
              */
             kind: "at";
             at: components["schemas"]["EventTimePoint"];
+        };
+        /**
+         * EventTimeBefore
+         * @description A before span. The point is a bound, not a time the Event has.
+         */
+        EventTimeBefore: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "before";
+            before: components["schemas"]["EventTimePoint"];
         };
         /**
          * EventTimePoint
@@ -728,6 +772,8 @@ export interface components {
         EventTimes: {
             /** Events */
             events: components["schemas"]["EventTime"][];
+            /** Untimed Order */
+            untimed_order: string[];
         };
         /** EventView */
         EventView: {
@@ -741,7 +787,7 @@ export interface components {
             /** Entity Ids */
             entity_ids: string[];
             /** When */
-            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Id */
             id: string;
             /** Revision */
@@ -897,7 +943,7 @@ export interface components {
         /** Problem */
         Problem: {
             /** Code */
-            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "span_cycle") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit");
+            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit");
             /** Message */
             message: string;
             /** Record Id */
@@ -929,7 +975,7 @@ export interface components {
             /** Statement */
             statement: string;
             /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Caused By */
             caused_by?: string | null;
             /** Id */
@@ -942,7 +988,7 @@ export interface components {
             /** Statement */
             statement: string;
             /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Caused By */
             caused_by?: string | null;
         };
@@ -959,7 +1005,7 @@ export interface components {
              */
             statement: string;
             /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Caused By */
             caused_by?: string | null;
         };
@@ -970,7 +1016,7 @@ export interface components {
             /** Statement */
             statement: string;
             /** When */
-            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
             /** Caused By */
             caused_by: string | null;
             /** Id */
@@ -1048,7 +1094,7 @@ export interface components {
             /** Id */
             id: string;
             /** Spans */
-            spans: (components["schemas"]["EventTimeAt"] | components["schemas"]["EventTimeRange"])[];
+            spans: (components["schemas"]["EventTimeAt"] | components["schemas"]["EventTimeRange"] | components["schemas"]["EventTimeAfter"] | components["schemas"]["EventTimeBefore"])[];
         };
         /**
          * StatementTimes

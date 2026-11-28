@@ -38,7 +38,7 @@ This is what the model stores, and so what the view draws. Each row is one case 
 
 An Event can mix these. Each of its spans is drawn by its own row of the table.
 
-The last two rows are planned, with the order spans in [story-bible.md](../story-bible.md). An order span says an Event does not start before a moment, or does not end after one. It gives the Event no moment of its own, so there is no row of the axis to draw it on. Drawing such an Event between the moments its spans allow waits in [future-work.md](../future-work.md).
+An order span says an Event does not start before a moment, or does not end after one. It gives the Event no moment of its own, so there is no row of the axis to draw it on. Drawing such an Event between the moments its spans allow waits in [future-work.md](../future-work.md).
 
 The model cannot record that an Event happens once at some unknown moment inside a window. The timeline draws only what is stored, and that case waits in [future-work.md](../future-work.md) too.
 
@@ -90,10 +90,10 @@ One highlight at a time is the first version. Several Arcs at once, each in its 
 
 Below the axis is a list of the Events the timeline could not place, in groups, each Event with its reason:
 
-- **Time unspecified.** The `when` list is empty, or holds a range with neither bound. Once the order spans are built, an Event with an empty `when` that an order span names is in the ordered group below instead.
+- **Time unspecified.** The `when` list is empty, or holds a range with neither bound. An Event with an empty `when` that an order span names is in the ordered group below instead.
 - **Not resolved.** A point or a bound names an Event that does not resolve to one timestamp. The reason names the Event the chain stopped at and says why: it has no time, it has several spans, or the start or end that is needed is not recorded. The reason is the one the service returns.
 - **Ends before it starts.** A range whose bounds resolve, with the start after the end. The Story Bible doc lists this as a known issue that a save does not check when a bound is an Event. The timeline is where the writer sees it.
-- **Ordered, with no time.** Planned, with the order spans. The Events that have no time span and that an order span connects: each holds an `after` or a `before` span, or is named by one. Each is listed with what the story says it comes after and before, and each of those is a link. An Event the spans place after a dated Event says so, with that Event's time. The group is in the order the service returns, which breaks none of the order spans. Two Events the spans leave unordered are in the order the records were created, and the list does not say which of them comes first in the story.
+- **Ordered, with no time.** The Events that have no time span and that an order span connects: each holds an `after` or a `before` span, or is named by one. Each is listed with what the story says it comes after and before, and each of those is a link. An Event the spans place after a dated Event says so, with that Event's time. The group is in the order the service returns, which breaks none of the order spans. Two Events the spans leave unordered are in the order the records were created, and the list does not say which of them comes first in the story.
 
 An Event with one span that can be placed and one that cannot is drawn on the axis for the first and listed here for the second.
 
@@ -125,7 +125,7 @@ In a story with no timestamps the axis is empty, and the ordered group is the wh
 - An Event with no time.
 - An Event that does not resolve because the Event it names has no time, and one that does not resolve because the Event it names has several spans.
 - A range between two Events that ends before it starts.
-- Once the order spans are built: an Event with no time that comes after a dated Event, a second that comes after the first, an Event with no time that comes before another, two Events with an order that the spans leave unordered with each other, and an Event with a date and an order.
+- An Event with no time that comes after a dated Event, a second that comes after the first, an Event with no time that comes before another, two Events with an order that the spans leave unordered with each other, and an Event with a date and an order.
 - Two scales: years of backstory, then one night told in minutes.
 - An Entity that takes part in two Events that overlap, a place that several Events name, and an Event that names no Entity.
 - Two Arcs that share an Event, an Arc whose order differs from story time, an Arc that includes an Event with no place, and an Event in no Arc.
@@ -134,7 +134,7 @@ The view is checked by answering the eight questions for that story from the scr
 
 ## How it is built
 
-The times come from the service. `GET /stories/{story_id}/event-times` in [architecture/application.md](../architecture/application.md) returns, for each span of each Event, the timestamp each point and bound resolves to, or the reason it does not. The view loads that with the story. The resolving has its own tests in the service. The same response will carry `untimed_order`, the order of the Events that have an order and no time, and the ordered group lists them as returned.
+The times come from the service. `GET /stories/{story_id}/event-times` in [architecture/application.md](../architecture/application.md) returns, for each span of each Event, the timestamp each point and bound resolves to, or the reason it does not. The view loads that with the story. The resolving has its own tests in the service. The same response carries `untimed_order`, the order of the Events that have an order and no time, and the ordered group lists them as returned.
 
 Arranging those times is the frontend's part: the moments, the stretches and their lengths, the lanes, the groups of Events with no place, and which Events belong to a highlight. That is logic that does not render. It is a function of the story and the resolved times, with Vitest tests, one per row of the table and one per group.
 
