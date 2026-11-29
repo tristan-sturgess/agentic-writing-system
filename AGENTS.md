@@ -49,14 +49,12 @@ Use these. Changing one is an architecture change: update the docs first.
 - **FastAPI** for the API, served by Uvicorn. Server-sent events use FastAPI's `EventSourceResponse`.
 - **LangGraph** for agent orchestration, with agents built through LangChain's `create_agent` and one shared builder (see `docs/architecture.md`).
 - **Pydantic** for record, tool, and request schemas.
-- **OpenRouter** for model access, using the user's own API key.
+- **OpenRouter** for model access, using the user's own API key, reached through **`langchain-openrouter`** (`ChatOpenRouter`). `docs/architecture/model-configuration.md` says why.
 - **SQLAlchemy 2.1** (async) for the stores, with **Alembic** for migrations. **SQLite** locally through `aiosqlite`, **Postgres** when hosted through `psycopg`. LangGraph's SQLite and Postgres checkpointers hold conversation threads.
 - **pytest** for tests, **Ruff** for linting and formatting, **mypy** for type checking.
 - **Railway** as the eventual hosted target. The local app comes first.
 - **Playwright** for Python, with Chromium, as a development-only tool in a Poetry dev group. It drives the screenshot command for the graph, so a layout can be judged and compared from images. It is not part of the app and does not test screens: a screenshot goes with the report of a check in the browser.
 - The UI is a **separate frontend** that talks only to the Python API. It lives in `frontend/`: **React** and **TypeScript**, built by **Vite**, with **Mantine** for components, managed with **npm** on Node 22.12 or later. **Vitest** for its tests, **ESLint** for linting. Its API types are generated from the service's OpenAPI document. `docs/architecture/application.md` says how it is built and served. `docs/ui.md` says which screens exist and the questions each view must answer, and each view has its own doc under `docs/ui/`. Before changing `frontend/`, read `.cursor/rules/frontend-mantine.mdc` and use the Mantine MCP server in `.cursor/mcp.json`. Forms, comboboxes, and custom components have skills under `frontend/.agents/skills/`.
-
-Not yet decided: the LangChain integration used to reach OpenRouter (decided when the arc-planning agent is built). It is a question in `docs/open-questions.md`. Update this section when it is decided.
 
 ## Testing
 

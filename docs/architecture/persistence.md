@@ -35,6 +35,8 @@ Local files live in `data/` under the application root. The path can be set by a
 
 Nothing above a store opens these files. Copying `data/` is not an export.
 
+Alembic keeps one line of migrations for each of `app.sqlite`, `call_log.sqlite`, and `secrets.sqlite`, and each file is brought to the head of its own line when the service starts. A file holds only its own tables. On Railway the three lines run against the one database.
+
 On Railway the same stores are tables in one Postgres database, and the checkpointer is the Postgres checkpointer with the tables its setup creates. A Railway bucket holds blobs once prose or other large bodies exist. There are no blobs yet, and nothing needs the bucket until there are.
 
 SQLite is the local engine, opened in WAL mode with a busy timeout, so the debug view can read while the middleware writes and a short overlap of two writers waits instead of failing. Postgres is the hosted engine. Callers see the store interfaces below, not the engine. Version 2's `world.json`, rewritten under a process-wide lock, is not this design. A JSON file under a lock can still implement a store in a test. It is not what the build uses.

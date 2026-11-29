@@ -262,11 +262,30 @@ The arc chat is the first endpoint that streams and the first that has to carry 
 | `GET /key` | Whether the acting user has an API key stored. Never the key. |
 | `PUT /key` | The secrets store's `set`. The body is the key; the response says it is set. |
 | `DELETE /key` | The secrets store's `delete`. |
+| `GET /models` | The OpenRouter model catalog, each model's id and display name, fetched by the service. The config editor's model field is filled from it. |
 | `GET /calls` | The call list, newest first, with the logging doc's filters. Each `running` record carries `interrupted`, derived by the API from the heartbeat rows so the frontend never reads them. |
 | `GET /calls/{call_id}` | One record, with the prompt as structured messages. The frontend escapes markup before rendering. |
 | `DELETE /calls` | The user's "clear log": the persistence doc's one deletion routine, for this user's uncited records. |
 
 The heartbeat is not an endpoint. It is a routine in [Background routines](#background-routines), and `interrupted` on a turn or a call is the API reading what it wrote.
+
+#### Configs, the key, and the model list
+
+[model-configuration.md](model-configuration.md) owns the config document, the roles, the registry, and the rules. This section is the shape those take on the wire.
+
+A config on the wire has the fields that doc gives a config, and `is_role`, which is true for the four roles. `GET /configs` returns `{ "configs": [...] }`: the four roles in the order that doc lists them, then the other configs by name. `GET /configs/{config_id}` returns one config, and an id the document does not have is `404`.
+
+`PUT /configs/{config_id}` creates or updates the config with that id and returns it. The body is the config's fields without `id` and without `is_role`. The client chooses the id of a new config. An id is 1 to 64 characters, lowercase letters, digits, `-`, and `_`, and starts with a letter or a digit. `nodes`, `export`, and `import` are not ids, because they are paths here. An id or a body the schema rejects is `400`.
+
+`DELETE /configs/{config_id}` returns `204`. On a role it restores the seed. On any other config it removes it and drops the selections that pointed at it. An id the document does not have is `404`.
+
+`GET /configs/nodes` returns `{ "nodes": [...] }`, one entry for each registered node, in registry order: `node_id`, `label`, `description`, `default_config_id`, and `config_id`, the config that node resolves to for the acting user. `PUT /configs/nodes/{node_id}` takes `{ "config_id": "..." }` and returns that node's entry. An unknown node, or a config the document does not have, is `422` with `{ "detail": "..." }`, one sentence that names which.
+
+`GET /configs/export` returns the config document, the JSON that doc shows. `POST /configs/import` takes that document as its body, replaces the acting user's document under that doc's import rules, and returns the stored document. A body that is not that document is `400` in the schema-error shape.
+
+`GET /key` returns `{ "set": true }` or `{ "set": false }`. `PUT /key` takes `{ "key": "..." }`, a non-empty string, and returns `{ "set": true }`. `DELETE /key` returns `{ "set": false }`. No response carries the key.
+
+`GET /models` returns `{ "models": [...], "fetched_at": "..." }`, each model its `id` and `name`, sorted by name. The service fetches the catalog from OpenRouter, because the frontend never calls OpenRouter, and keeps the list in the process. A request with `refresh=true` fetches it again. A fetch that fails is `503` with one sentence, and a list fetched earlier is kept. The config editor then accepts a typed model id, as that doc says. The catalog needs no API key.
 
 ### Fixtures and runs
 
@@ -317,7 +336,7 @@ The handler, in order:
 1. Resolves the conversation row for the acting user. Not theirs is `404`.
 2. Checks that the conversation has no turn at `running`. A thread has one invoke in flight; a second prompt is `409` with the running turn's id, and the frontend waits or stops it. An `interrupted` turn is not running and does not block.
 3. Resolves the `chat` node to a binding through the model-configuration doc's resolution, for this user. No API key is `422` before any call is made.
-4. Builds the agent through the shared builder with the logging context: `user_id`, `story_id`, `workflow` `chat`, `node_id` `chat`, the resolved `config_id`, and an empty `workflow_run_id`. The builder's fixed middleware list applies: the prefix first, the stop check from [The stop](#the-stop) between, the logging middleware last.
+4. Builds the agent through the shared builder with the logging context: `user_id`, `story_id`, `workflow` `chat`, `node_id` `chat`, the resolved `config_id`, and an empty `workflow_run_id`. The builder's fixed middleware list applies: the prefix first, then the stop check from [The stop](#the-stop), then the retry from the agents doc, and the logging middleware last.
 5. Mints a `run_id`, writes the turn row at `running` with this process's `instance_id`, and starts the task on the event loop.
 6. Returns `201` with the turn id in the body and in a `Turn-Id` response header. When the request accepts `text/event-stream`, the response is the stream itself, from sequence 1, whose first event is `started` carrying the same `turn_id`, so the common case is one round trip and the id is available either way. The frontend can drop that response and `GET /turns/{turn_id}/events` later; the turn does not notice.
 
@@ -403,5 +422,3 @@ The frontend does own rendering: the views in [ui.md](../ui.md), the structured 
 ## What stays open
 
 These wait until after the proof of concept, and [future-work.md](../future-work.md) holds them. The hosted authentication mechanism is an adapter behind the edge described above and is chosen when hosting is built. A workflow that survives a restart is the condition for a worker and for an out-of-process stream buffer; this doc revises with the persistence doc when that is needed. Fanning the stream across replicas waits with hosting. A list of a story's earlier conversations is a frontend addition over `GET /stories/{story_id}/conversations`.
-
-Whether a model call retries is question 2 in [open-questions.md](../open-questions.md). A retry middleware, if there is one, joins the builder's list in [Starting a turn](#starting-a-turn).

@@ -128,7 +128,21 @@ A note about the page or record the user currently has open is a content block o
 
 The workspace shows one conversation on a story: the latest. The writer can start a new one, and it becomes the one shown. The store keeps the earlier conversations, and the agent runs on the conversation it was given. A list of the earlier ones, with a way to reopen one, waits in [future-work.md](../future-work.md).
 
-A new conversation is how the writer resets what the agent carries from earlier turns. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 3 in [open-questions.md](../open-questions.md).
+A new conversation is how the writer resets what the agent carries from earlier turns. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 1 in [open-questions.md](../open-questions.md).
+
+## When a model call fails
+
+The shared builder lists LangChain's `ModelRetryMiddleware` before the logging middleware, so every agent it builds retries the same way, and each attempt is its own record in the call log, as the logging doc says.
+
+A call is retried only when the failure is one that another attempt can fix: a connection error, a timeout, or a response from OpenRouter with status `429` or `500` and above. Any other failure is not retried. A rejected API key, a request the provider refuses, or a model id that does not exist would fail the same way again. That exception leaves the agent and ends the turn with an error, as an unexpected exception from a tool does.
+
+A call gets three attempts: the first, and two retries. The wait is about one second before the second attempt and about two before the third, each moved by up to a quarter either way so that parallel calls do not retry together.
+
+When the third attempt fails, the middleware returns the assistant message LangChain makes for that case, whose text is the error. The run goes on with that message as the model's reply. It requests no tools, so the tool loop ends there, and the turn finishes as a turn that succeeded. The message is in the thread and in the transcript, where the writer reads what went wrong and can send the prompt again. The message is made outside the logger and has no call record. The three attempts do. The commits the turn's earlier tool calls made stay, and they are in the history. Ending the turn with an error after the last attempt was the other choice, and the owner chose the message.
+
+Each attempt is a call the provider may bill, and each is in the log and in an evaluation's usage.
+
+The chat model's own client does not retry, as [model-configuration.md](model-configuration.md) says. This middleware is the only retry of a model call. The tools do not use retry middleware, as [What an agent may change](#what-an-agent-may-change) says.
 
 ## Cancellation
 
@@ -174,4 +188,4 @@ The turn stream carries the assistant text and the tool calls and results as typ
 
 ## What stays open
 
-[open-questions.md](../open-questions.md) holds the choices this doc has to close for the arc chat: whether a model call retries and with what settings, and how long a conversation thread may grow. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says.
+[open-questions.md](../open-questions.md) holds the choice this doc has to close for the arc chat: how long a conversation thread may grow. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says.

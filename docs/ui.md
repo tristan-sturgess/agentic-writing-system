@@ -27,6 +27,7 @@ The layout in a view doc is the first attempt at answering the questions. It can
 | `/stories/{story_id}/entities` | The entities view. |
 | `/stories/{story_id}/graph` | The graph. |
 | `/stories/{story_id}/history` | The history. |
+| `/settings` | The model configs, the node selections, and the API key. |
 
 A story's page shows the story's title and a link to each view that is built, in a row under the title. The view on screen is marked. A view is linked once it has a screen, so the page does not offer a view that is not built yet. Each view has its own address, so a view can be added, replaced, or dropped without touching the others, and the view on screen survives a reload. The links keep the query string, so `?record=` carries from one view to the next. An **Export** action sits beside the story title and downloads the story's export document as JSON.
 
@@ -132,13 +133,30 @@ A commit from a client of the API that is not these screens has source `api` and
 
 The app's agent can revert too, when the writer asks it to, as [architecture/agents.md](architecture/agents.md) says. That revert is listed with the turn that made it, and the writer can revert it like any other commit.
 
+## Settings
+
+The settings screen is at `/settings`, behind a **Settings** link in the header of every screen. It belongs to the user and not to a story. [architecture/model-configuration.md](architecture/model-configuration.md) owns what a config, a role, and a node are. The screen answers:
+
+- Is my OpenRouter API key set?
+- Which config does each node use?
+- Which model and which options does a config send, and what prefix goes on every call that uses it?
+
+The screen has three parts, in that order.
+
+- **The API key.** It says whether a key is set. A password field sets or replaces it, and **Remove** deletes it after a confirmation. The key is never shown, because the API never returns it.
+- **Nodes.** One row for each registered node: its label, its description, and a select of the configs. Choosing a config saves the selection.
+- **Configs.** The list of configs, the four roles first. Selecting one opens its form: the name, the model, the temperature, the reasoning effort, the max tokens, and the prefix. The model field is a searchable select filled from the model list, with a **Refresh** action, and it accepts an id that is not in the list. When the model list cannot be loaded, the screen says so and the field takes a typed id. **Save** saves the config. A role has **Reset to default**, and any other config has **Delete**. Each asks first, and Delete names the nodes that will go back to their default. **New config** asks for a name and makes the id from it.
+
+A save that the API rejects shows the message on the field it names. A failure to load or to save is shown with its reason, as on every screen.
+
+The export and the import of the config document are endpoints only. The screen does not offer them yet.
+
 ## Screens that are planned
 
 These are required by other docs, and none is built. Each gets a section or a doc here before it is built, and nothing about its layout is decided yet. [build-sequence.md](build-sequence.md) places each one.
 
 | Screen | Required by | Built with |
 | --- | --- | --- |
-| Model configs and the API key | [architecture/model-configuration.md](architecture/model-configuration.md) | The arc-planning agent |
 | The chat panel, on the story's latest conversation with an action that starts a new one, and the turn's status | [architecture/application.md](architecture/application.md), and [architecture/agents.md](architecture/agents.md) for which conversation is shown | The arc-planning agent |
 | The call list | [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md) | The arc-planning agent |
 | Fixtures, runs, and the comparison | [architecture/evaluations.md](architecture/evaluations.md) | Evaluations |
