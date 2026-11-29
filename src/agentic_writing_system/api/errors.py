@@ -9,10 +9,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import Response
 
 from agentic_writing_system.stores.story_store import StoreBusyError, StoryNotFoundError
@@ -21,23 +20,32 @@ from agentic_writing_system.stores.story_store import StoreBusyError, StoryNotFo
 class ErrorDetail(BaseModel):
     """The body of a `404` and a `503`."""
 
-    detail: str
+    detail: str = Field(
+        description="One sentence saying what was not found, or that the store is busy."
+    )
 
 
 class SchemaError(BaseModel):
     """One value the request schema rejected."""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="forbid")
 
-    type: str
-    loc: list[str | int]
-    msg: str
+    type: str = Field(description="The error type.")
+    loc: list[str | int] = Field(
+        description=(
+            "Where the rejected value is in the request, from the body or the "
+            "query down to the field."
+        ),
+    )
+    msg: str = Field(description="What the schema rejected.")
 
 
 class SchemaErrors(BaseModel):
     """The body of a `400`."""
 
-    detail: list[SchemaError]
+    detail: list[SchemaError] = Field(
+        description="One entry per rejected value. An entry does not echo the request."
+    )
 
 
 # What a route declares, so the OpenAPI document lists what the handlers send.
@@ -66,11 +74,22 @@ async def store_busy_handler(_request: Request, _exc: Exception) -> Response:
     return JSONResponse(status_code=503, content=_BUSY_BODY)
 
 
+def _public_error(error: dict[str, Any]) -> dict[str, Any]:
+    """An entry is exactly `loc`, `msg`, and `type`. The request is not echoed."""
+    loc: list[str | int] = []
+    for part in error.get("loc", ()):
+        loc.append(part if isinstance(part, int) else str(part))
+    return {
+        "loc": loc,
+        "msg": str(error.get("msg", "")),
+        "type": str(error.get("type", "")),
+    }
+
+
 async def validation_exception_handler(_request: Request, exc: Exception) -> Response:
     """A body the schema rejects is `400`. `422` is kept for a refusal."""
     assert isinstance(exc, RequestValidationError)
-    # A validator's ValueError sits in the error context, and JSON cannot hold it.
-    detail = jsonable_encoder(exc.errors(), custom_encoder={Exception: str})
+    detail = [_public_error(error) for error in exc.errors()]
     return JSONResponse(status_code=400, content={"detail": detail})
 
 

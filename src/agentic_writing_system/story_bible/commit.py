@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import cast
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_writing_system.stores.story_store import (
     CommitSource,
@@ -54,11 +54,32 @@ _FORBID = ConfigDict(extra="forbid")
 class Committed(BaseModel):
     model_config = _FORBID
 
-    commit_id: str | None
-    story_revision: int | None
-    revisions: dict[str, int]
-    deleted: list[str]
-    created: list[CreatedRecord]
+    commit_id: str | None = Field(
+        description=(
+            "The commit that was written. Null when the writes left the story "
+            "as it was, so nothing was stored."
+        )
+    )
+    story_revision: int | None = Field(
+        description=(
+            "The story's new revision when the commit changed the story's own "
+            "fields. Null when it did not."
+        )
+    )
+    revisions: dict[str, int] = Field(
+        description="The new revision of each record the commit created or updated."
+    )
+    deleted: list[str] = Field(
+        description=(
+            "The ids the commit deleted. Deleting an Entity includes its Properties."
+        )
+    )
+    created: list[CreatedRecord] = Field(
+        description=(
+            "Each create, in order: the kind, the minted id, and the ref the "
+            "create carried."
+        )
+    )
 
 
 class CommitPlan(BaseModel):
@@ -294,7 +315,10 @@ def import_changeset(story_revision: int, document: StoryDocument) -> list[RowOp
 
 
 async def import_story(
-    store: StoryStore, user_id: str, document: StoryDocument
+    store: StoryStore,
+    user_id: str,
+    document: StoryDocument,
+    run_id: str | None = None,
 ) -> str | Refusal:
     refusal = check_import(document)
     if refusal is not None:
@@ -306,7 +330,7 @@ async def import_story(
             user_id,
             story_row.story_id,
             changeset,
-            CommitSource(source="import"),
+            CommitSource(source="import", run_id=run_id),
         )
         if isinstance(outcome, Conflict):
             await store.delete(user_id, story_row.story_id)

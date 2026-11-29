@@ -46,10 +46,19 @@ class UnresolvedTime(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    code: UnresolvedCode
-    # The Events the point named, in the order followed, ending at the one that
-    # stopped the chain.
-    event_ids: list[str]
+    code: UnresolvedCode = Field(
+        description=(
+            "Why the chain stopped. no_time: the Event has no time span. "
+            "several_spans: it has more than one time span. bound_absent: the "
+            "end the point means is not recorded."
+        )
+    )
+    event_ids: list[str] = Field(
+        description=(
+            "The Events the point named, in the order followed, ending at the "
+            "one that stopped the chain."
+        )
+    )
 
 
 class EventTimePoint(BaseModel):
@@ -57,12 +66,24 @@ class EventTimePoint(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    point: TimePoint
-    # The end the point was read as. Null when the point is a timestamp.
-    edge: EventEdge | None = None
-    # YYYY-MM-DDTHH:MM:SS, or null when the point does not resolve.
-    timestamp: str | None = None
-    unresolved: UnresolvedTime | None = None
+    point: TimePoint = Field(description="The time point as stored.")
+    edge: EventEdge | None = Field(
+        default=None,
+        description=(
+            "The end the point was read as. Null when the point is a timestamp."
+        ),
+    )
+    timestamp: str | None = Field(
+        default=None,
+        description=(
+            "The value the point resolves to, as YYYY-MM-DDTHH:MM:SS, so two "
+            "values compare as text. Null when it does not resolve."
+        ),
+    )
+    unresolved: UnresolvedTime | None = Field(
+        default=None,
+        description="Null when the point resolves. Otherwise why it did not.",
+    )
 
 
 class EventTimeAt(BaseModel):
@@ -70,8 +91,11 @@ class EventTimeAt(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    kind: Literal["at"] = "at"
-    at: EventTimePoint
+    kind: Literal["at"] = Field(
+        default="at",
+        description="An at span. It records a time, not an order.",
+    )
+    at: EventTimePoint = Field(description="The point, read by the story-time rules.")
 
 
 class EventTimeRange(BaseModel):
@@ -79,12 +103,32 @@ class EventTimeRange(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    kind: Literal["range"] = "range"
-    start: EventTimePoint | None = None
-    end: EventTimePoint | None = None
-    # True when both bounds resolve and the start is after the end. A save does
-    # not refuse that when a bound is an Event; this is where it is reported.
-    ends_before_start: bool = False
+    kind: Literal["range"] = Field(
+        default="range",
+        description="A range span. A bound the span does not store is null here too.",
+    )
+    start: EventTimePoint | None = Field(
+        default=None,
+        description=(
+            "The start bound, read by the story-time rules. Null when the span "
+            "stores none."
+        ),
+    )
+    end: EventTimePoint | None = Field(
+        default=None,
+        description=(
+            "The end bound, read by the story-time rules. Null when the span "
+            "stores none."
+        ),
+    )
+    ends_before_start: bool = Field(
+        default=False,
+        description=(
+            "True when both bounds resolve and the start is after the end. A "
+            "save does not refuse that when a bound is an Event; this is where "
+            "it is reported."
+        ),
+    )
 
 
 class EventTimeAfter(BaseModel):
@@ -92,8 +136,19 @@ class EventTimeAfter(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    kind: Literal["after"] = "after"
-    after: EventTimePoint
+    kind: Literal["after"] = Field(
+        default="after",
+        description=(
+            "An after span. The point is a bound the Event does not start "
+            "before, not a time the Event has."
+        ),
+    )
+    after: EventTimePoint = Field(
+        description=(
+            "The point, read by the story-time rules. Its timestamp is a time "
+            "the Event does not start before, not a time the Event has."
+        )
+    )
 
 
 class EventTimeBefore(BaseModel):
@@ -101,8 +156,19 @@ class EventTimeBefore(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    kind: Literal["before"] = "before"
-    before: EventTimePoint
+    kind: Literal["before"] = Field(
+        default="before",
+        description=(
+            "A before span. The point is a bound the Event does not end after, "
+            "not a time the Event has."
+        ),
+    )
+    before: EventTimePoint = Field(
+        description=(
+            "The point, read by the story-time rules. Its timestamp is a time "
+            "the Event does not end after, not a time the Event has."
+        )
+    )
 
 
 EventTimeSpan = Annotated[
@@ -116,8 +182,13 @@ class EventTime(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    id: str
-    spans: list[EventTimeSpan]
+    id: str = Field(description="The Event.")
+    spans: list[EventTimeSpan] = Field(
+        description=(
+            "One entry for each span in the Event's when list, in the stored "
+            "order. An Event with an empty when has an empty list."
+        )
+    )
 
 
 class EventTimes(BaseModel):
@@ -125,10 +196,18 @@ class EventTimes(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    events: list[EventTime]
-    # Events with no time span that an order span connects, in an order that
-    # breaks none of those spans. Empty when the story records no such Event.
-    untimed_order: list[str]
+    events: list[EventTime] = Field(
+        description=(
+            "One entry for each Event, in the order the story document lists them."
+        ),
+    )
+    untimed_order: list[str] = Field(
+        description=(
+            "Events with no time span that an order span connects, in an order "
+            "that breaks none of those spans. Empty when the story records no "
+            "such Event."
+        )
+    )
 
 
 class StatementTime(BaseModel):
@@ -136,8 +215,13 @@ class StatementTime(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    id: str
-    spans: list[EventTimeSpan]
+    id: str = Field(description="The Property or Assertion.")
+    spans: list[EventTimeSpan] = Field(
+        description=(
+            "One entry for each span in the record's when list, in the stored "
+            "order. An empty when has an empty list."
+        )
+    )
 
 
 class StatementTimes(BaseModel):
@@ -145,8 +229,12 @@ class StatementTimes(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    properties: list[StatementTime]
-    assertions: list[StatementTime]
+    properties: list[StatementTime] = Field(
+        description="Every Property, in the story document's order."
+    )
+    assertions: list[StatementTime] = Field(
+        description="Every Assertion, in the story document's order."
+    )
 
 
 @dataclass(frozen=True)

@@ -181,10 +181,34 @@ test('in force keeps this entity’s statements in the service’s order', () =>
     ],
   })
   const statements: InForceStatement[] = [
-    { id: 'prop_john', kind: 'property', unresolved: [] },
-    { id: 'prop_mara', kind: 'property', unresolved: [] },
-    { id: 'assertion_john', kind: 'assertion', unresolved: [] },
-    { id: 'assertion_mara', kind: 'assertion', unresolved: [] },
+    {
+      id: 'prop_john',
+      kind: 'property',
+      statement: 'John is here.',
+      about: ['entity_john'],
+      unresolved: [],
+    },
+    {
+      id: 'prop_mara',
+      kind: 'property',
+      statement: 'Mara is here.',
+      about: ['entity_mara'],
+      unresolved: [],
+    },
+    {
+      id: 'assertion_john',
+      kind: 'assertion',
+      statement: 'John knows the market.',
+      about: ['entity_john', 'entity_market'],
+      unresolved: [],
+    },
+    {
+      id: 'assertion_mara',
+      kind: 'assertion',
+      statement: 'Mara knows John.',
+      about: ['entity_mara', 'entity_john'],
+      unresolved: [],
+    },
   ]
   const held = inForceForEntity(base, statements, 'entity_mara')
   expect(held.properties.map((item) => item.id)).toEqual(['prop_mara'])

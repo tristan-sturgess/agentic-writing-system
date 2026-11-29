@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -35,58 +35,110 @@ _FORBID = ConfigDict(extra="forbid")
 _REF_PATTERN = r"^[A-Za-z0-9_-]+$"
 
 
+_REF = (
+    "A label later writes in this body use as @label. The commit replaces it "
+    "with the minted id before it checks the rules."
+)
+
+
 class CreateEntity(BaseModel):
     model_config = _FORBID
 
-    op: Literal["create"] = "create"
-    kind: Literal["entity"] = "entity"
-    fields: EntityFields
-    ref: str | None = Field(default=None, pattern=_REF_PATTERN)
+    op: Literal["create"] = Field(default="create", description="Creates one Entity.")
+    kind: Literal["entity"] = Field(
+        default="entity", description="The record kind. This write creates an Entity."
+    )
+    fields: EntityFields = Field(
+        description=(
+            "The Entity's fields, without an id. The commit mints the id from the name."
+        ),
+    )
+    ref: str | None = Field(default=None, pattern=_REF_PATTERN, description=_REF)
 
 
 class CreateProperty(BaseModel):
     model_config = _FORBID
 
-    op: Literal["create"] = "create"
-    kind: Literal["property"] = "property"
-    fields: PropertyFields
-    ref: str | None = Field(default=None, pattern=_REF_PATTERN)
+    op: Literal["create"] = Field(default="create", description="Creates one Property.")
+    kind: Literal["property"] = Field(
+        default="property",
+        description="The record kind. This write creates a Property.",
+    )
+    fields: PropertyFields = Field(
+        description=(
+            "The Property's fields, without an id. The commit mints the id "
+            "from the statement."
+        )
+    )
+    ref: str | None = Field(default=None, pattern=_REF_PATTERN, description=_REF)
 
 
 class CreateAssertion(BaseModel):
     model_config = _FORBID
 
-    op: Literal["create"] = "create"
-    kind: Literal["assertion"] = "assertion"
-    fields: AssertionFields
-    ref: str | None = Field(default=None, pattern=_REF_PATTERN)
+    op: Literal["create"] = Field(
+        default="create", description="Creates one Assertion."
+    )
+    kind: Literal["assertion"] = Field(
+        default="assertion",
+        description="The record kind. This write creates an Assertion.",
+    )
+    fields: AssertionFields = Field(
+        description=(
+            "The Assertion's fields, without an id. The commit mints the id "
+            "from the statement."
+        )
+    )
+    ref: str | None = Field(default=None, pattern=_REF_PATTERN, description=_REF)
 
 
 class CreateEvent(BaseModel):
     model_config = _FORBID
 
-    op: Literal["create"] = "create"
-    kind: Literal["event"] = "event"
-    fields: EventFields
-    ref: str | None = Field(default=None, pattern=_REF_PATTERN)
+    op: Literal["create"] = Field(default="create", description="Creates one Event.")
+    kind: Literal["event"] = Field(
+        default="event", description="The record kind. This write creates an Event."
+    )
+    fields: EventFields = Field(
+        description=(
+            "The Event's fields, without an id. The commit mints the id from the title."
+        )
+    )
+    ref: str | None = Field(default=None, pattern=_REF_PATTERN, description=_REF)
 
 
 class CreateUnit(BaseModel):
     model_config = _FORBID
 
-    op: Literal["create"] = "create"
-    kind: Literal["unit"] = "unit"
-    fields: NarrativeUnitFields
-    ref: str | None = Field(default=None, pattern=_REF_PATTERN)
+    op: Literal["create"] = Field(
+        default="create", description="Creates one Narrative Unit."
+    )
+    kind: Literal["unit"] = Field(
+        default="unit",
+        description="The record kind. This write creates a Narrative Unit.",
+    )
+    fields: NarrativeUnitFields = Field(
+        description=(
+            "The Narrative Unit's fields, without an id. The commit mints the "
+            "id from the title."
+        )
+    )
+    ref: str | None = Field(default=None, pattern=_REF_PATTERN, description=_REF)
 
 
 class CreateArc(BaseModel):
     model_config = _FORBID
 
-    op: Literal["create"] = "create"
-    kind: Literal["arc"] = "arc"
-    fields: ArcFields
-    ref: str | None = Field(default=None, pattern=_REF_PATTERN)
+    op: Literal["create"] = Field(default="create", description="Creates one Arc.")
+    kind: Literal["arc"] = Field(
+        default="arc", description="The record kind. This write creates an Arc."
+    )
+    fields: ArcFields = Field(
+        description=(
+            "The Arc's fields, without an id. The commit mints the id from the title."
+        )
+    )
+    ref: str | None = Field(default=None, pattern=_REF_PATTERN, description=_REF)
 
 
 type CreateWrite = Annotated[
@@ -100,64 +152,119 @@ type CreateWrite = Annotated[
 ]
 
 
+_REVISION = (
+    "The revision the caller loaded for this record. The commit conflicts when "
+    "the stored revision is different, or the record is gone. An update or "
+    "delete whose id is a ref carries none, because the record did not exist "
+    "when the caller loaded."
+)
+_UPDATE_ID = (
+    "The record to change. A later write may name a record an earlier create "
+    "minted, as @label."
+)
+
+
 class UpdateEntity(BaseModel):
     model_config = _FORBID
 
-    op: Literal["update"] = "update"
-    kind: Literal["entity"] = "entity"
-    id: str
-    revision: int | None = None
-    fields: EntityPatch
+    op: Literal["update"] = Field(
+        default="update", description="Changes fields on one Entity."
+    )
+    kind: Literal["entity"] = Field(
+        default="entity", description="The record kind. This write updates an Entity."
+    )
+    id: str = Field(description=_UPDATE_ID)
+    revision: int | None = Field(default=None, description=_REVISION)
+    fields: EntityPatch = Field(
+        description="The Entity fields that change. A field left out keeps its value."
+    )
 
 
 class UpdateProperty(BaseModel):
     model_config = _FORBID
 
-    op: Literal["update"] = "update"
-    kind: Literal["property"] = "property"
-    id: str
-    revision: int | None = None
-    fields: PropertyPatch
+    op: Literal["update"] = Field(
+        default="update", description="Changes fields on one Property."
+    )
+    kind: Literal["property"] = Field(
+        default="property",
+        description="The record kind. This write updates a Property.",
+    )
+    id: str = Field(description=_UPDATE_ID)
+    revision: int | None = Field(default=None, description=_REVISION)
+    fields: PropertyPatch = Field(
+        description="The Property fields that change. A field left out keeps its value."
+    )
 
 
 class UpdateAssertion(BaseModel):
     model_config = _FORBID
 
-    op: Literal["update"] = "update"
-    kind: Literal["assertion"] = "assertion"
-    id: str
-    revision: int | None = None
-    fields: AssertionPatch
+    op: Literal["update"] = Field(
+        default="update", description="Changes fields on one Assertion."
+    )
+    kind: Literal["assertion"] = Field(
+        default="assertion",
+        description="The record kind. This write updates an Assertion.",
+    )
+    id: str = Field(description=_UPDATE_ID)
+    revision: int | None = Field(default=None, description=_REVISION)
+    fields: AssertionPatch = Field(
+        description=(
+            "The Assertion fields that change. A field left out keeps its value."
+        )
+    )
 
 
 class UpdateEvent(BaseModel):
     model_config = _FORBID
 
-    op: Literal["update"] = "update"
-    kind: Literal["event"] = "event"
-    id: str
-    revision: int | None = None
-    fields: EventPatch
+    op: Literal["update"] = Field(
+        default="update", description="Changes fields on one Event."
+    )
+    kind: Literal["event"] = Field(
+        default="event", description="The record kind. This write updates an Event."
+    )
+    id: str = Field(description=_UPDATE_ID)
+    revision: int | None = Field(default=None, description=_REVISION)
+    fields: EventPatch = Field(
+        description="The Event fields that change. A field left out keeps its value."
+    )
 
 
 class UpdateUnit(BaseModel):
     model_config = _FORBID
 
-    op: Literal["update"] = "update"
-    kind: Literal["unit"] = "unit"
-    id: str
-    revision: int | None = None
-    fields: NarrativeUnitPatch
+    op: Literal["update"] = Field(
+        default="update", description="Changes fields on one Narrative Unit."
+    )
+    kind: Literal["unit"] = Field(
+        default="unit",
+        description="The record kind. This write updates a Narrative Unit.",
+    )
+    id: str = Field(description=_UPDATE_ID)
+    revision: int | None = Field(default=None, description=_REVISION)
+    fields: NarrativeUnitPatch = Field(
+        description=(
+            "The Narrative Unit fields that change. A field left out keeps its value."
+        )
+    )
 
 
 class UpdateArc(BaseModel):
     model_config = _FORBID
 
-    op: Literal["update"] = "update"
-    kind: Literal["arc"] = "arc"
-    id: str
-    revision: int | None = None
-    fields: ArcPatch
+    op: Literal["update"] = Field(
+        default="update", description="Changes fields on one Arc."
+    )
+    kind: Literal["arc"] = Field(
+        default="arc", description="The record kind. This write updates an Arc."
+    )
+    id: str = Field(description=_UPDATE_ID)
+    revision: int | None = Field(default=None, description=_REVISION)
+    fields: ArcPatch = Field(
+        description="The Arc fields that change. A field left out keeps its value."
+    )
 
 
 type UpdateWrite = Annotated[
@@ -174,17 +281,39 @@ type UpdateWrite = Annotated[
 class DeleteWrite(BaseModel):
     model_config = _FORBID
 
-    op: Literal["delete"] = "delete"
-    id: str
-    revision: int | None = None
+    op: Literal["delete"] = Field(
+        default="delete",
+        description="Deletes one record. Deleting an Entity deletes its Properties.",
+    )
+    id: str = Field(
+        description=(
+            "The record to delete. A later write may name a record an earlier "
+            "create minted, as @label."
+        )
+    )
+    revision: int | None = Field(default=None, description=_REVISION)
 
 
 class SetStoryWrite(BaseModel):
     model_config = _FORBID
 
-    op: Literal["set_story"] = "set_story"
-    revision: int | None = None
-    fields: StoryPatch
+    op: Literal["set_story"] = Field(
+        default="set_story",
+        description="Changes the framing fields or unit_ids named in fields.",
+    )
+    revision: int | None = Field(
+        default=None,
+        description=(
+            "The story's revision the caller loaded. The commit conflicts when "
+            "the stored revision is different."
+        ),
+    )
+    fields: StoryPatch = Field(
+        description=(
+            "The framing fields or unit_ids that change. A field left out keeps "
+            "its value."
+        )
+    )
 
 
 type Write = Annotated[
@@ -199,9 +328,11 @@ WRITES_ADAPTER: TypeAdapter[list[Write]] = TypeAdapter(list[Write])
 class CreatedRecord(BaseModel):
     model_config = _FORBID
 
-    kind: RecordKind
-    id: str
-    ref: str | None
+    kind: RecordKind = Field(description="The kind of record this create minted.")
+    id: str = Field(description="The id the commit minted for this create.")
+    ref: str | None = Field(
+        description="The label the create carried, or null when it carried none."
+    )
 
 
 class Applied(BaseModel):
@@ -213,10 +344,23 @@ class Applied(BaseModel):
 
     model_config = _FORBID
 
-    document: StoryDocument
-    created: list[CreatedRecord]
-    touched: list[str | None]
-    deleted_ids: list[str]
+    document: StoryDocument = Field(
+        description="The document after the writes, before it is saved."
+    )
+    created: list[CreatedRecord] = Field(
+        description="The records the writes created, in order, with the minted ids."
+    )
+    touched: list[str | None] = Field(
+        description=(
+            "Each record id a write created, changed, or deleted, cascades "
+            "included, in order of first touch. None is the story itself."
+        )
+    )
+    deleted_ids: list[str] = Field(
+        description=(
+            "The ids the writes deleted, including a deleted Entity's Properties."
+        ),
+    )
 
 
 # --- Refs -------------------------------------------------------------------
@@ -227,7 +371,7 @@ _ID_FIELDS = frozenset({"entity_id", "caused_by"})
 _ID_LIST_FIELDS = frozenset(
     {"entity_ids", "event_ids", "arc_ids", "child_ids", "subject_ids", "unit_ids"}
 )
-_TIME_POINT_KEYS = ("at", "start", "end")
+_TIME_POINT_KEYS = ("at", "start", "end", "after", "before")
 
 
 class _UnknownRefError(Exception):
@@ -463,6 +607,115 @@ def refusal_message(problems: Sequence[Problem]) -> str:
     return f"{len(problems)} problems. The first: {problems[0].message}"
 
 
+class _Minted(NamedTuple):
+    id: str
+    ref: str | None
+    write_index: int
+    primary: str
+
+    def label(self) -> str:
+        if self.ref is not None:
+            return f"@{self.ref}"
+        return f"write {self.write_index} ({self.primary})"
+
+
+def _minted_records(
+    writes: Sequence[Write], created: Sequence[CreatedRecord]
+) -> list[_Minted]:
+    creates = [index for index, write in enumerate(writes) if write.op == "create"]
+    minted: list[_Minted] = []
+    for index, made in zip(creates, created, strict=True):
+        write = writes[index]
+        assert write.op == "create"
+        primary = getattr(write.fields, PRIMARY_TEXT_FIELDS[write.kind])
+        minted.append(
+            _Minted(id=made.id, ref=made.ref, write_index=index, primary=primary)
+        )
+    return minted
+
+
+def _problem_key(problem: Problem) -> str:
+    return problem.model_dump_json(exclude={"write_index"})
+
+
+def _attribute_write_indexes(
+    document: StoryDocument, writes: Sequence[Write], problems: Sequence[Problem]
+) -> list[Problem]:
+    """The first write after which each problem is present and stays present.
+
+    The document is checked after each prefix. A problem on a record the commit
+    did not write still belongs to the write that made it true.
+    """
+    if not writes:
+        return list(problems)
+    present_after: list[set[str]] = []
+    for count in range(1, len(writes) + 1):
+        applied = apply_writes(document, writes[:count])
+        if isinstance(applied, Refusal):
+            present_after.append(set())
+            continue
+        found = check_document(applied.document, applied.deleted_ids)
+        present_after.append({_problem_key(item) for item in found})
+    attributed: list[Problem] = []
+    for problem in problems:
+        key = _problem_key(problem)
+        index: int | None = None
+        for candidate in range(len(writes)):
+            if all(
+                key in present_after[later] for later in range(candidate, len(writes))
+            ):
+                index = candidate
+                break
+        attributed.append(problem.model_copy(update={"write_index": index}))
+    return attributed
+
+
+def _hide_unstored_ids(
+    writes: Sequence[Write],
+    created: Sequence[CreatedRecord],
+    problems: Sequence[Problem],
+) -> list[Problem]:
+    """A refused create was never stored, so its minted id is not in the refusal.
+
+    A create that carried a ref is named `@ref`. One that did not is left out of
+    the id lists, and the message names the write's position and primary text.
+    """
+    minted = _minted_records(writes, created)
+    if not minted:
+        return list(problems)
+    by_id = {row.id: row for row in minted}
+    longest_first = sorted(minted, key=lambda row: len(row.id), reverse=True)
+
+    def rewrite_ids(values: list[str]) -> list[str]:
+        rewritten: list[str] = []
+        for value in values:
+            row = by_id.get(value)
+            if row is None:
+                rewritten.append(value)
+            elif row.ref is not None:
+                rewritten.append(row.label())
+        return rewritten
+
+    hidden: list[Problem] = []
+    for problem in problems:
+        message = problem.message
+        for row in longest_first:
+            message = message.replace(row.id, row.label())
+        record_id = None if problem.record_id in by_id else problem.record_id
+        hidden.append(
+            problem.model_copy(
+                update={
+                    "message": message,
+                    "record_id": record_id,
+                    "ids": rewrite_ids(list(problem.ids)),
+                    "legal_ids": rewrite_ids(list(problem.legal_ids)),
+                    "referring": rewrite_ids(list(problem.referring)),
+                }
+            )
+        )
+    return hidden
+
+
 def apply_and_check(
     document: StoryDocument, writes: Sequence[Write]
 ) -> Applied | Refusal:
@@ -473,4 +726,6 @@ def apply_and_check(
     problems = check_document(applied.document, applied.deleted_ids)
     if not problems:
         return applied
-    return Refusal(message=refusal_message(problems), problems=problems)
+    attributed = _attribute_write_indexes(document, writes, problems)
+    hidden = _hide_unstored_ids(writes, applied.created, attributed)
+    return Refusal(message=refusal_message(hidden), problems=hidden)

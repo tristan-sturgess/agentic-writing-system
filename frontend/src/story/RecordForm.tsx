@@ -82,7 +82,7 @@ export function RecordForm<Draft>({
     return () => onDirtyChange(false)
   }, [unsaved, onDirtyChange])
 
-  async function settle(sent: Promise<SendResult> | null) {
+  async function settle(writes: readonly Write[] | null, sent: Promise<SendResult> | null) {
     if (!sent) return
     form.clearErrors()
     const outcome = await sent
@@ -94,7 +94,7 @@ export function RecordForm<Draft>({
     if (outcome.status === 'refused') {
       form.setErrors(
         Object.fromEntries(
-          fieldProblems(outcome.refusal.problems, recordId).map((item) => [
+          fieldProblems(outcome.refusal.problems, recordId, writes ?? []).map((item) => [
             item.field,
             item.message,
           ]),
@@ -118,12 +118,12 @@ export function RecordForm<Draft>({
       discard()
       return
     }
-    void settle(commit.overwrite(writes))
+    void settle(writes, commit.overwrite(writes))
   }
 
   function retry() {
     const writes = currentWrites()
-    if (writes && writes.length > 0) void settle(commit.send(writes))
+    if (writes && writes.length > 0) void settle(writes, commit.send(writes))
   }
 
   const { failure, conflict } = commit
@@ -137,7 +137,7 @@ export function RecordForm<Draft>({
           onCancel()
           return
         }
-        await settle(commit.send(writes))
+        await settle(writes, commit.send(writes))
       })}
     >
       <Stack gap="sm">

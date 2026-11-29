@@ -35,7 +35,7 @@ A cached agent includes the base prompt in its cache key, along with the prefix,
 
 ## Story Bible context
 
-The arc agent reads the Story Bible through tools. A tool returns stored records, or the in-force view when the question is what holds at a time. The result is a tool message on that turn. It is not copied into the system prompt, and the tool does not paraphrase a record into a new claim.
+The arc agent reads the Story Bible through tools. A tool result is the JSON of the Story Bible layer's result, the same body the story endpoints return. A read returns stored fields, a list of one kind, or the in-force view when the question is what holds at a time. A write returns the commit result, and a refusal is the `422` body as the error content. The agents doc specifies each tool. The result is a tool message on that turn. It is not copied into the system prompt, and the tool does not paraphrase a record into a new claim.
 
 Routes, whereabouts, and the other Story Space queries stay in that project. Until they are brought in, a location is an Entity and is read like any other record.
 

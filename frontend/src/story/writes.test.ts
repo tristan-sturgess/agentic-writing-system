@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import type { Committed, ConflictRowView, Entity, Problem, Property } from '../api/client'
+import type { Committed, ConflictRowView, Entity, Problem, Property, Write } from '../api/client'
 import {
   conflictRowIsGone,
   conflictRowLabel,
@@ -192,6 +192,40 @@ test('a problem on another record is listed for the alert, not for this form', (
   expect(fieldProblems(problems, 'event_arrival')).toEqual([
     { field: 'title', message: 'event_arrival has a blank title.' },
   ])
+})
+
+test('a refused create is matched by write position and not shown on the story', () => {
+  const created = problem({
+    message: 'write 0 (Mara) has a blank name.',
+    field: 'name',
+    record_id: null,
+    write_index: 0,
+  })
+  const story = problem({
+    message: 'The story has a blank title.',
+    field: 'title',
+    record_id: null,
+    write_index: 1,
+  })
+  const elsewhere = problem({
+    message: 'event_letter holds the order.',
+    field: 'when',
+    record_id: 'event_letter',
+    write_index: 0,
+  })
+  const storyWrite = {
+    op: 'set_story',
+    revision: 1,
+    fields: { title: ' ' },
+  } as Write
+  const writes = [entityCreate({ name: 'Mara', notes: '' }), storyWrite]
+  expect(fieldProblems([created, story], null, writes)).toEqual([
+    { field: 'name', message: 'write 0 (Mara) has a blank name.' },
+  ])
+  expect(fieldProblems([story], null, [writes[1]])).toEqual([
+    { field: 'title', message: 'The story has a blank title.' },
+  ])
+  expect(otherRecordProblems([created, elsewhere], 'event_arrival')).toEqual([elsewhere])
 })
 
 test('a problem on another record is not shown on this form', () => {

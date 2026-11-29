@@ -6,7 +6,7 @@ from collections import defaultdict, deque
 from collections.abc import Collection, Iterable
 from typing import Literal, NamedTuple, cast
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_writing_system.story_bible.records import (
     DOCUMENT_LISTS,
@@ -67,21 +67,62 @@ ProblemCode = RuleProblemCode | ApplyProblemCode | CommitProblemCode
 class Problem(BaseModel):
     model_config = _FORBID
 
-    code: ProblemCode
-    message: str
-    record_id: str | None = None
-    field: str | None = None
-    write_index: int | None = None
-    ids: list[str] = []
-    legal_ids: list[str] = []
-    referring: list[str] = []
+    code: ProblemCode = Field(
+        description="Which rule refused the save, so a caller can branch on it."
+    )
+    message: str = Field(description="What is wrong, and what to correct.")
+    record_id: str | None = Field(
+        default=None,
+        description=(
+            "The stored record the problem names. Null when the problem is on "
+            "the story, or on a record a refused create would have minted, "
+            "which was never stored."
+        ),
+    )
+    field: str | None = Field(
+        default=None,
+        description="The field the problem names, when it names one.",
+    )
+    write_index: int | None = Field(
+        default=None,
+        description=(
+            "The position of the write this problem belongs to, counting from "
+            "zero. Null when the commit carried no writes, as an import or a "
+            "revert does."
+        ),
+    )
+    ids: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The ids at fault: unknown ids, repeated ids, or the Events on a "
+            "chain that cannot hold."
+        ),
+    )
+    legal_ids: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The ids that do exist for that kind, so a caller can correct the "
+            "reference."
+        ),
+    )
+    referring: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The records that still name a record a delete would remove. "
+            "The story is included as story when unit_ids names it."
+        ),
+    )
 
 
 class Refusal(BaseModel):
     model_config = _FORBID
 
-    message: str
-    problems: list[Problem]
+    message: str = Field(
+        description="A one-line summary of the problems. Nothing was written."
+    )
+    problems: list[Problem] = Field(
+        description="Every problem the refusal carries, in a stable order."
+    )
 
 
 _ALL_KINDS: tuple[RecordKind, ...] = tuple(DOCUMENT_LISTS)
@@ -1089,44 +1130,65 @@ def _find_order_contradictions(document: StoryDocument) -> list[Problem]:
     return problems
 
 
-def _build_referrers(document: StoryDocument) -> dict[str, list[str]]:
-    referrers: dict[str, list[str]] = {}
+def _note_reference(
+    found: dict[str, list[tuple[str, str]]], target: str, source: str, field: str
+) -> None:
+    rows = found.setdefault(target, [])
+    if (source, field) not in rows:
+        rows.append((source, field))
 
-    def add(ref: str, from_id: str) -> None:
-        referrers.setdefault(ref, []).append(from_id)
 
+def reference_fields(document: StoryDocument) -> dict[str, list[tuple[str, str]]]:
+    """Each id a record names, with the record and the field that names it.
+
+    The story is the source ``story`` when ``unit_ids`` names the id. A field
+    that names the same id twice is listed once. This is the walk a delete
+    uses, and the walk a named-by read uses.
+    """
+    found: dict[str, list[tuple[str, str]]] = {}
     for prop in document.properties:
-        add(prop.entity_id, prop.id)
+        _note_reference(found, prop.entity_id, prop.id, "entity_id")
         if prop.caused_by:
-            add(prop.caused_by, prop.id)
+            _note_reference(found, prop.caused_by, prop.id, "caused_by")
         for eid in _event_ids_in_when(prop.when):
-            add(eid, prop.id)
+            _note_reference(found, eid, prop.id, "when")
     for assertion in document.assertions:
         for eid in assertion.entity_ids:
-            add(eid, assertion.id)
+            _note_reference(found, eid, assertion.id, "entity_ids")
         for eid in assertion.event_ids:
-            add(eid, assertion.id)
+            _note_reference(found, eid, assertion.id, "event_ids")
         for aid in assertion.arc_ids:
-            add(aid, assertion.id)
+            _note_reference(found, aid, assertion.id, "arc_ids")
         if assertion.caused_by:
-            add(assertion.caused_by, assertion.id)
+            _note_reference(found, assertion.caused_by, assertion.id, "caused_by")
         for eid in _event_ids_in_when(assertion.when):
-            add(eid, assertion.id)
+            _note_reference(found, eid, assertion.id, "when")
     for event in document.events:
         for eid in event.entity_ids:
-            add(eid, event.id)
+            _note_reference(found, eid, event.id, "entity_ids")
         for eid in _event_ids_in_when(event.when):
-            add(eid, event.id)
+            _note_reference(found, eid, event.id, "when")
     for arc in document.arcs:
         for eid in arc.event_ids:
-            add(eid, arc.id)
+            _note_reference(found, eid, arc.id, "event_ids")
     for unit in document.units:
         for cid in unit.child_ids:
-            add(cid, unit.id)
+            _note_reference(found, cid, unit.id, "child_ids")
         for sid in unit.subject_ids:
-            add(sid, unit.id)
+            _note_reference(found, sid, unit.id, "subject_ids")
     for uid in document.unit_ids:
-        add(uid, "story")
+        _note_reference(found, uid, "story", "unit_ids")
+    return found
+
+
+def _build_referrers(document: StoryDocument) -> dict[str, list[str]]:
+    referrers: dict[str, list[str]] = {}
+    for target, pairs in reference_fields(document).items():
+        sources: list[str] = []
+        for source, _field in pairs:
+            if source not in sources:
+                sources.append(source)
+        referrers[target] = sources
     return referrers
 
 

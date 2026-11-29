@@ -200,21 +200,42 @@ export function problemMessage(problem: Problem): string {
 }
 
 /**
- * The problems that name a field of `recordId`, in the order the fields first appear.
+ * Whether a problem belongs on this form's fields.
+ *
+ * An edit matches the stored record. A create has no stored id, so its
+ * problems match the create's position in `writes` and land on the new record
+ * rather than on the story. With no writes, a null record id still matches a
+ * problem that names no record.
+ */
+function problemOnForm(
+  problem: Problem,
+  recordId: string | null,
+  writes: readonly Write[],
+): boolean {
+  const named = problem.record_id ?? null
+  if (recordId !== null) return named === recordId
+  const creating = writes.some((write) => write.op === 'create')
+  if (!creating) return named === null
+  const index = problem.write_index
+  if (index == null) return false
+  return writes[index]?.op === 'create' && named === null
+}
+
+/**
+ * The problems that name a field of this form, in the order the fields first appear.
  * A problem with no field is left for the refusal message. A problem that names
  * some other record is left out, so a commit that also updates a parent does
- * not paint the parent's field onto this form. `recordId` null is a create, or
- * the story itself: only a problem that names no record.
+ * not paint the parent's field onto this form.
  */
 export function fieldProblems(
   problems: readonly Problem[],
   recordId: string | null = null,
+  writes: readonly Write[] = [],
 ): { field: string; message: string }[] {
   const groups = new Map<string, Problem[]>()
   for (const problem of problems) {
     const field = problem.field
-    if (!field) continue
-    if ((problem.record_id ?? null) !== recordId) continue
+    if (!field || !problemOnForm(problem, recordId, writes)) continue
     const list = groups.get(field)
     if (list) list.push(problem)
     else groups.set(field, [problem])
@@ -226,14 +247,12 @@ export function fieldProblems(
 }
 
 /**
- * Problems that name a record other than the one being edited.
+ * Problems that name a stored record other than the one being edited.
  * The form leaves them off its fields. The refusal alert shows each one,
- * with a link to the record that holds it.
+ * with a link to the record that holds it. A refused create names no stored
+ * record, so it is not in this list.
  */
-export function otherRecordProblems(
-  problems: readonly Problem[],
-  recordId: string,
-): Problem[] {
+export function otherRecordProblems(problems: readonly Problem[], recordId: string): Problem[] {
   return problems.filter((problem) => {
     const named = problem.record_id ?? null
     return named !== null && named !== recordId

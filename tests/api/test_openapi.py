@@ -16,6 +16,14 @@ def test_openapi_lists_the_statuses_each_path_returns(client: TestClient) -> Non
         ("GET", "/api/stories"): ["200", "503"],
         ("POST", "/api/stories"): ["201", "503"],
         ("GET", "/api/stories/{story_id}"): ["200", "404", "503"],
+        ("GET", "/api/stories/{story_id}/framing"): ["200", "404", "503"],
+        ("GET", "/api/stories/{story_id}/records"): ["200", "400", "404", "503"],
+        ("GET", "/api/stories/{story_id}/records/{record_id}"): ["200", "404", "503"],
+        ("GET", "/api/stories/{story_id}/records/{record_id}/named-by"): [
+            "200",
+            "404",
+            "503",
+        ],
         ("GET", "/api/stories/{story_id}/history"): ["200", "404", "503"],
         ("GET", "/api/stories/{story_id}/export"): ["200", "404", "503"],
         ("GET", "/api/stories/{story_id}/event-times"): ["200", "404", "503"],
@@ -92,6 +100,37 @@ def test_a_story_response_requires_every_field_the_service_sends(
     assert set(story) == set(schemas["StoryView"]["properties"])
 
 
+def _property_description(spec: object) -> str:
+    if not isinstance(spec, dict):
+        return ""
+    description = spec.get("description")
+    if isinstance(description, str) and description.strip():
+        return description
+    return ""
+
+
+def test_every_field_and_parameter_has_a_description(client: TestClient) -> None:
+    """A reader of the OpenAPI document can see what each field means.
+
+    The document is what an agent reads instead of the Story Bible docs, so a
+    field with no description is a field that reader cannot use.
+    """
+    document = client.get("/api/openapi.json").json()
+    schemas = document["components"]["schemas"]
+    missing: list[str] = []
+    for name, schema in schemas.items():
+        properties = schema.get("properties") or {}
+        for prop, spec in properties.items():
+            if not _property_description(spec):
+                missing.append(f"{name}.{prop}")
+    for path, operations in document["paths"].items():
+        for method, operation in operations.items():
+            for param in operation.get("parameters") or []:
+                if not _property_description(param):
+                    missing.append(f"{method.upper()} {path} {param.get('name')}")
+    assert missing == []
+
+
 def test_error_bodies_match_the_models_the_document_names(client: TestClient) -> None:
     schemas = client.get("/api/openapi.json").json()["components"]["schemas"]
 
@@ -103,4 +142,5 @@ def test_error_bodies_match_the_models_the_document_names(client: TestClient) ->
     assert rejected.status_code == 400
     assert set(rejected.json()) == set(schemas["SchemaErrors"]["properties"])
     entry = rejected.json()["detail"][0]
-    assert set(schemas["SchemaError"]["required"]) <= set(entry)
+    assert set(entry) == {"loc", "msg", "type"}
+    assert set(schemas["SchemaError"]["required"]) == set(entry)

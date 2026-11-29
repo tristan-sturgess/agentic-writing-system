@@ -11,17 +11,9 @@ import { formatFieldValue } from '../story/formatFieldValue'
 import { Empty, RecordLink } from '../story/parts'
 import { indexRecords, type RecordIndex } from '../story/records'
 import { useLoad } from '../useLoad'
-import { changedFields, changeLabel, revertedBy } from './changes'
+import { changedFields, changeLabel, revertedBy, sourceLabel } from './changes'
 import { RevertCommit } from './RevertCommit'
 
-const SOURCE_LABEL: Record<CommitView['source'], string> = {
-  user: 'Hand edit',
-  import: 'Import',
-  revert: 'Revert',
-  tool: 'Tool',
-  draft: 'Draft',
-  eval: 'Evaluation',
-}
 
 const KIND_LABEL: Record<string, string> = {
   entity: 'Entity',
@@ -96,7 +88,7 @@ export function HistoryView() {
                   {commitTime(commit.committed_at)}
                 </Text>
                 <Text size="sm" c="dimmed">
-                  {SOURCE_LABEL[commit.source]}
+                  {sourceLabel(commit)}
                 </Text>
                 {undone.has(commit.commit_id) && (
                   <Badge variant="light" color="gray">

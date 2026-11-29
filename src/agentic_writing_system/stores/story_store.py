@@ -99,7 +99,7 @@ RowOp = Annotated[
 
 # --- Commit history ---------------------------------------------------------
 
-SourceKind = Literal["user", "tool", "import", "draft", "revert", "eval"]
+SourceKind = Literal["user", "tool", "import", "draft", "revert", "eval", "api"]
 
 
 class CommitSource(_Model):

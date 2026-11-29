@@ -159,7 +159,7 @@ Version 2 recorded the tool calls the model requested, and not what the tools re
 | `tool_name` | The tool that ran. |
 | `arguments` | The arguments the tool received. |
 | `result` | The tool's result. Empty on error. |
-| `error` | The error text. Empty on success. |
+| `error` | The error content. Empty on success. For a Story Bible tool it is the refusal or the conflict, the same JSON as the `422` or `409` body. |
 | `duration_ms` | Wall-clock time of the tool invocation. |
 
 A tool record is kept when its `parent_call_id` is a model call an evaluation run cites. The deletion routine in the persistence doc excludes those parents, and it excludes a tool record that points at one of them.

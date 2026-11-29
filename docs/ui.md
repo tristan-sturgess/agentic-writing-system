@@ -79,7 +79,7 @@ A save is a commit, the same commit an import or an agent makes. A failed save w
 #### What each outcome shows
 
 - **Committed (`200`).** The story is loaded again, along with what the view loaded about story time, and the panel shows the record read-only. A create selects the new record. A delete closes the panel.
-- **Refused (`422`).** The refusal's message is shown. Each problem is shown on the field it names, with the legal ids it lists. Referring records are shown as links, so the writer can open them and fix them first. A problem can be on a record other than the one being edited: a new date on one Event can contradict an order another Event holds. That problem is shown with its message, and the Event that holds the order is a link.
+- **Refused (`422`).** The refusal's message is shown. Each problem is shown on the field it names, with the legal ids it lists. Referring records are shown as links, so the writer can open them and fix them first. A problem can be on a record other than the one being edited: a new date on one Event can contradict an order another Event holds. That problem is shown with its message, and the Event that holds the order is a link. A refused create has no stored id. The form matches that create's problems to its fields by the write's position, so they are shown on the new record and not on the story.
 - **Conflict (`409`).** The response lists every row that moved. The panel lists each moved row by its primary text, with its current fields, or marked as gone. A row other than the edited record can be in that list. A delete of an Entity also deletes the Properties the commit's snapshot shows it owning. A Property created on that Entity after that snapshot still names it, so the store turns the delete into a conflict, and the panel lists that Property. A Property committed before the delete is sent is in the snapshot and is deleted with the Entity.
   - Beside an unsaved edit, **Save mine anyway** sends the same writes against the current revisions. **Discard mine** drops the edit and shows the stored record. A record that was deleted in the meantime offers only Discard mine.
   - A conflict on a delete has no form to keep. The panel shows the moved rows, with **Delete anyway** and **Cancel**. When the record being deleted is already gone, only Cancel is offered.
@@ -118,7 +118,7 @@ Creating a unit, moving it, and deleting it are each one commit. A create is the
 
 Built. The history lists the story's commits. It answers:
 
-- What changed in this story, when, and from where (a hand edit, an import, or a revert)?
+- What changed in this story, when, and from where (a hand edit, an import, a revert, or a client of the API)?
 - What did one commit change, field by field?
 - Can this commit be undone, and if not, what is in the way?
 
@@ -128,7 +128,7 @@ Commits are listed newest first. Each shows its time, its source, and one line p
 
 Grouping an agent's commits by turn, and reverting a whole turn, arrive with the arc-planning agent. Until then the view lists every commit.
 
-A commit from a client of the API that is not these screens has source `api` and a `run_id`, as [architecture/application.md](architecture/application.md) says. A revert or an import that client made keeps its source and carries the `run_id`. The view names the `api` source, and marks a revert or an import that carries a client's `run_id` as that client's, once the API records them. It groups a client's commits by `run_id`, and reverts a group, when it groups an agent's commits by turn.
+A commit from a client of the API that is not these screens has source `api` and a `run_id`, as [architecture/application.md](architecture/application.md) says. A revert or an import that client made keeps its source and carries the `run_id`. The view names the `api` source, and marks a revert or an import that carries a client's `run_id` as that client's. It groups a client's commits by `run_id`, and reverts a group, when it groups an agent's commits by turn.
 
 The app's agent can revert too, when the writer asks it to, as [architecture/agents.md](architecture/agents.md) says. That revert is listed with the turn that made it, and the writer can revert it like any other commit.
 

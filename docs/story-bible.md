@@ -352,6 +352,8 @@ Version 2 froze slugs the same way, then minted `char` and `char_2` when the scr
 
 Every id field names a record in the same story.
 
+A refusal that names a record names a stored record by its id. A record a refused save would have created was never stored, so the refusal does not give it an id. It names that write by its position and by the record's primary text.
+
 - A save that introduces an unknown id is refused. The refusal includes the ids that do exist for that kind of record, so an agent can correct itself.
 - An Assertion names at least two records, and each of them is an Entity, an Event, or an Arc.
 - A Narrative Unit appears in exactly one of the story's `unit_ids` or some unit's `child_ids`. Neither list contains a duplicate. No unit contains itself through `child_ids`.
