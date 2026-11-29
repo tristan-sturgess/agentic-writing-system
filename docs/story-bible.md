@@ -224,7 +224,7 @@ A save is refused when an order span cannot hold with the timestamps the story r
 
 Together they carry a timestamp from one Event to another through Events that have no time. Suppose the arrival has a date, the letter is `after` the arrival and has no time of its own, and the departure is `after` the letter. The departure then cannot start before the arrival's date, though the letter between them has no time. A save that gives the departure an earlier date is refused. So is a later save that moves the arrival to a date after the one the departure has. The whole story is checked at every save, so the refusal is the same whichever record the save changed.
 
-The refusal names the Event that holds the order span, the span, the two timestamps that disagree, and the Events on the chain between them.
+The refusal names the Event that holds the order span, the span, the two timestamps that disagree, and the Events on the chain between them. One problem is reported for each order span on that chain. The Events it names are the ones walked from one timestamp to the other, including the Events those timestamps come from. A timestamp written on the span itself adds no Event.
 
 In a story with no timestamps there is nothing for an order to contradict, and the only order a save refuses is a cycle.
 

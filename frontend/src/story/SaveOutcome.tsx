@@ -7,7 +7,7 @@ import { fieldLabel } from './fieldLabels'
 import { formatFieldValue } from './formatFieldValue'
 import { labelOf, type RecordIndex } from './records'
 import { RecordLink, type SelectRecord } from './parts'
-import { conflictRowIsGone, conflictRowLabel, problemMessage } from './writes'
+import { conflictRowIsGone, conflictRowLabel, otherRecordProblems, problemMessage } from './writes'
 
 export type SaveFailure =
   | { status: 'refused'; refusal: Refusal }
@@ -24,6 +24,7 @@ export function SaveOutcome({
   failure,
   index,
   onSelect,
+  editedRecordId,
   onOverwrite,
   overwriteLabel,
   onDiscard,
@@ -33,6 +34,11 @@ export function SaveOutcome({
   failure: SaveFailure
   index: RecordIndex
   onSelect: SelectRecord
+  /**
+   * The record the form is editing. A refusal problem that names a different
+   * record is shown with a link to it. Omit this for a delete or a revert.
+   */
+  editedRecordId?: string | null
   onOverwrite?: () => void
   overwriteLabel?: string
   onDiscard?: () => void
@@ -42,7 +48,12 @@ export function SaveOutcome({
   return (
     <Stack gap="xs">
       {failure.status === 'refused' && (
-        <RefusalAlert refusal={failure.refusal} index={index} onSelect={onSelect} />
+        <RefusalAlert
+          refusal={failure.refusal}
+          index={index}
+          onSelect={onSelect}
+          editedRecordId={editedRecordId}
+        />
       )}
       {failure.status === 'conflict' && <ConflictAlert rows={failure.conflict.rows} index={index} />}
       {failure.status === 'busy' && (
@@ -82,16 +93,23 @@ function RefusalAlert({
   refusal,
   index,
   onSelect,
+  editedRecordId,
 }: {
   refusal: Refusal
   index: RecordIndex
   onSelect: SelectRecord
+  editedRecordId?: string | null
 }) {
+  const elsewhere =
+    typeof editedRecordId === 'string'
+      ? otherRecordProblems(refusal.problems, editedRecordId)
+      : []
+  const elsewhereMessages = new Set(elsewhere.map(problemMessage))
   const extra = [
     ...new Set(
       refusal.problems
         .map(problemMessage)
-        .filter((message) => message !== refusal.message),
+        .filter((message) => message !== refusal.message && !elsewhereMessages.has(message)),
     ),
   ]
   const referring = [
@@ -105,6 +123,23 @@ function RefusalAlert({
           {message}
         </Text>
       ))}
+      {elsewhere.length > 0 && (
+        <Stack gap="xs" mt="xs">
+          {elsewhere.map((problem, position) => {
+            const id = problem.record_id
+            if (!id) return null
+            const message = problemMessage(problem)
+            return (
+              <Stack key={`${id}-${position}`} gap={2}>
+                {message !== refusal.message && <Text size="sm">{message}</Text>}
+                <RecordLink id={id} onSelect={onSelect}>
+                  {labelOf(index, id)}
+                </RecordLink>
+              </Stack>
+            )
+          })}
+        </Stack>
+      )}
       {referring.length > 0 && (
         <Stack gap={4} mt="xs">
           <Text size="xs" c="dimmed">

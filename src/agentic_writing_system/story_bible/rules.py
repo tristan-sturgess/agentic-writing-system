@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections import defaultdict, deque
 from collections.abc import Collection, Iterable
-from typing import Literal, cast
+from typing import Literal, NamedTuple, cast
 
 from pydantic import BaseModel, ConfigDict
 
@@ -28,6 +29,7 @@ from agentic_writing_system.story_bible.records import (
     TimestampPoint,
     timestamp_value,
 )
+from agentic_writing_system.story_bible.story_time import normalized_timestamp
 
 _FORBID = ConfigDict(extra="forbid")
 
@@ -45,6 +47,7 @@ RuleProblemCode = Literal[
     "at_needs_edge",
     "order_span_not_on_event",
     "span_cycle",
+    "order_contradicted",
 ]
 
 ApplyProblemCode = Literal[
@@ -803,6 +806,289 @@ def _find_span_cycles(document: StoryDocument) -> list[Problem]:
     return problems
 
 
+class _Moment(NamedTuple):
+    event_id: str
+    edge: Literal["start", "end"]
+
+
+class _SpanUse(NamedTuple):
+    holder_id: str
+    position: int
+
+
+class _Bound(NamedTuple):
+    """One side of a moment's time, and how the check reached it.
+
+    ``events`` runs from the event a timestamp comes from to this moment.
+    ``spans`` are the order spans that carried it. A timestamp written on a
+    span adds no event of its own.
+    """
+
+    timestamp: str
+    events: tuple[str, ...]
+    spans: tuple[_SpanUse, ...]
+
+
+def _extend_bound(bound: _Bound, event_id: str, span: _SpanUse | None) -> _Bound:
+    events = bound.events
+    if not events or events[-1] != event_id:
+        events = (*events, event_id)
+    spans = bound.spans
+    if span is not None and span not in spans:
+        spans = (*spans, span)
+    return _Bound(bound.timestamp, events, spans)
+
+
+def _chain_between(lower: _Bound, upper: _Bound) -> tuple[str, ...]:
+    """Events from the later timestamp to the earlier one, meeting in the middle."""
+    head = list(lower.events)
+    tail = list(upper.events)
+    if head and tail and head[-1] == tail[-1]:
+        tail = tail[:-1]
+    tail.reverse()
+    walked: list[str] = []
+    for event_id in [*head, *tail]:
+        if event_id not in walked:
+            walked.append(event_id)
+    return tuple(walked)
+
+
+def _time_spans(event: Event) -> list[AtSpan | RangeSpan]:
+    return [span for span in event.when if isinstance(span, (AtSpan, RangeSpan))]
+
+
+def _stored_edge(
+    point: EventPoint, place: Literal["start", "end", "at"]
+) -> Literal["start", "end"] | None:
+    """Which end of the named Event this point means. An `at` must say."""
+    if point.edge is not None:
+        return point.edge
+    if place == "start":
+        return "end"
+    if place == "end":
+        return "start"
+    return None
+
+
+def _find_order_contradictions(document: StoryDocument) -> list[Problem]:
+    """An order span that cannot hold with the timestamps the story records.
+
+    The four facts in the Story Bible doc, and nothing else. A crossed bound
+    is not published, so one contradiction does not mark an unrelated span,
+    and a chain with no order span is not a refusal.
+    """
+    known = _events_by_id(document)
+    lowers: dict[_Moment, _Bound] = {}
+    uppers: dict[_Moment, _Bound] = {}
+    # The first witness for each span and pair of timestamps.
+    found: dict[tuple[str, int, str, str], tuple[str, ...]] = {}
+    pending: deque[tuple[Literal["lower", "upper"], _Moment]] = deque()
+    lower_of: defaultdict[_Moment, list[tuple[_Moment, _SpanUse | None]]] = defaultdict(
+        list
+    )
+    upper_of: defaultdict[_Moment, list[tuple[_Moment, _SpanUse | None]]] = defaultdict(
+        list
+    )
+
+    def record(lower: _Bound, upper: _Bound) -> None:
+        if not lower.spans and not upper.spans:
+            return
+        walked = _chain_between(lower, upper)
+        seen: list[_SpanUse] = []
+        for span in (*lower.spans, *upper.spans):
+            if span not in seen:
+                seen.append(span)
+        for span in seen:
+            key = (span.holder_id, span.position, lower.timestamp, upper.timestamp)
+            found.setdefault(key, walked)
+
+    def offer_lower(moment: _Moment, bound: _Bound) -> None:
+        upper = uppers.get(moment)
+        if upper is not None and bound.timestamp > upper.timestamp:
+            record(bound, upper)
+            return
+        current = lowers.get(moment)
+        if current is not None and bound.timestamp <= current.timestamp:
+            return
+        lowers[moment] = bound
+        pending.append(("lower", moment))
+
+    def offer_upper(moment: _Moment, bound: _Bound) -> None:
+        lower = lowers.get(moment)
+        if lower is not None and bound.timestamp < lower.timestamp:
+            record(lower, bound)
+            return
+        current = uppers.get(moment)
+        if current is not None and bound.timestamp >= current.timestamp:
+            return
+        uppers[moment] = bound
+        pending.append(("upper", moment))
+
+    def pin(moment: _Moment, timestamp: str) -> None:
+        bound = _Bound(normalized_timestamp(timestamp), (moment.event_id,), ())
+        offer_lower(moment, bound)
+        offer_upper(moment, bound)
+
+    def link_equal(left: _Moment, right: _Moment) -> None:
+        lower_of[left].append((right, None))
+        lower_of[right].append((left, None))
+        upper_of[left].append((right, None))
+        upper_of[right].append((left, None))
+
+    for event in document.events:
+        start = _Moment(event.id, "start")
+        end = _Moment(event.id, "end")
+        time_spans = _time_spans(event)
+        if len(time_spans) == 1 and isinstance(time_spans[0], AtSpan):
+            link_equal(start, end)
+            point = time_spans[0].at
+            if isinstance(point, EventPoint):
+                edge = _stored_edge(point, "at")
+                if edge is not None and point.event_id in known:
+                    link_equal(start, _Moment(point.event_id, edge))
+        elif len(time_spans) == 1 and isinstance(time_spans[0], RangeSpan):
+            only_range = time_spans[0]
+            if isinstance(only_range.start, EventPoint):
+                edge = _stored_edge(only_range.start, "start")
+                if edge is not None and only_range.start.event_id in known:
+                    link_equal(start, _Moment(only_range.start.event_id, edge))
+            if isinstance(only_range.end, EventPoint):
+                edge = _stored_edge(only_range.end, "end")
+                if edge is not None and only_range.end.event_id in known:
+                    link_equal(end, _Moment(only_range.end.event_id, edge))
+        for position, order_span in enumerate(event.when):
+            if not isinstance(order_span, (AfterSpan, BeforeSpan)):
+                continue
+            use = _SpanUse(event.id, position)
+            order_point = (
+                order_span.after
+                if isinstance(order_span, AfterSpan)
+                else order_span.before
+            )
+            held = start if isinstance(order_span, AfterSpan) else end
+            if isinstance(order_point, TimestampPoint):
+                continue
+            edge = _order_edge(order_span)
+            if edge is None or order_point.event_id not in known:
+                continue
+            named = _Moment(order_point.event_id, edge)
+            if isinstance(order_span, AfterSpan):
+                # start(holder) >= the named moment, read in both directions.
+                lower_of[named].append((held, use))
+                upper_of[held].append((named, use))
+            else:
+                # end(holder) <= the named moment.
+                upper_of[named].append((held, use))
+                lower_of[held].append((named, use))
+
+    for event in document.events:
+        start = _Moment(event.id, "start")
+        end = _Moment(event.id, "end")
+        time_spans = _time_spans(event)
+        if len(time_spans) == 1 and isinstance(time_spans[0], AtSpan):
+            point = time_spans[0].at
+            if isinstance(point, TimestampPoint):
+                pin(start, point.timestamp)
+                pin(end, point.timestamp)
+        elif len(time_spans) == 1 and isinstance(time_spans[0], RangeSpan):
+            only_range = time_spans[0]
+            if isinstance(only_range.start, TimestampPoint):
+                pin(start, only_range.start.timestamp)
+            if isinstance(only_range.end, TimestampPoint):
+                pin(end, only_range.end.timestamp)
+        else:
+            for time_span in time_spans:
+                points: list[TimePoint | None]
+                if isinstance(time_span, AtSpan):
+                    points = [time_span.at]
+                else:
+                    points = [time_span.start, time_span.end]
+                for bound_point in points:
+                    if not isinstance(bound_point, TimestampPoint):
+                        continue
+                    stamp = normalized_timestamp(bound_point.timestamp)
+                    came = _Bound(stamp, (event.id,), ())
+                    offer_upper(start, came)
+                    offer_lower(end, came)
+
+    def drain() -> None:
+        while pending:
+            kind, moment = pending.popleft()
+            if kind == "lower":
+                bound = lowers.get(moment)
+                if bound is None:
+                    continue
+                if moment.edge == "start":
+                    offer_lower(_Moment(moment.event_id, "end"), bound)
+                for dest, used in lower_of.get(moment, []):
+                    offer_lower(dest, _extend_bound(bound, dest.event_id, used))
+            else:
+                bound = uppers.get(moment)
+                if bound is None:
+                    continue
+                if moment.edge == "end":
+                    offer_upper(_Moment(moment.event_id, "start"), bound)
+                for dest, used in upper_of.get(moment, []):
+                    offer_upper(dest, _extend_bound(bound, dest.event_id, used))
+
+    drain()
+
+    for event in document.events:
+        for position, order_span in enumerate(event.when):
+            if not isinstance(order_span, (AfterSpan, BeforeSpan)):
+                continue
+            order_point = (
+                order_span.after
+                if isinstance(order_span, AfterSpan)
+                else order_span.before
+            )
+            if not isinstance(order_point, TimestampPoint):
+                continue
+            use = _SpanUse(event.id, position)
+            bound = _Bound(
+                normalized_timestamp(order_point.timestamp),
+                (event.id,),
+                (use,),
+            )
+            if isinstance(order_span, AfterSpan):
+                offer_lower(_Moment(event.id, "start"), bound)
+            else:
+                offer_upper(_Moment(event.id, "end"), bound)
+
+    drain()
+
+    problems: list[Problem] = []
+    order = {event.id: position for position, event in enumerate(document.events)}
+
+    def sort_key(
+        item: tuple[tuple[str, int, str, str], tuple[str, ...]],
+    ) -> tuple[int, int, str, str]:
+        holder, position, low, high = item[0]
+        return (order.get(holder, 0), position, low, high)
+
+    for (holder, position, low, high), walked in sorted(found.items(), key=sort_key):
+        holder_event = known.get(holder)
+        if holder_event is None or position >= len(holder_event.when):
+            continue
+        held_span = holder_event.when[position]
+        if not isinstance(held_span, (AfterSpan, BeforeSpan)):
+            continue
+        article = "an" if isinstance(held_span, AfterSpan) else "a"
+        problems.append(
+            Problem(
+                code="order_contradicted",
+                message=(
+                    f"{holder} has {article} {held_span.kind} span in when at "
+                    f"position {position} that cannot hold: {low} is after {high}."
+                ),
+                record_id=holder,
+                field="when",
+                ids=list(walked),
+            )
+        )
+    return problems
+
+
 def _build_referrers(document: StoryDocument) -> dict[str, list[str]]:
     referrers: dict[str, list[str]] = {}
 
@@ -897,6 +1183,10 @@ def check_document(
     problems.extend(_find_ranges_that_start_after_they_end(document))
     problems.extend(_find_at_spans_that_need_an_edge(document))
     problems.extend(_find_order_spans_not_on_events(document))
-    problems.extend(_find_span_cycles(document))
+    cycles = _find_span_cycles(document)
+    problems.extend(cycles)
+    # A cycle has no consistent times. The cycle refusal names that chain.
+    if not cycles:
+        problems.extend(_find_order_contradictions(document))
 
     return problems

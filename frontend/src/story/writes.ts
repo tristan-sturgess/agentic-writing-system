@@ -225,6 +225,21 @@ export function fieldProblems(
   }))
 }
 
+/**
+ * Problems that name a record other than the one being edited.
+ * The form leaves them off its fields. The refusal alert shows each one,
+ * with a link to the record that holds it.
+ */
+export function otherRecordProblems(
+  problems: readonly Problem[],
+  recordId: string,
+): Problem[] {
+  return problems.filter((problem) => {
+    const named = problem.record_id ?? null
+    return named !== null && named !== recordId
+  })
+}
+
 /** The primary text of a conflict row's current fields, when those fields carry one. */
 export function conflictRowLabel(row: ConflictRowView): string | null {
   if (row.fields == null || row.kind == null) return null

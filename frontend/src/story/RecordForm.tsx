@@ -35,6 +35,7 @@ export function RecordForm<Draft>({
   /**
    * The record an edit writes, or null for a create and for the story's
    * framing. Refusal problems for any other record are not shown on the fields.
+   * The alert links a problem that names one.
    */
   recordId: string | null
   /**
@@ -152,6 +153,7 @@ export function RecordForm<Draft>({
             failure={failure}
             index={index}
             onSelect={onSelect}
+            editedRecordId={recordId}
             onOverwrite={conflict && !gone ? overwrite : undefined}
             overwriteLabel="Save mine anyway"
             onDiscard={conflict ? discard : undefined}
