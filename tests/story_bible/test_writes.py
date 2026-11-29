@@ -359,6 +359,36 @@ def test_a_refused_create_carries_no_minted_id() -> None:
     assert "write 1 (Orphan claim.)" in problem.message
 
 
+def test_a_later_create_does_not_move_an_unknown_id_off_its_write() -> None:
+    result = apply_and_check(
+        StoryDocument(),
+        [
+            CreateProperty(
+                fields={
+                    "entity_id": "entity_nobody",
+                    "statement": "Orphan claim.",
+                }
+            ),
+            CreateEntity(fields={"name": "Mara"}),
+        ],
+    )
+    assert isinstance(result, Refusal)
+    assert len(result.problems) == 1
+    problem = result.problems[0]
+    assert problem.code == "unknown_id"
+    assert problem.record_id is None
+    assert problem.field == "entity_id"
+    assert problem.ids == ["entity_nobody"]
+    assert problem.legal_ids == []
+    assert problem.referring == []
+    assert problem.write_index == 0
+    assert (
+        problem.message
+        == "write 0 (Orphan claim.) names an id in entity_id that does not "
+        "exist for that field: entity_nobody."
+    )
+
+
 def test_a_refused_create_without_a_ref_is_named_by_its_write() -> None:
     result = apply_and_check(
         StoryDocument(),

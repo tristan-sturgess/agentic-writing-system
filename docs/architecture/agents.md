@@ -70,6 +70,9 @@ The base prompt carries these instructions. The wording is the prompt builder's.
 - When a delete is refused because a Narrative Unit names the record, no tool changes a unit. Tell the writer which unit depicts the record, and do not retry the delete.
 - Missing information stays unspecified. Do not invent a fact to fill a gap the user did not ask for.
 - Give an Event the time the description supports and no more. A date is a timestamp. The same moment as another Event starts or ends is that Event as a time point. An order with no time, such as "later" or "before the wedding", is an `after` or a `before` span. Do not invent a date to place an Event, and do not use another Event as a time point when the description only gives an order. With nothing to go on, leave `when` empty.
+
+Known issue: that instruction records "later" or "before" as an `after` or `before` span and does not invent a date. The in-force reading compares timestamps, so a claim that starts at an Event with only an order stays unresolved. `read_in_force` does not show that claim as in force at a later dated Event. A read of the Event still shows the order. The rule is in [An order with no time](../story-bible.md#an-order-with-no-time), and reading an order is in [future-work.md](../future-work.md).
+
 - Write an order once, on one of the two Events. A read of either Event shows it.
 - Do not create an Event for a detail nothing depends on. A large development is several Events, not one.
 - Locations are Entities. Do not invent routes or travel times.

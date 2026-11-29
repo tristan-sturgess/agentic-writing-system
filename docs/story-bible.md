@@ -226,6 +226,8 @@ Together they carry a timestamp from one Event to another through Events that ha
 
 The refusal names the Event that holds the order span, the span, the two timestamps that disagree, and the Events on the chain between them. One problem is reported for each order span on that chain. The Events it names are the ones walked from one timestamp to the other, including the Events those timestamps come from. A timestamp written on the span itself adds no Event.
 
+Known issue: the check keeps only the tighter bound and drops the spans on a looser one. An Event that must not start before 1 June, must not start before 1 April, and must not end after 1 March is refused for the June span and the March span. The April span is not named, even though April is after March. The save is still refused. Removing the named spans leaves a story the next save can refuse.
+
 In a story with no timestamps there is nothing for an order to contradict, and the only order a save refuses is a cycle.
 
 This check is about order spans. A `range` that ends before it starts through Events alone, with no order span on the chain, is still the known issue in [When](#when): saved as written, and reported by the views.

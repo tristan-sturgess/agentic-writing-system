@@ -635,7 +635,9 @@ def _minted_records(
 
 
 def _problem_key(problem: Problem) -> str:
-    return problem.model_dump_json(exclude={"write_index"})
+    # legal_ids is the ids that exist for that kind. A later create changes the
+    # list without changing which id is wrong, so it is not part of the match.
+    return problem.model_dump_json(exclude={"write_index", "legal_ids"})
 
 
 def _attribute_write_indexes(
