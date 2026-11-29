@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, NoReturn, cast
+from typing import Annotated, Any, Literal, NoReturn, cast
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -37,8 +37,19 @@ from agentic_writing_system.story_bible.in_force import (
     in_force,
     in_force_stretches,
 )
+from agentic_writing_system.story_bible.reads import (
+    Framing,
+    NamedBy,
+    RecordList,
+    RecordRead,
+    framing_of,
+    named_by,
+    read_record,
+    records_of_kind,
+)
 from agentic_writing_system.story_bible.records import (
     EventPoint,
+    RecordKind,
     StoryDocument,
     TimePoint,
     TimestampPoint,
@@ -53,6 +64,11 @@ from agentic_writing_system.story_bible.story_time import (
 )
 
 router = APIRouter(prefix="/stories", tags=["stories"], responses=STORE_BUSY)
+
+StoryId = Annotated[
+    str,
+    Path(description="The story's id. The store assigns it, and it may be opaque."),
+]
 
 
 def get_story_store(request: Request) -> StoryStore:
@@ -84,7 +100,7 @@ async def create_story(
     responses=NOT_FOUND,
 )
 async def get_history(
-    story_id: str,
+    story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> list[CommitView]:
@@ -98,7 +114,7 @@ async def get_history(
     responses=NOT_FOUND,
 )
 async def get_export(
-    story_id: str,
+    story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> StoryDocument:
@@ -108,12 +124,122 @@ async def get_export(
 
 @router.get("/{story_id}", response_model=StoryView, responses=NOT_FOUND)
 async def get_story(
-    story_id: str,
+    story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> StoryView:
     stored = await store.load(user_id, story_id)
     return story_view(stored)
+
+
+_RECORD_NOT_FOUND = {"detail": "Record not found"}
+_RECORD_MISSING: dict[int | str, dict[str, Any]] = {
+    404: {
+        "description": "No such story for the acting user, or no such record",
+        "content": {
+            "application/json": {
+                "schema": {"$ref": "#/components/schemas/ErrorDetail"},
+            }
+        },
+    }
+}
+
+
+def _missing_record() -> JSONResponse:
+    return JSONResponse(status_code=404, content=_RECORD_NOT_FOUND)
+
+
+@router.get(
+    "/{story_id}/framing",
+    response_model=Framing,
+    responses=NOT_FOUND,
+)
+async def get_framing(
+    story_id: StoryId,
+    user_id: Annotated[str, Depends(current_user_id)],
+    store: Annotated[StoryStore, Depends(get_story_store)],
+) -> Framing:
+    stored = await store.load(user_id, story_id)
+    return framing_of(document_from_stored(stored), stored.story.revision)
+
+
+@router.get(
+    "/{story_id}/records",
+    response_model=RecordList,
+    responses={
+        400: {
+            "model": SchemaErrors,
+            "description": "kind is missing or not a record kind",
+        },
+        **NOT_FOUND,
+    },
+)
+async def get_records(
+    story_id: StoryId,
+    user_id: Annotated[str, Depends(current_user_id)],
+    store: Annotated[StoryStore, Depends(get_story_store)],
+    kind: Annotated[
+        RecordKind,
+        Query(
+            description=(
+                "Which kind of record to list: entity, property, assertion, "
+                "event, unit, or arc."
+            )
+        ),
+    ],
+) -> RecordList:
+    stored = await store.load(user_id, story_id)
+    return records_of_kind(document_from_stored(stored), kind)
+
+
+@router.get(
+    "/{story_id}/records/{record_id}",
+    response_model=RecordRead,
+    responses=_RECORD_MISSING,
+)
+async def get_record(
+    story_id: StoryId,
+    record_id: Annotated[
+        str,
+        Path(description="The record to read. An unknown record is a 404."),
+    ],
+    user_id: Annotated[str, Depends(current_user_id)],
+    store: Annotated[StoryStore, Depends(get_story_store)],
+) -> RecordRead | JSONResponse:
+    stored = await store.load(user_id, story_id)
+    by_id = {row.record_id: row for row in stored.records}
+    row = by_id.get(record_id)
+    if row is None:
+        return _missing_record()
+    found = read_record(document_from_stored(stored), record_id, row.revision)
+    if found is None:
+        return _missing_record()
+    return found
+
+
+@router.get(
+    "/{story_id}/records/{record_id}/named-by",
+    response_model=NamedBy,
+    responses=_RECORD_MISSING,
+)
+async def get_named_by(
+    story_id: StoryId,
+    record_id: Annotated[
+        str,
+        Path(
+            description=(
+                "The record whose referrers to list. An unknown record is a 404."
+            )
+        ),
+    ],
+    user_id: Annotated[str, Depends(current_user_id)],
+    store: Annotated[StoryStore, Depends(get_story_store)],
+) -> NamedBy | JSONResponse:
+    stored = await store.load(user_id, story_id)
+    found = named_by(document_from_stored(stored), record_id)
+    if found is None:
+        return _missing_record()
+    return found
 
 
 @router.get(
@@ -122,7 +248,7 @@ async def get_story(
     responses=NOT_FOUND,
 )
 async def get_event_times(
-    story_id: str,
+    story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> EventTimes:
@@ -136,7 +262,7 @@ async def get_event_times(
     responses=NOT_FOUND,
 )
 async def get_statement_times(
-    story_id: str,
+    story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> StatementTimes:
@@ -156,12 +282,47 @@ async def get_statement_times(
     },
 )
 async def get_in_force(
-    story_id: str,
+    story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
-    timestamp: Annotated[str | None, Query()] = None,
-    event_id: Annotated[str | None, Query()] = None,
-    edge: Annotated[Literal["start", "end"] | None, Query()] = None,
+    timestamp: Annotated[
+        str | None,
+        Query(
+            description=(
+                "A story-time timestamp for the query point, in the same forms "
+                "as a stored timestamp. A date alone is the start of that day. "
+                "Give this or an event_id, not both."
+            )
+        ),
+    ] = None,
+    event_id: Annotated[
+        str | None,
+        Query(
+            description=(
+                "An Event the query point sits on. Give edge too. Give this or "
+                "a timestamp, not both."
+            )
+        ),
+    ] = None,
+    edge: Annotated[
+        Literal["start", "end"] | None,
+        Query(
+            description=(
+                "Which end of the Event the query point means, start or end. "
+                "A query sits in no span, so no edge is implied."
+            )
+        ),
+    ] = None,
+    about: Annotated[
+        list[str] | None,
+        Query(
+            description=(
+                "Limit the statements to those about these Entities or Events. "
+                "Repeat the parameter for more than one. An id that is not an "
+                "Entity or an Event in the story is rejected."
+            )
+        ),
+    ] = None,
 ) -> InForce:
     point = _query_point(timestamp, event_id, edge)
     stored = await store.load(user_id, story_id)
@@ -174,7 +335,14 @@ async def get_in_force(
             f"No Event with id {point.event_id}.",
             point.event_id,
         )
-    return in_force(document, point)
+    if about:
+        known = {entity.id for entity in document.entities} | {
+            event.id for event in document.events
+        }
+        for value in about:
+            if value not in known:
+                _reject("about", f"No Entity or Event with id {value}.", value)
+    return in_force(document, point, about)
 
 
 @router.get(
@@ -189,10 +357,13 @@ async def get_in_force(
     },
 )
 async def get_in_force_stretches(
-    story_id: str,
+    story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
-    entity_id: Annotated[str | None, Query()] = None,
+    entity_id: Annotated[
+        str | None,
+        Query(description="The Entity whose in-force set the stretches are for."),
+    ] = None,
 ) -> InForceStretches:
     if entity_id is None:
         _reject("entity_id", "Give an entity_id.", None)
@@ -243,7 +414,7 @@ def _reject(loc: str, message: str, value: object) -> NoReturn:
     "/{story_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND
 )
 async def delete_story(
-    story_id: str,
+    story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> Response:
@@ -268,7 +439,7 @@ async def delete_story(
     },
 )
 async def post_commit(
-    story_id: str,
+    story_id: StoryId,
     body: CommitRequest,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
@@ -278,7 +449,10 @@ async def post_commit(
         user_id,
         story_id,
         body.writes,
-        CommitSource(source="user"),
+        CommitSource(
+            source="api" if body.run_id is not None else "user",
+            run_id=body.run_id,
+        ),
     )
     if isinstance(outcome, Refusal):
         return JSONResponse(status_code=422, content=outcome.model_dump())
@@ -309,12 +483,12 @@ async def post_commit(
     },
 )
 async def post_revert(
-    story_id: str,
+    story_id: StoryId,
     body: RevertRequest,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> Committed | JSONResponse:
-    outcome = await revert(store, user_id, story_id, body.commit_ids)
+    outcome = await revert(store, user_id, story_id, body.commit_ids, body.run_id)
     if isinstance(outcome, Refusal):
         return JSONResponse(status_code=422, content=outcome.model_dump())
     if isinstance(outcome, Conflict):
@@ -341,8 +515,18 @@ async def post_import(
     document: StoryDocument,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
+    run_id: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            description=(
+                "The id a client that is not the app's screens gives this "
+                "import. The source stays import. An empty id is rejected."
+            ),
+        ),
+    ] = None,
 ) -> StoryView | JSONResponse:
-    outcome = await import_story(store, user_id, document)
+    outcome = await import_story(store, user_id, document, run_id)
     if isinstance(outcome, Refusal):
         return JSONResponse(status_code=422, content=outcome.model_dump())
     stored = await store.load(user_id, outcome)

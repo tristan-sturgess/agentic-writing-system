@@ -11,12 +11,15 @@ same function the Event times use.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_writing_system.story_bible.records import (
+    Assertion,
     EventPoint,
+    Property,
     StoryDocument,
     TimePoint,
 )
@@ -43,10 +46,11 @@ class UnresolvedComparison(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    # The span's position in the statement's ``when`` list.
-    span: int
-    bound: _BoundName
-    unresolved: UnresolvedTime
+    span: int = Field(description="The span's position in the statement's when list.")
+    bound: _BoundName = Field(description="Which bound did not resolve, start or end.")
+    unresolved: UnresolvedTime = Field(
+        description="Why that bound did not resolve, and the Events followed."
+    )
 
 
 class InForceStatement(BaseModel):
@@ -54,10 +58,25 @@ class InForceStatement(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    id: str
-    kind: StatementKind
-    # Empty when every comparison the reading used had resolved.
-    unresolved: list[UnresolvedComparison] = Field(default_factory=list)
+    id: str = Field(description="The Property or Assertion.")
+    kind: StatementKind = Field(
+        description="Whether the statement is a Property or an Assertion."
+    )
+    statement: str = Field(description="The claim, in the words the record stores.")
+    about: list[str] = Field(
+        description=(
+            "The ids the statement is about. A Property lists its Entity. An "
+            "Assertion lists its entity_ids, event_ids, and arc_ids, in that "
+            "order, without duplicates. caused_by is not included."
+        )
+    )
+    unresolved: list[UnresolvedComparison] = Field(
+        default_factory=list,
+        description=(
+            "The comparisons on this statement that did not resolve. Empty "
+            "when every comparison the reading used had resolved."
+        ),
+    )
 
 
 class InForce(BaseModel):
@@ -65,8 +84,19 @@ class InForce(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    query: EventTimePoint
-    statements: list[InForceStatement]
+    query: EventTimePoint = Field(
+        description=(
+            "The query point as read: the point itself, the edge it was read "
+            "as, the normalised timestamp, and the unresolved reason when it "
+            "does not resolve."
+        )
+    )
+    statements: list[InForceStatement] = Field(
+        description=(
+            "The Properties in document order, then the Assertions in document "
+            "order, that the reading includes."
+        )
+    )
 
 
 class InForceStretch(BaseModel):
@@ -74,11 +104,26 @@ class InForceStretch(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    # Null when the stretch begins before every resolved bound.
-    start: str | None = None
-    # Null when the stretch runs on with no further bound.
-    end: str | None = None
-    statements: list[InForceStatement]
+    start: str | None = Field(
+        default=None,
+        description=(
+            "The normalised timestamp the stretch starts at. Null when the "
+            "stretch begins before every resolved bound."
+        ),
+    )
+    end: str | None = Field(
+        default=None,
+        description=(
+            "The normalised timestamp the stretch runs until. Null when the "
+            "stretch runs on with no further bound."
+        ),
+    )
+    statements: list[InForceStatement] = Field(
+        description=(
+            "The statements in force through this stretch, in the same shape "
+            "and order as the in-force view, already limited to this Entity."
+        )
+    )
 
 
 class InForceStretches(BaseModel):
@@ -86,17 +131,38 @@ class InForceStretches(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    entity_id: str
-    stretches: list[InForceStretch]
+    entity_id: str = Field(description="The Entity these stretches are for.")
+    stretches: list[InForceStretch] = Field(
+        description=(
+            "The stretches of story time in which this Entity's in-force set "
+            "stays the same, in order. There is at least one."
+        )
+    )
 
 
-def in_force(document: StoryDocument, point: TimePoint) -> InForce:
+def _about_ids(record: Property | Assertion) -> list[str]:
+    if isinstance(record, Property):
+        return [record.entity_id]
+    about: list[str] = []
+    for value in (*record.entity_ids, *record.event_ids, *record.arc_ids):
+        if value not in about:
+            about.append(value)
+    return about
+
+
+def in_force(
+    document: StoryDocument,
+    point: TimePoint,
+    about: Collection[str] | None = None,
+) -> InForce:
     """The statements in force at ``point``.
 
     A timestamp is that moment. A point that names an Event must carry ``edge``,
     because a query sits in no span that would supply one. The statements are
     the Properties in document order, then the Assertions in document order.
-    A range left open stays in force.
+    A range left open stays in force. ``about``, when given, keeps the
+    statements whose about list contains one of those ids. It does not change
+    which statements are in force.
     """
     if isinstance(point, EventPoint) and point.edge is None:
         msg = "an in-force query that names an Event must give an edge"
@@ -114,14 +180,29 @@ def in_force(document: StoryDocument, point: TimePoint) -> InForce:
         included, marks = _included(spans.spans, reading.timestamp)
         if included:
             statements.append(
-                InForceStatement(id=prop.id, kind="property", unresolved=marks)
+                InForceStatement(
+                    id=prop.id,
+                    kind="property",
+                    statement=prop.statement,
+                    about=_about_ids(prop),
+                    unresolved=marks,
+                )
             )
     for assertion, spans in zip(document.assertions, timed.assertions, strict=True):
         included, marks = _included(spans.spans, reading.timestamp)
         if included:
             statements.append(
-                InForceStatement(id=assertion.id, kind="assertion", unresolved=marks)
+                InForceStatement(
+                    id=assertion.id,
+                    kind="assertion",
+                    statement=assertion.statement,
+                    about=_about_ids(assertion),
+                    unresolved=marks,
+                )
             )
+    if about is not None:
+        wanted = set(about)
+        statements = [item for item in statements if wanted.intersection(item.about)]
     return InForce(query=query, statements=statements)
 
 
@@ -143,7 +224,7 @@ def in_force_stretches(document: StoryDocument, entity_id: str) -> InForceStretc
     cuts = sorted(
         {
             stamp
-            for _statement_id, _kind, spans in owned
+            for _statement_id, _kind, _text, _about, spans in owned
             for stamp in _bound_timestamps(spans)
         }
     )
@@ -163,18 +244,29 @@ def in_force_stretches(document: StoryDocument, entity_id: str) -> InForceStretc
     return InForceStretches(entity_id=entity_id, stretches=merged)
 
 
-def _owned(
-    document: StoryDocument, entity_id: str
-) -> list[tuple[str, StatementKind, list[EventTimeSpan]]]:
+type _Owned = tuple[str, StatementKind, str, list[str], list[EventTimeSpan]]
+
+
+def _owned(document: StoryDocument, entity_id: str) -> list[_Owned]:
     """This Entity's statements, Properties then Assertions, in document order."""
     timed = statement_times(document)
-    owned: list[tuple[str, StatementKind, list[EventTimeSpan]]] = []
+    owned: list[_Owned] = []
     for prop, spans in zip(document.properties, timed.properties, strict=True):
         if prop.entity_id == entity_id:
-            owned.append((prop.id, "property", spans.spans))
+            owned.append(
+                (prop.id, "property", prop.statement, _about_ids(prop), spans.spans)
+            )
     for assertion, spans in zip(document.assertions, timed.assertions, strict=True):
         if entity_id in assertion.entity_ids:
-            owned.append((assertion.id, "assertion", spans.spans))
+            owned.append(
+                (
+                    assertion.id,
+                    "assertion",
+                    assertion.statement,
+                    _about_ids(assertion),
+                    spans.spans,
+                )
+            )
     return owned
 
 
@@ -191,18 +283,24 @@ def _bound_timestamps(spans: list[EventTimeSpan]) -> list[str]:
 
 
 def _region(
-    owned: list[tuple[str, StatementKind, list[EventTimeSpan]]],
+    owned: list[_Owned],
     start: str | None,
     end: str | None,
     probe: str,
 ) -> InForceStretch:
     """One stretch, probed at ``probe``. ``""`` sorts before every timestamp."""
     statements: list[InForceStatement] = []
-    for statement_id, kind, spans in owned:
+    for statement_id, kind, text, about, spans in owned:
         included, marks = _included(spans, probe)
         if included:
             statements.append(
-                InForceStatement(id=statement_id, kind=kind, unresolved=marks)
+                InForceStatement(
+                    id=statement_id,
+                    kind=kind,
+                    statement=text,
+                    about=about,
+                    unresolved=marks,
+                )
             )
     return InForceStretch(start=start, end=end, statements=statements)
 

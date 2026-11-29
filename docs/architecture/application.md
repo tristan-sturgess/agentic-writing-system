@@ -45,7 +45,7 @@ A commit has three outcomes in the persistence doc, and the API returns them as 
 
 A busy error that outlives the store's retries is `503`, and the frontend may retry. The frontend holds the writer's edit on the screen through all four, as the persistence doc requires, and shows the current record beside the edit on a conflict.
 
-The `400` body is `{ "detail": [...] }`, one entry per rejected value: where it is in the body (`loc`), a message (`msg`), and an error type (`type`). One mistake produces one entry. The `404` and `503` bodies are `{ "detail": "..." }`, one sentence. The OpenAPI document lists, for each path, the statuses that path returns and no others.
+The `400` body is `{ "detail": [...] }`, one entry per rejected value. An entry has exactly three keys: where it is in the request (`loc`), a message (`msg`), and an error type (`type`). It does not echo the request. One mistake produces one entry. The `404` and `503` bodies are `{ "detail": "..." }`, one sentence. The OpenAPI document lists, for each path, the statuses that path returns and no others. Every field of a record, a write, and a response, and every parameter, carries a description in that document, taken from this doc and from [story-bible.md](../story-bible.md), so a reader that has not read them can see what `when`, `edge`, `after`, `before`, and `caused_by` mean.
 
 ### Stories
 
@@ -56,18 +56,22 @@ The first endpoints. The story endpoints, the commit, import, the Event times, t
 | `GET /stories` | The acting user's stories: id, title, created and updated times. The store's `list`. |
 | `POST /stories` | A new empty story. The store's `create`. Returns the story as `GET /stories/{story_id}` would. |
 | `GET /stories/{story_id}` | The whole story document, every record with its revision, from one `load`. This is what the frontend draws from. The revisions are what its next commit carries. |
+| `GET /stories/{story_id}/framing` | The framing fields, `unit_ids`, the story's `revision`, and a count of records per kind. A client needs that revision for `set_story` without loading the document. [Reads of part of a story](#reads-of-part-of-a-story). |
+| `GET /stories/{story_id}/records` | The id, the kind, and the primary text of each record of one kind, in document order. The `kind` query is required. [Reads of part of a story](#reads-of-part-of-a-story). |
+| `GET /stories/{story_id}/records/{record_id}` | One record, with its revision and its kind. An Event also carries `orders_from_others`. An unknown record is `404`. [Reads of part of a story](#reads-of-part-of-a-story). |
+| `GET /stories/{story_id}/records/{record_id}/named-by` | Each record that names this one, with its kind, its primary text, and the fields that name it. The story is included when `unit_ids` names it. [Reads of part of a story](#reads-of-part-of-a-story). |
 | `DELETE /stories/{story_id}` | Removes the story, its records, its history, and its conversations. The store's `delete`. |
 | `GET /stories/{story_id}/event-times` | The story's Events in story time: for each span of each Event, the timestamp each point and bound resolves to, or the reason it does not. [The Event times](#the-event-times) below. |
 | `GET /stories/{story_id}/statement-times` | Each Property and each Assertion in story time, in the same point shape as the Event times. [Statement times](#statement-times) below. |
-| `GET /stories/{story_id}/in-force` | The Properties and Assertions in force at one query point, with each comparison that did not resolve marked. [The in-force view](#the-in-force-view) below. |
+| `GET /stories/{story_id}/in-force` | The Properties and Assertions in force at one query point, with each comparison that did not resolve marked. Each statement carries its text and the ids it is about, and a repeatable `about` query limits the list. [The in-force view](#the-in-force-view) below. |
 | `GET /stories/{story_id}/in-force-stretches` | The stretches of story time in which one Entity's in-force set stays the same, and the statements in each. [The in-force stretches](#the-in-force-stretches) below. |
-| `POST /stories/{story_id}/commits` | One commit, source `user`. The body is an ordered list of writes: create, update, or delete of one record, or a change to the framing fields or `unit_ids`, each update and delete carrying the revision the frontend loaded. A later write may name what an earlier one created. The three outcomes above. |
+| `POST /stories/{story_id}/commits` | One commit. Its source is `user`, or `api` when the body carries a `run_id`. The body is an ordered list of writes: create, update, or delete of one record, or a change to the framing fields or `unit_ids`, each update and delete carrying the revision the frontend loaded. A later write may name what an earlier one created. The three outcomes above. |
 | `GET /stories/{story_id}/history` | The commit records, newest first. Each is the commit record without `user_id` and `story_id`, and each change carries its before and after. No filters. Filters, and grouping by turn, are planned with the turns. [The history](#the-history) below. |
-| `POST /stories/{story_id}/revert` | A revert commit. The body is `{ "commit_ids": [...] }`, with at least one id. The `thread_id` and `run_id` form, for a whole turn, arrives with the turns. One commit; it lands whole or not at all. [The revert](#the-revert) below. |
+| `POST /stories/{story_id}/revert` | A revert commit. The body is `{ "commit_ids": [...] }`, with at least one id, and a `run_id` when a client that is not the app's screens sends it. The form that undoes a whole turn arrives with the turns. One commit; it lands whole or not at all. [The revert](#the-revert) below. |
 | `GET /stories/{story_id}/export` | The story's export document, as the persistence doc defines it. No revisions, no history, no conversations, no application data. |
-| `POST /stories/import` | A new story from an export document. The import is a commit; a refusal is `422` and nothing is created. A schema version that does not match is that refusal. Returns the new story. |
+| `POST /stories/import` | A new story from an export document. The import is a commit; a refusal is `422` and nothing is created. A schema version that does not match is that refusal. Returns the new story. A `run_id` query parameter marks an import a client that is not the app's screens made. |
 
-A per-record read is not needed for the pictures, because `GET /stories/{story_id}` is one consistent snapshot and the frontend edits from it. One may be added when a view wants it; it is a projection of `load`, not a new store operation.
+The pictures load the whole document, because `GET /stories/{story_id}` is one consistent snapshot and the frontend edits from it. A client that needs part of a story, an agent among them, uses the reads in [Reads of part of a story](#reads-of-part-of-a-story). Each is a projection of one `load`, not a new store operation.
 
 #### The story document
 
@@ -75,7 +79,7 @@ The story read, the import, the export, and an evaluation's bible copies use one
 
 | Field | Contents |
 | --- | --- |
-| `schema_version` | The version of this shape. `1`. |
+| `schema_version` | The version of this shape. `1`. The order spans do not change it. They add kinds of span to `when`, a document written before them is still valid, and a new version would make the import refuse every export made so far. |
 | `title`, `description`, `premise`, `tone`, `themes`, `writing_style` | The framing fields. Each is text, and each may be empty. |
 | `unit_ids` | The top-level Narrative Units in reading order. |
 | `entities`, `properties`, `assertions`, `events`, `units`, `arcs` | One list per kind of record, each record with the fields [story-bible.md](../story-bible.md) gives that kind. |
@@ -84,15 +88,39 @@ A Property is in `properties` and carries its `entity_id`. It is not nested unde
 
 `GET /stories/{story_id}` returns that document plus the story's `id`, its `revision`, its created and updated times, and a `revision` on each record. The import and export document has none of those: no story id, no revisions, no times.
 
+#### Reads of part of a story
+
+These reads are projections of one `load`. An unknown story is `404`. A missing or rejected query is `400` in the schema-error shape.
+
+`GET /stories/{story_id}/framing` returns the framing fields and `unit_ids`, the story's `revision`, and `counts`, one integer per kind: `entity`, `property`, `assertion`, `event`, `unit`, and `arc`.
+
+`GET /stories/{story_id}/records` takes `kind`, one of those six. It returns `records`, each entry the record's `id`, its `kind`, and its primary text, in the order the story document lists that kind. The primary text is the one the identity rules name.
+
+`GET /stories/{story_id}/records/{record_id}` returns that record's fields, its `revision`, and its `kind`. An Event also carries `orders_from_others`. A record that is not in the story is `404`, with a sentence that the record was not found. That is a different sentence from an unknown story.
+
+`orders_from_others` has one entry for each order span on another Event whose time point names this Event. An entry has:
+
+| Field | Contents |
+| --- | --- |
+| `holder_id` | The Event that stores the span. |
+| `relation` | `before` or `after`, read from this Event. The holder storing `after` this Event is `before` from this side. The holder storing `before` this Event is `after`. |
+| `this_edge` | The end of this Event the point uses: the stored `edge`, or `end` when the holder stores `after` and gives none, or `start` when the holder stores `before` and gives none. |
+| `holder_edge` | The end of the holder the span constrains: `start` for an `after` span, `end` for a `before` span. |
+| `span_index` | The span's position in the holder's `when` list. |
+
+A span whose point is a timestamp does not name an Event and is not listed. The spans this Event stores stay in its own `when`. Another kind of record has no `orders_from_others`.
+
+`GET /stories/{story_id}/records/{record_id}/named-by` returns `records`. Each entry is a record that names this one: its `id`, its `kind`, its primary text, and `fields`, the names of the fields that contain this id. A time point in `when` counts as the field `when`. The story is an entry when `unit_ids` names this record: `id` is null, `kind` is `story`, the text is the story's title, and `fields` is `unit_ids`. A record nothing names returns an empty list. An unknown record is the same `404` as the record read.
+
 #### The Event times
 
 The service resolves story time, and the frontend lays the result out. The reason is the agent. The owner wants an agent to be able to reason about when Events happen and where a new one could go, as the writer does on the timeline, and an agent cannot use a screen. Resolving in the frontend was set aside because the agent's read tools would then need the same rules written a second time in Python, and the two could drift.
 
 The Story Bible layer resolves each Event's spans from one `load`, by the rules in [story-bible.md](../story-bible.md), and `GET /stories/{story_id}/event-times` returns the result. The timeline in [ui/timeline.md](../ui/timeline.md) draws from it, and the agent's read tool that tells it when Events happen returns the same result. The frontend does not resolve a time point itself.
 
-The body is `{ "events": [...] }`, one entry for each Event, in the order the story document lists them. An entry has the Event's `id` and its `spans`, one for each span in the Event's `when` list, in the stored order. An Event with an empty `when` has an empty `spans`.
+The body is `{ "events": [...], "untimed_order": [...] }`. `events` has one entry for each Event, in the order the story document lists them. An entry has the Event's `id` and its `spans`, one for each span in the Event's `when` list, in the stored order. An Event with an empty `when` has an empty `spans`. `untimed_order` is described under [Events with an order and no time](#events-with-an-order-and-no-time) below.
 
-A span has its `kind` and one entry for each point it stores: `at` on an `at` span, and `start` and `end` on a `range`. A bound the span does not store is absent here too. Each point has:
+A span has its `kind` and one entry for each point it stores: `at` on an `at` span, `start` and `end` on a `range`, `after` on an `after` span, and `before` on a `before` span. A bound the span does not store is absent here too. Each point has:
 
 | Field | Contents |
 | --- | --- |
@@ -107,11 +135,19 @@ The reason codes follow the Story Bible doc's rule for a time point that names a
 
 | Code | The chain stopped at an Event that |
 | --- | --- |
-| `no_time` | Has an empty `when`. |
-| `several_spans` | Has more than one span, so it has no single start or end. |
+| `no_time` | Has no time span: an empty `when`, or only order spans. |
+| `several_spans` | Has more than one time span, so it has no single start or end. |
 | `bound_absent` | Is a period whose `start` or `end`, whichever the point means, is not recorded. |
 
 The result is computed on each request and is not stored. It has no revision. The frontend loads it with the story and loads both again after a commit. An unknown story is `404`.
+
+##### Events with an order and no time
+
+An order span, `after` or `before`, is in `spans` like any other span, and its point is read by the same rules. With no stored `edge`, a point that names an Event is read as that Event's end on an `after` span and as its start on a `before` span, as the Story Bible doc says. The `timestamp` on that point is the time the Event does not start before, or does not end after. It is not a time the Event has, and a reader does not place the Event there.
+
+`untimed_order` lists the ids of the Events that have no time span and that an order span connects: each one holds an order span, or is named by one. They are in an order that breaks none of the story's order spans, followed through any Event between them, dated or not. Where the spans leave two of them unordered, they are in the order the story document lists them. An Event with an empty `when` that no order span names is not in the list.
+
+The service computes this list for the same reason it resolves a time point. The timeline draws it, and an agent's read of the order of Events returns it, so the order is worked out once.
 
 #### Statement times
 
@@ -138,7 +174,9 @@ Giving neither, or both a timestamp and an event id, or an event id with no edge
 
 The body has `query` and `statements`. `query` is the point as given, read like a point in the Event times: the point itself, the edge it was read as (null for a timestamp), the normalised timestamp, and the unresolved reason when it does not resolve.
 
-`statements` lists the Properties and Assertions the reading includes, the Properties in document order and then the Assertions in document order. An entry has the record's `id`, its `kind` (`property` or `assertion`), and `unresolved`: the comparisons on that statement that did not resolve. Each of those names the span by its position in `when`, the bound (`start` or `end`), and the reason a point carries, a code and the Event ids followed. `unresolved` is empty when every comparison that the reading used had resolved.
+`statements` lists the Properties and Assertions the reading includes, the Properties in document order and then the Assertions in document order. An entry has the record's `id`, its `kind` (`property` or `assertion`), its `statement` (the text), `about`, and `unresolved`. `about` is the ids the statement is about: a Property's Entity, or an Assertion's `entity_ids`, `event_ids`, and `arc_ids`, in that order and without duplicates. `caused_by` is why the claim changed, and it is not in `about`. `unresolved` is the comparisons on that statement that did not resolve. Each of those names the span by its position in `when`, the bound (`start` or `end`), and the reason a point carries, a code and the Event ids followed. `unresolved` is empty when every comparison that the reading used had resolved.
+
+A repeatable `about` query limits `statements` to the entries whose `about` contains one of the given ids. Omitted, the list is every statement the reading includes. Each value must be an Entity or an Event in the story. An id that is neither is `400` in the schema-error shape. The filter does not change which statements are in force. It drops entries after the reading.
 
 A statement the reading includes only because a comparison did not resolve is in the list, with that comparison in `unresolved`. A range that also covers the point does not remove those marks: the statement is in force, and the comparison that did not resolve is still reported. A range whose resolved bound places the point outside it contributes nothing. The statement is not included on that range's account, and the range's other bound is not marked when it fails to resolve. That is the Story Bible doc's rule for an unresolved comparison.
 
@@ -152,7 +190,7 @@ The entities view asks where one Entity's in-force set changes. `GET /stories/{s
 
 A stretch is the time before the first resolved bound, the time from each bound until the next, and the time from the last bound onward. The bounds are the resolved starts and ends of the ranges on this Entity's Properties and on the Assertions that name it. An `at` span is not a bound. A bound that does not resolve is not a bound. A range with a start and an end therefore contributes the stretch before the start, the stretch from the start until the end, and the stretch from the end onward, unless another bound falls inside one of those and the statements there differ. Two successive stretches whose statements are the same, unresolved marks included, are returned as one.
 
-The body is `{ "entity_id": "...", "stretches": [...] }`. `stretches` has at least one entry. Each stretch has `start`, `end`, and `statements`. `start` and `end` are each a normalised timestamp or null. A null `start` means the stretch begins before every bound. A null `end` means it runs on with no further bound. Both null means the Entity has no resolved bound, so the one stretch covers the whole story. `statements` has the same shape and order as in the in-force view, and it is already limited to this Entity.
+The body is `{ "entity_id": "...", "stretches": [...] }`. `stretches` has at least one entry. Each stretch has `start`, `end`, and `statements`. `start` and `end` are each a normalised timestamp or null. A null `start` means the stretch begins before every bound. A null `end` means it runs on with no further bound. Both null means the Entity has no resolved bound, so the one stretch covers the whole story. `statements` has the same shape and order as in the in-force view, including the statement text and `about`, and it is already limited to this Entity.
 
 A missing `entity_id`, or one that is not an Entity in the story, is `400` in the schema-error shape. An unknown story is `404`.
 
@@ -171,11 +209,21 @@ The body of `POST /stories/{story_id}/commits` is `{ "writes": [...] }`, at leas
 
 `revision` is the one the frontend loaded for that record or for the story. If the stored revision is different, or the record is gone, the commit is a conflict.
 
+An agent outside the app sends this same body, with the revision it read for each record it updates or deletes. There is no form of the endpoint that leaves the revision out. An outside agent holds what it read between requests, as the frontend does, and a write with no revision would replace a hand edit made in between without either side being told. The app's own tools use the same commit and differ only in where the revision comes from: a tool takes none from the model, and guards with the revisions of the snapshot it loaded for that call, as [agents.md](agents.md) says.
+
+The body may also carry `run_id`, a non-empty string the client chooses. It is how a client that is not the app's screens marks its commits. A commit whose body has a `run_id` is recorded with source `api` and that `run_id`. A commit whose body has none is recorded with source `user`, a hand edit. An agent outside the app gives a `run_id` on every commit, and gives the same one to every commit of one piece of work, so the history tells its commits from hand edits and shows what that piece of work changed. The service does not interpret the id. The local install resolves every request to one user, so the body is the only place a request can say where it came from. An empty `run_id` is `400`. A request cannot claim another source: `tool`, `import`, `draft`, `revert`, and `eval` are written by the service's own paths.
+
+A revert and an import take a `run_id` too, with the same meaning, and an empty one is the same `400`. The revert carries it in its body, beside `commit_ids`. The import's body is the story document, which has no place for it, so the import takes it as a query parameter: `POST /stories/import?run_id=...`. The source of those commits stays `revert` and `import`, because the source says what the commit did. The `run_id` on the record says a client of the API made it. A revert or an import with no `run_id` is the writer's. An agent outside the app gives the `run_id` of the piece of work on these as it does on a commit, so everything that piece of work did to a story carries one id.
+
 A create may carry a `ref`, a label the caller chooses. A later write in the same body names that record as `@label` wherever an id goes: in a field that holds an id, in a list of ids, in a time point's `event_id`, or as the `id` of an `update` or `delete`. The commit puts the minted id in its place before it checks the rules. An `update` or `delete` whose `id` is a ref carries no `revision`, because the record did not exist when the frontend loaded. A label no earlier create in the body carries is a refusal. This is how an Entity and its first Property land in one commit, and how a Narrative Unit is created and placed in `unit_ids` or a `child_ids` list in one commit, which it has to be, because a unit outside every list is refused.
 
 The `200` body has the `commit_id`, the new `revision` of each record the commit created or updated, the story's new `revision` when the commit changed the story's own fields, the ids it deleted, and a `created` list with the `kind`, the minted `id`, and the `ref` of each create, in order. A commit whose writes leave the story as it was writes no commit record, and returns `200` with a null `commit_id`.
 
-The `422` body has a message and a list of problems. Each problem has a code, a message, and what applies of: the record and the field, the position of the write, the ids at fault, the legal ids for that kind, and the referring records. The `409` body lists the rows that moved, each with its current fields and revision, or marked as gone.
+The `422` body has a message and a list of problems. Each problem has a code, a message, and what applies of: the record and the field, `write_index`, the ids at fault, the legal ids for that kind, and the referring records. Every problem from a commit that carried writes has `write_index`, the position of the write it belongs to, counting from zero. The position is the first write after which the problem is present and stays present. The document is checked after each prefix of the writes, and the problem is attributed to the earliest prefix that shows it and that every later prefix still shows. That attributes a problem on a record the commit did not write, and it runs only on the refusal path. An order span on one Event can be contradicted by a new date on another, and the problem then names the Event that holds the span, with `write_index` on the write that set the date, the Events on the chain between the two timestamps as the ids at fault, and both timestamps in the message. There is one such problem for each order span on that chain. The ids are those Events in the order the check walked them, including the Events the timestamps come from. Import and revert carry no writes, and a problem of theirs keeps `write_index` null.
+
+A problem on a record a refused create would have minted does not carry that id. The id was never stored. `record_id` is null, and `write_index` names the create. Where another problem would have named that record, the refusal writes the create's `ref` as `@ref` when the create carried one. With no `ref`, the id is left out of the id lists, and the message names the write's position and the record's primary text. No minted id appears anywhere in the body.
+
+The `409` body lists the rows that moved, each with its current fields and revision, or marked as gone.
 
 The import does not use refs. Its ids come from the file.
 
@@ -183,11 +231,11 @@ The import does not use refs. Its ids come from the file.
 
 `GET /stories/{story_id}/history` returns a list of the story's commit records, newest first. Each entry is the commit record in the persistence doc without `user_id` and `story_id`: `commit_id`, `committed_at`, `source`, `thread_id`, `run_id`, `tool_call_id`, `reverts`, and `changes`. A change has the record id, the kind, the operation, and the fields before and after, as that doc says. A change on the story row has a null record id and kind `story`.
 
-There are no filters on this read. Filters on source, `thread_id`, `run_id`, and a time range, and grouping by `thread_id` and `run_id`, are planned with the turns. An unknown story is `404`.
+There are no filters on this read. Filters on source, `thread_id`, `run_id`, and a time range, and grouping by `thread_id` and `run_id`, are planned with the turns. Grouping a client's commits by the `run_id` it gave arrives with them. An unknown story is `404`.
 
 #### The revert
 
-The body of `POST /stories/{story_id}/revert` is `{ "commit_ids": [...] }`, with at least one id. An empty list is `400`. A body that names a `thread_id` and a `run_id`, for every commit of one turn, arrives with the turns.
+The body of `POST /stories/{story_id}/revert` is `{ "commit_ids": [...] }`, with at least one id. An empty list is `400`. The body may also carry the client's `run_id`, as [The commit body](#the-commit-body) says. That `run_id` marks the revert itself. It does not choose what is undone. A form that undoes every commit of one turn, named by its `thread_id` and `run_id`, arrives with the turns, and it names the turn in a field of its own, so the two do not share a name.
 
 The named commits are undone newest first, as the persistence doc says, whatever order the ids are given in. The `200` body is the commit body. `created` lists the records the revert recreated, each with its `kind`, its original `id`, and `ref` null.
 
@@ -356,4 +404,4 @@ The frontend does own rendering: the views in [ui.md](../ui.md), the structured 
 
 These wait until after the proof of concept, and [future-work.md](../future-work.md) holds them. The hosted authentication mechanism is an adapter behind the edge described above and is chosen when hosting is built. A workflow that survives a restart is the condition for a worker and for an out-of-process stream buffer; this doc revises with the persistence doc when that is needed. Fanning the stream across replicas waits with hosting. A list of a story's earlier conversations is a frontend addition over `GET /stories/{story_id}/conversations`.
 
-Whether a model call retries is question 3 in [open-questions.md](../open-questions.md). A retry middleware, if there is one, joins the builder's list in [Starting a turn](#starting-a-turn).
+Whether a model call retries is question 2 in [open-questions.md](../open-questions.md). A retry middleware, if there is one, joins the builder's list in [Starting a turn](#starting-a-turn).

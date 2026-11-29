@@ -34,6 +34,8 @@ function isTimePoint(value: unknown): value is TimePoint {
 function isSpan(value: unknown): value is Span {
   if (typeof value !== 'object' || value === null || !('kind' in value)) return false
   if (value.kind === 'at') return 'at' in value && isTimePoint(value.at)
+  if (value.kind === 'after') return 'after' in value && isTimePoint(value.after)
+  if (value.kind === 'before') return 'before' in value && isTimePoint(value.before)
   if (value.kind === 'range') {
     const start = 'start' in value ? value.start : null
     const end = 'end' in value ? value.end : null

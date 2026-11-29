@@ -278,3 +278,81 @@ def test_bad_timestamp_is_400_naming_the_field(client: TestClient) -> None:
     assert len(errors) == 1
     assert errors[0]["loc"][-1] == "timestamp"
     assert "month" in errors[0]["msg"]
+
+
+def test_a_run_id_is_recorded_on_commit_revert_and_import(client: TestClient) -> None:
+    imported = client.post(
+        "/api/stories/import",
+        params={"run_id": "piece-1"},
+        json={"entities": [{"id": "entity_mara", "name": "Mara"}]},
+    )
+    assert imported.status_code == 201
+    story_id = imported.json()["id"]
+    revision = next(
+        entity["revision"]
+        for entity in imported.json()["entities"]
+        if entity["id"] == "entity_mara"
+    )
+    committed = client.post(
+        f"/api/stories/{story_id}/commits",
+        json={
+            "run_id": "piece-1",
+            "writes": [
+                {
+                    "op": "update",
+                    "kind": "entity",
+                    "id": "entity_mara",
+                    "revision": revision,
+                    "fields": {"notes": "A note."},
+                }
+            ],
+        },
+    )
+    assert committed.status_code == 200
+    commit_id = committed.json()["commit_id"]
+    reverted = client.post(
+        f"/api/stories/{story_id}/revert",
+        json={"commit_ids": [commit_id], "run_id": "piece-1"},
+    )
+    assert reverted.status_code == 200
+    history = client.get(f"/api/stories/{story_id}/history").json()
+    assert [(item["source"], item["run_id"]) for item in history] == [
+        ("revert", "piece-1"),
+        ("api", "piece-1"),
+        ("import", "piece-1"),
+    ]
+
+
+def test_an_empty_run_id_is_400(client: TestClient) -> None:
+    story_id = _story_id(client)
+    write = {"writes": [{"op": "create", "kind": "entity", "fields": {"name": "A"}}]}
+    committed = client.post(
+        f"/api/stories/{story_id}/commits", json={**write, "run_id": ""}
+    )
+    assert committed.status_code == 400
+    assert set(committed.json()["detail"][0]) == {"loc", "msg", "type"}
+    reverted = client.post(
+        f"/api/stories/{story_id}/revert",
+        json={"commit_ids": ["missing"], "run_id": ""},
+    )
+    assert reverted.status_code == 400
+    imported = client.post("/api/stories/import", params={"run_id": ""}, json={})
+    assert imported.status_code == 400
+
+
+def test_a_body_cannot_claim_another_source(client: TestClient) -> None:
+    story_id = _story_id(client)
+    committed = client.post(
+        f"/api/stories/{story_id}/commits",
+        json={
+            "source": "tool",
+            "writes": [{"op": "create", "kind": "entity", "fields": {"name": "A"}}],
+        },
+    )
+    assert committed.status_code == 400
+    assert set(committed.json()["detail"][0]) == {"loc", "msg", "type"}
+    reverted = client.post(
+        f"/api/stories/{story_id}/revert",
+        json={"commit_ids": ["missing"], "source": "user"},
+    )
+    assert reverted.status_code == 400

@@ -62,6 +62,26 @@ test.each<[string, Span, string]>([
     'until 1921-09-30',
   ],
   ['a range with neither bound', { kind: 'range' }, 'a period with neither bound recorded'],
+  [
+    'after an Event, with the stored edge only',
+    { kind: 'after', after: { event_id: 'event_arrival' } },
+    'after “Arrival”',
+  ],
+  [
+    'after the end of an Event',
+    { kind: 'after', after: { event_id: 'event_arrival', edge: 'end' } },
+    'after the end of “Arrival”',
+  ],
+  [
+    'before a date',
+    { kind: 'before', before: { timestamp: '1921-06-10' } },
+    'before 1921-06-10',
+  ],
+  [
+    'before the start of an Event',
+    { kind: 'before', before: { event_id: 'event_arrival', edge: 'start' } },
+    'before the start of “Arrival”',
+  ],
 ])('describes %s', (_case, span, text) => {
   expect(describeSpan(span, labelOf)).toBe(text)
 })

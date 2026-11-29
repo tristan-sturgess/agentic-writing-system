@@ -107,6 +107,30 @@ const story: Story = {
   ],
 }
 
+test('an order span names the Event in its point', () => {
+  const told: Story = {
+    ...story,
+    events: [
+      ...story.events,
+      {
+        id: 'event_3',
+        title: 'Three',
+        description: '',
+        entity_ids: [],
+        when: [
+          { kind: 'after', after: { event_id: 'event_1' } },
+          { kind: 'before', before: { event_id: 'event_2' } },
+        ],
+        revision: 1,
+      },
+    ],
+  }
+  expect(references(told).filter((ref) => ref.from === 'event_3')).toEqual([
+    { from: 'event_3', to: 'event_1', field: 'when' },
+    { from: 'event_3', to: 'event_2', field: 'when' },
+  ])
+})
+
 test('a reference is the id fields in "How the records connect"', () => {
   expect(references(story)).toEqual([
     { from: 'story_1', to: 'unit_act', field: 'unit_ids' },

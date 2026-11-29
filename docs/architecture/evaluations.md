@@ -92,7 +92,7 @@ The runner writes the checks when the workflow returns, before the judge runs. A
 
 Two checks run on every arc-chat run. Further checks of this same shape can be added without a new record.
 
-`tool_calls` passes when every tool call the model requested names a tool that call offered, every success result from a write tool has exactly one commit with its `tool_call_id` and that commit's `changes` match what the result reported, every error result has no commit, and no string in any commit's after-image contains a tool-call tag. A record a later turn deleted still has its commit, so the check does not depend on the record surviving to `bible_after`. The agents doc refuses leaked markup before the commit. This check is the run's record of that rule.
+`tool_calls` passes when every tool call the model requested names a tool that call offered, a success result from a write tool with a null `commit_id` has no commit, a success result that reports a `commit_id` has exactly one commit with its `tool_call_id` and that commit's `changes` match what the result reported, every error result has no commit, and no string in any commit's after-image contains a tool-call tag. A record a later turn deleted still has its commit, so the check does not depend on the record surviving to `bible_after`. The agents doc refuses leaked markup before the commit. This check is the run's record of that rule.
 
 `id_handling` passes when an unknown id comes back as an error result that names the legal ids and has no commit, a create's commit holds the id the tool result returned rather than one the model supplied, and an update, a delete, or a reference names an id that existed at that commit. A reference in `bible_after` that does not resolve fails the check.
 

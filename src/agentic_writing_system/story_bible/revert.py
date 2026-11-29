@@ -129,6 +129,7 @@ async def revert(
     user_id: str,
     story_id: str,
     commit_ids: Sequence[str],
+    run_id: str | None = None,
 ) -> Committed | Refusal | Conflict:
     """Undo the named commits and save that as one revert commit.
 
@@ -160,7 +161,7 @@ async def revert(
         user_id,
         story_id,
         plan.changeset,
-        CommitSource(source="revert", reverts=undone),
+        CommitSource(source="revert", reverts=undone, run_id=run_id),
     )
     if isinstance(outcome, Conflict):
         return outcome

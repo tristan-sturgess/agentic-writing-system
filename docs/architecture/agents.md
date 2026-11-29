@@ -4,6 +4,8 @@ This is how an agent changes the Story Bible, and what the first workflow does. 
 
 ## What an agent may change
 
+This doc is about the agents the app runs. An agent outside the app is a client of the API. It reads and changes a story through the story endpoints, under the contract in [application.md](application.md), and of what follows only the Story Bible rules that every commit checks apply to it.
+
 An agent reads and writes the Story Bible only through tools. It does not receive a live story object, and it does not edit the stored document by any other path. A user edit uses the same commit the tools use. The two paths differ in who calls the commit, not in the rules the commit checks.
 
 The story and the user come from the agent context the logging doc passes on the invoke. The tool reads them from `runtime.context`. They are not arguments the model supplies. A tool argument that named a story would let the model write a story this conversation does not belong to.
@@ -18,15 +20,19 @@ An unexpected exception leaves the tool and stops the run. `create_agent` does t
 
 On a conflict, the tool reloads and runs the same commit again, as the persistence doc says. A revision belongs to a record, not to the story, so a sibling that wrote a different record causes no conflict at all, and the conflicts that remain are on the record this write is about: a create whose slug a sibling just took, a guard that moved, or an update of a record someone else changed. A create reapplies and mints the next slug. A guard that only moved a revision reapplies. If the writer, or another call, changed the fields of a record this write updates or deletes, the tool returns the error and the record now stored, and does not reapply. The writer's edit stands. If a reapply breaks a Story Bible rule, the refusal is the tool result. The tool makes a bounded number of attempts, then returns the conflict as an error result with the current records. A conflict that survives them means something is writing the same record repeatedly, and the model should read before it writes again.
 
-A write tool passes the source of its commit: `tool`, the conversation's `thread_id` and the agent `run_id` from `runtime.execution_info`, and its own tool-call id from `runtime.tool_call_id`, which the logging doc's tool record also carries. The `run_id` is the one the caller put in the invoke config, as the logging doc says. The persistence doc writes those on the commit record, so the history view can show what one turn changed and the writer can revert that turn. The agent has no revert tool. Undoing is the writer's action on the history, and a tool that could undo would let one turn erase another.
+A write tool passes the source of its commit: `tool`, the conversation's `thread_id` and the agent `run_id` from `runtime.execution_info`, and its own tool-call id from `runtime.tool_call_id`, which the logging doc's tool record also carries. The `run_id` is the one the caller put in the invoke config, as the logging doc says. The persistence doc writes those on the commit record, so the history view can show what one turn changed and the writer can revert that turn.
+
+The agent has a revert tool, so the writer can ask it to undo something instead of finding the commit on the history view. The tool calls the revert in the persistence doc, the one the history view calls, under the same rules: a record edited since is a conflict, and a delete something still names is a refusal, and each is an error result that says what is in the way. The agent's revert is a commit of its turn. It is recorded with source `revert` and the same three ids a `tool` commit carries, so the history shows that the agent undid something, in which turn, and which commits. A revert erases nothing. The commits it undid stay in the history, and reverting the revert puts them back, so the writer can undo a revert the agent got wrong. The tool may undo any commit of this story, the writer's hand edits included, because the writer may ask for any of them to be undone. The story comes from the agent context, as it does for every tool, so the tool cannot reach another story's commits. The agent finds the commits to undo with `read_history`, and reads one of them in full with `read_commit`, as [Tools](#tools) specifies.
 
 A write tool rejects markup that leaked into a string argument. Version 2 saved field values that still contained the tool-call XML, including a `<parameter>` tag or the tag of a sibling argument concatenated into an earlier string. The check is on the tool, before the commit. A string argument is refused when it contains a tool-call tag. The refusal names the field. The value is not stored. A writer's edit is not checked this way. The writer can type those characters on purpose.
 
 A batch of tool calls from one message may run at the same time. The persistence doc already makes that safe: each call commits its own snapshot, revisions are per record so unrelated writes never conflict, a conflict on the same record reapplies only when that record's fields are unchanged, and a call that names an id a sibling has not created yet is refused with the legal ids. The model sees the sibling's result in the same round and issues the dependent call again. That costs a turn, and only for a dependent batch. This doc keeps that behavior. There is no middleware that serializes every tool call in the process, and there is no middleware that keeps only the first write in a message. Version 2 added both after concurrent calls raced on one in-memory world. The race was the shared object. The gates are not ported.
 
-Read tools do not write. They return stored records, or the in-force view when the question is what holds at a time. A read does not paraphrase a record into a new claim.
+Read tools do not write. They return stored records, the in-force view when the question is what holds at a time, or the story's commits when the question is what changed. A read does not paraphrase a record into a new claim.
 
-A read of story time returns what the service computed: the resolved Event times, the statement times, and the in-force view in [application.md](application.md), which are the results the views draw. The rules are not written a second time for the agent. What a read returns beyond those, such as what is in progress at a time, is designed with the tools.
+A read of story time returns what the service computed: the resolved Event times, the statement times, and the in-force view in [application.md](application.md), which are the results the views draw. The rules are not written a second time for the agent. A read of what is in progress at a time is not one of the tools below.
+
+An order between two Events is stored on one of them, as [story-bible.md](../story-bible.md) says. A read of an Event returns the order spans it holds and the order spans on other Events that name it, each read from this Event's side, so the agent sees the order whichever Event it asked for. The agent then has no reason to write the order a second time on the other Event, which the Story Bible refuses as a cycle. When it does, the refusal says the order is already recorded and names the Event that holds it. The spans stored on other Events are `orders_from_others` on `read_record`, as [Tools](#tools) specifies.
 
 ## The arc-planning chat
 
@@ -60,26 +66,59 @@ The base prompt carries these instructions. The wording is the prompt builder's.
 - Use the tools. Do not treat a record as stored until an ordinary tool result says so. A result with status `error` is a refusal. Correct that call. Do not repeat the refused write. Use the ids the tools return.
 - When the world changes, leave the old Property or Assertion in place, adjust its spans, and create a new record. Do not rewrite the old sentence so that it means something else.
 - Keep an agent-written statement concise and narrow. Do not "correct" wording the writer saved unless the writer asks.
+- Revert when the user asks for something to be undone. Read the history first, and undo the commits the user means.
+- When a delete is refused because a Narrative Unit names the record, no tool changes a unit. Tell the writer which unit depicts the record, and do not retry the delete.
 - Missing information stays unspecified. Do not invent a fact to fill a gap the user did not ask for.
+- Give an Event the time the description supports and no more. A date is a timestamp. The same moment as another Event starts or ends is that Event as a time point. An order with no time, such as "later" or "before the wedding", is an `after` or a `before` span. Do not invent a date to place an Event, and do not use another Event as a time point when the description only gives an order. With nothing to go on, leave `when` empty.
+
+Known issue: that instruction records "later" or "before" as an `after` or `before` span and does not invent a date. The in-force reading compares timestamps, so a claim that starts at an Event with only an order stays unresolved. `read_in_force` does not show that claim as in force at a later dated Event. A read of the Event still shows the order. The rule is in [An order with no time](../story-bible.md#an-order-with-no-time), and reading an order is in [future-work.md](../future-work.md).
+
+- Write an order once, on one of the two Events. A read of either Event shows it.
 - Do not create an Event for a detail nothing depends on. A large development is several Events, not one.
 - Locations are Entities. Do not invent routes or travel times.
 
 ### Tools
 
-The toolset is the Story Bible, plus the framing fields on the story. Names can vary. The actions are these.
+The tools are built with the arc-planning agent. This section is the specification they are built from. One tool per kind and action, and one write per call. A call does not take a list of writes, and it does not take a `ref`. The model uses the minted id from one call on the next.
 
-| Action | Commit | What the model supplies | What the tool returns |
+A tool result is the JSON of the Story Bible layer's result, the same body the story endpoints return. A refusal is the `422` body as the error content. A conflict is the `409` body as the error content. This is the first version of that form. It is tuned when the arc-planning agent is built, from the call log.
+
+The read tools other than the history reads call the same functions as the reads in [application.md](application.md), and they return those bodies. `read_history` and `read_commit` are tools only. The history endpoint already returns each commit in full, and the summary exists so a turn does not resend every before and after.
+
+| Tool | Commit | What the model supplies | What the tool returns |
 | --- | --- | --- | --- |
-| Read framing, or one record, or a list of one kind | no | An id, when the read is of one record | The stored fields, or the ids and primary text of the list |
-| Read what is in force at a story time | no | The time, and the Entities or Events in question | The in-force view from the Story Bible doc |
-| Set framing fields | yes | The fields to change: `title`, `description`, `premise`, `tone`, `themes`, `writing_style` | The fields now stored |
-| Create a record | yes | The fields of that kind. The kind is which tool, or a discriminator on one tool | The minted id and the stored record |
-| Update a record | yes | The id and the fields of that kind that are changing | The stored record |
-| Delete a record | yes | The id | The refusal and the referring records, when something still names it |
+| `read_framing` | no | Nothing | The framing fields, `unit_ids`, the story's `revision`, and a count per kind |
+| `read_records` | no | `kind` | The id, the kind, and the primary text of each record of that kind, in document order |
+| `read_record` | no | The id | The stored record, its `revision`, and its kind. An Event also has `orders_from_others` |
+| `read_named_by` | no | The id | Each record that names it, with its kind, its primary text, and the fields that name it. The story, when `unit_ids` does |
+| `read_event_times` | no | Nothing | The Event times body |
+| `read_statement_times` | no | Nothing | The statement times body |
+| `read_in_force` | no | A timestamp, or an Event id and an `edge`, and optionally `about` | The in-force body. Each statement has its text and the ids it is about. `about` limits the list to statements about those Entities or Events |
+| `read_history` | no | `limit`, and optionally `record_id` | Commits, newest first, as the summary below |
+| `read_commit` | no | The commit id | That commit as the history endpoint returns one entry, with before and after |
+| `set_framing` | yes | The framing fields that change | The commit result |
+| `create_entity`, `create_property`, `create_assertion`, `create_event`, `create_arc` | yes | That kind's fields, flat | The commit result, including the minted id in `created` |
+| `update_entity`, `update_property`, `update_assertion`, `update_event`, `update_arc` | yes | The id, and the fields of that kind that change | The commit result |
+| `delete_record` | yes | The id | The commit result, or the refusal and the referring records |
+| `revert_commits` | yes | `commit_ids`, at least one | The commit result, or the conflict rows with their current fields, or the refusal |
 
-Each action the model fills has a schema of that record's fields. A create takes the fields of an Entity, a Property, an Assertion, an Event, or an Arc, as one tool per kind or as one tool with a discriminated kind. An update takes the id and the fields of that kind that are changing. A shape the schema rejects fails before the commit. A shape the schema accepts and the Story Bible refuses is the error result above. Tool names can vary.
+A create takes the fields of an Entity, a Property, an Assertion, an Event, or an Arc. It does not take an id. An update takes the id and the fields that change, and a field left out keeps its value. The model does not supply a revision. The tool guards with the revisions of the snapshot it loaded for that call. A shape the schema rejects fails before the commit. A shape the schema accepts and the Story Bible refuses is the error result above.
 
-A create of an Entity, a Property, an Assertion, an Event, or an Arc is in the set. A Narrative Unit is not. `writing_style` may be set when the user stated it. The field does not start a prose workflow.
+A create of an Entity, a Property, an Assertion, an Event, or an Arc is in the set. A Narrative Unit is not, and `set_framing` does not take `unit_ids`. `writing_style` may be set when the user stated it. The field does not start a prose workflow.
+
+A write returns only what the caller does not already know. That is the commit's `200` body as it is: `commit_id`, the new revisions, the deleted ids, and `created`, which carries the minted id. The stored record is not echoed. Every tool result stays in the thread and is resent on each model call, and the model already sent the fields it wrote. An agent that wants the merged record after an update reads it. Deleting an Entity deletes its Properties, and `deleted` lists those ids too.
+
+A write that changes nothing is an ordinary result with a null `commit_id`. Nothing was stored, and the result is not an error.
+
+A delete that a Narrative Unit blocks is the `422` body, plus a note for each referring unit. The note names that unit and its primary text, and says that no tool changes a unit, that the model should tell the writer which unit depicts the record, and that it should not retry the delete. The base prompt carries the same obligation.
+
+`revert_commits` calls the revert in the persistence doc. It returns the commit result when the revert lands, the `409` rows with their current fields when a record has moved, or the `422` refusal when a rule refuses it. The earlier section says how the commit is recorded.
+
+`read_history` takes `limit`, a positive integer, and returns that many commits, newest first. `record_id`, when given, keeps the commits that changed that record. Each commit in the summary has its id, its time, its source, whether this conversation made it, the commits it reverts, and whether a later revert undid it. Each change has its operation, its kind, its id, its primary text, and the names of the fields that differ. The summary does not carry the before and after. `read_commit` returns those, for one commit. A commit id that is not in this story is an error result that says so.
+
+`orders_from_others` is on a read of an Event, one entry for each order span on another Event whose time point names this one. An entry has the holder's id, the relation read from this side, the two edges, and the span's position in the holder's `when`. The holder storing `after` this Event is `before` from this side, and the holder storing `before` this Event is `after`. One edge is the end of this Event the point uses: the stored `edge`, or `end` on an `after` with none and `start` on a `before` with none. The other is the end of the holder the span constrains: `start` for an `after` span and `end` for a `before` span. A span whose point is a timestamp does not name an Event and is not listed. The spans this Event stores stay in its own `when`.
+
+A refusal the commit returns follows the `422` rules in the application doc, including a refused create. The problem names that create by `write_index`. It does not name it by an id that was never stored.
 
 ### What the user has open
 
@@ -89,7 +128,7 @@ A note about the page or record the user currently has open is a content block o
 
 The workspace shows one conversation on a story: the latest. The writer can start a new one, and it becomes the one shown. The store keeps the earlier conversations, and the agent runs on the conversation it was given. A list of the earlier ones, with a way to reopen one, waits in [future-work.md](../future-work.md).
 
-A new conversation is how the writer resets what the agent carries from earlier turns. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 4 in [open-questions.md](../open-questions.md).
+A new conversation is how the writer resets what the agent carries from earlier turns. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 3 in [open-questions.md](../open-questions.md).
 
 ## Cancellation
 
@@ -135,4 +174,4 @@ The turn stream carries the assistant text and the tool calls and results as typ
 
 ## What stays open
 
-[open-questions.md](../open-questions.md) holds the choices this doc has to close for the arc chat: whether a model call retries and with what settings, how long a conversation thread may grow, and, with the Story Bible doc, how the agent places an Event that comes after another when no time is given. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says.
+[open-questions.md](../open-questions.md) holds the choices this doc has to close for the arc chat: whether a model call retries and with what settings, and how long a conversation thread may grow. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says.

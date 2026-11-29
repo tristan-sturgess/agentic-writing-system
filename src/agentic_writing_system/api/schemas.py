@@ -22,15 +22,15 @@ from agentic_writing_system.story_bible.document import (
     document_from_stored,
     record_from_row,
 )
-from agentic_writing_system.story_bible.records import (
-    Arc,
-    Assertion,
-    Entity,
-    Event,
-    NarrativeUnit,
-    Property,
-    RecordKind,
+from agentic_writing_system.story_bible.reads import (
+    ArcView,
+    AssertionView,
+    EntityView,
+    EventView,
+    NarrativeUnitView,
+    PropertyView,
 )
+from agentic_writing_system.story_bible.records import RecordKind
 from agentic_writing_system.story_bible.writes import Write
 
 _FORBID = ConfigDict(extra="forbid")
@@ -47,46 +47,16 @@ _SENT_WHOLE = ConfigDict(
 class StorySummary(BaseModel):
     model_config = _FORBID
 
-    id: str
-    title: str
-    created_at: datetime
-    updated_at: datetime
-
-
-class EntityView(Entity):
-    model_config = _SENT_WHOLE
-
-    revision: int
-
-
-class PropertyView(Property):
-    model_config = _SENT_WHOLE
-
-    revision: int
-
-
-class AssertionView(Assertion):
-    model_config = _SENT_WHOLE
-
-    revision: int
-
-
-class EventView(Event):
-    model_config = _SENT_WHOLE
-
-    revision: int
-
-
-class NarrativeUnitView(NarrativeUnit):
-    model_config = _SENT_WHOLE
-
-    revision: int
-
-
-class ArcView(Arc):
-    model_config = _SENT_WHOLE
-
-    revision: int
+    id: str = Field(
+        description="The story's id. The store assigns it, and it may be opaque."
+    )
+    title: str = Field(
+        description="The name of the work. Empty when the story has none."
+    )
+    created_at: datetime = Field(description="When the story was created, in UTC.")
+    updated_at: datetime = Field(
+        description="When the story's records or framing last changed, in UTC."
+    )
 
 
 type RecordView = (
@@ -113,24 +83,73 @@ def record_view(row: RecordRow) -> RecordView:
 class StoryView(BaseModel):
     model_config = _SENT_WHOLE
 
-    id: str
-    schema_version: int
-    revision: int
-    created_at: datetime
-    updated_at: datetime
-    title: str = ""
-    description: str = ""
-    premise: str = ""
-    tone: str = ""
-    themes: str = ""
-    writing_style: str = ""
-    unit_ids: list[str] = Field(default_factory=list)
-    entities: list[EntityView] = Field(default_factory=list)
-    properties: list[PropertyView] = Field(default_factory=list)
-    assertions: list[AssertionView] = Field(default_factory=list)
-    events: list[EventView] = Field(default_factory=list)
-    units: list[NarrativeUnitView] = Field(default_factory=list)
-    arcs: list[ArcView] = Field(default_factory=list)
+    id: str = Field(
+        description="The story's id. The store assigns it, and it may be opaque."
+    )
+    schema_version: int = Field(
+        description="The version of the story document shape. 1."
+    )
+    revision: int = Field(
+        description="The story's revision. A set_story write carries this."
+    )
+    created_at: datetime = Field(description="When the story was created, in UTC.")
+    updated_at: datetime = Field(
+        description="When the story's records or framing last changed, in UTC."
+    )
+    title: str = Field(default="", description="The name of the work.")
+    description: str = Field(default="", description="A short account of the project.")
+    premise: str = Field(default="", description="What the story is about.")
+    tone: str = Field(default="", description="The intended feeling.")
+    themes: str = Field(default="", description="The ideas the story is turning over.")
+    writing_style: str = Field(
+        default="",
+        description="How the prose should sound, once prose exists.",
+    )
+    unit_ids: list[str] = Field(
+        default_factory=list,
+        description="The top-level Narrative Units in reading order.",
+    )
+    entities: list[EntityView] = Field(
+        default_factory=list,
+        description=(
+            "The story's Entities, in the order they were created, each with "
+            "its revision."
+        ),
+    )
+    properties: list[PropertyView] = Field(
+        default_factory=list,
+        description=(
+            "The story's Properties, in the order they were created. A Property "
+            "carries its entity_id and its revision."
+        ),
+    )
+    assertions: list[AssertionView] = Field(
+        default_factory=list,
+        description=(
+            "The story's Assertions, in the order they were created, each with "
+            "its revision."
+        ),
+    )
+    events: list[EventView] = Field(
+        default_factory=list,
+        description=(
+            "The story's Events, in the order they were created, each with its "
+            "revision."
+        ),
+    )
+    units: list[NarrativeUnitView] = Field(
+        default_factory=list,
+        description=(
+            "The story's Narrative Units, in the order they were created, each "
+            "with its revision."
+        ),
+    )
+    arcs: list[ArcView] = Field(
+        default_factory=list,
+        description=(
+            "The story's Arcs, in the order they were created, each with its revision."
+        ),
+    )
 
 
 def story_summary(row: StoryRow) -> StorySummary:
@@ -149,13 +168,42 @@ class RevertRequest(BaseModel):
 
     model_config = _FORBID
 
-    commit_ids: list[str] = Field(min_length=1)
+    commit_ids: list[str] = Field(
+        min_length=1,
+        description=(
+            "The commits to undo. At least one. They are undone newest first, "
+            "whatever order the ids are given in."
+        ),
+    )
+    run_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "The id a client that is not the app's screens gives this revert. "
+            "The source stays revert. An empty id is rejected."
+        ),
+    )
 
 
 class CommitRequest(BaseModel):
     model_config = _FORBID
 
-    writes: list[Write] = Field(min_length=1)
+    writes: list[Write] = Field(
+        min_length=1,
+        description=(
+            "The writes to apply, in order. At least one. A later write may "
+            "name what an earlier one created."
+        ),
+    )
+    run_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "The id a client that is not the app's screens gives this commit. "
+            "A commit that carries one is recorded with source api. An empty "
+            "id is rejected. The body cannot set another source."
+        ),
+    )
 
     @model_validator(mode="after")
     def check_write_revisions(self) -> Self:
@@ -190,18 +238,45 @@ class CommitRequest(BaseModel):
 class ConflictRowView(BaseModel):
     model_config = _FORBID
 
-    id: str | None
-    kind: str | None
-    reason: ConflictReason
-    revision: int | None = None
-    fields: dict[str, Any] | None = None
-    missing_names: list[str] = Field(default_factory=list)
+    id: str | None = Field(
+        description="The record that moved. Null when the row is the story itself."
+    )
+    kind: str | None = Field(
+        description=(
+            "The record's kind, or story for the story row. Null when the row is gone."
+        )
+    )
+    reason: ConflictReason = Field(
+        description=(
+            "Why the row is in the way: its revision moved, or the record is gone."
+        )
+    )
+    revision: int | None = Field(
+        default=None,
+        description="The revision stored now. Null when the row is gone.",
+    )
+    fields: dict[str, Any] | None = Field(
+        default=None,
+        description="The fields stored now. Null when the row is gone.",
+    )
+    missing_names: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Ids a list field still names that the revert's before-image does "
+            "not. Empty when the conflict is not a list merge."
+        ),
+    )
 
 
 class ConflictResponse(BaseModel):
     model_config = _FORBID
 
-    rows: list[ConflictRowView]
+    rows: list[ConflictRowView] = Field(
+        description=(
+            "The rows that moved since the revisions the request carries. "
+            "Nothing was written."
+        ),
+    )
 
 
 def conflict_row_view(row: ConflictRow) -> ConflictRowView:
@@ -244,11 +319,21 @@ class ChangeView(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    record_id: str | None
-    kind: str
-    op: Literal["create", "update", "delete"]
-    before: dict[str, Any] | None
-    after: dict[str, Any] | None
+    record_id: str | None = Field(
+        description="The record that changed. Null when the change is the story row."
+    )
+    kind: str = Field(
+        description="The record's kind, or story for a change on the story row."
+    )
+    op: Literal["create", "update", "delete"] = Field(
+        description="Whether the commit created, updated, or deleted the row."
+    )
+    before: dict[str, Any] | None = Field(
+        description="The fields before the change. Null on a create."
+    )
+    after: dict[str, Any] | None = Field(
+        description="The fields after the change. Null on a delete."
+    )
 
 
 class CommitView(BaseModel):
@@ -256,14 +341,37 @@ class CommitView(BaseModel):
 
     model_config = _SENT_WHOLE
 
-    commit_id: str
-    committed_at: datetime
-    source: SourceKind
-    thread_id: str | None
-    run_id: str | None
-    tool_call_id: str | None
-    reverts: list[str]
-    changes: list[ChangeView]
+    commit_id: str = Field(description="The commit.")
+    committed_at: datetime = Field(description="When the commit was written, in UTC.")
+    source: SourceKind = Field(
+        description=(
+            "Where the change came from: a hand edit, a tool, a client of the "
+            "API, an import, a draft, a revert, or an evaluation."
+        )
+    )
+    thread_id: str | None = Field(
+        description=(
+            "The conversation, when a tool or a draft made the commit. Otherwise null."
+        ),
+    )
+    run_id: str | None = Field(
+        description=(
+            "The agent run, the evaluation run, or the id a client of the API "
+            "gave for the piece of work. Null on a hand edit."
+        )
+    )
+    tool_call_id: str | None = Field(
+        description=(
+            "The id the model gave the tool call, when a tool made the commit. "
+            "Otherwise null."
+        )
+    )
+    reverts: list[str] = Field(
+        description="The commits this one undid. Empty when it is not a revert."
+    )
+    changes: list[ChangeView] = Field(
+        description="What the commit changed, each change with its before and after."
+    )
 
 
 def commit_view(record: CommitRecord) -> CommitView:

@@ -16,15 +16,16 @@ export type PointDraft = {
 }
 
 /**
- * One span being edited. `at`, `start`, and `end` are all kept so switching
- * between a moment and a period does not throw away what was typed.
+ * One span being edited. The points are all kept so switching kind does not
+ * throw away what was typed. `order` is the one point of an after or before.
  */
 export type SpanDraft = {
   key: string
-  kind: 'at' | 'range'
+  kind: 'at' | 'range' | 'after' | 'before'
   at: PointDraft
   start: PointDraft
   end: PointDraft
+  order: PointDraft
 }
 
 export function emptyPoint(): PointDraft {
@@ -40,7 +41,14 @@ export function eventPoint(eventId = '', edge: EdgeValue = ''): PointDraft {
 }
 
 export function emptyAt(key: string): SpanDraft {
-  return { key, kind: 'at', at: timestampPoint(), start: emptyPoint(), end: emptyPoint() }
+  return {
+    key,
+    kind: 'at',
+    at: timestampPoint(),
+    start: emptyPoint(),
+    end: emptyPoint(),
+    order: emptyPoint(),
+  }
 }
 
 export function emptyRange(key: string): SpanDraft {
@@ -50,12 +58,36 @@ export function emptyRange(key: string): SpanDraft {
     at: timestampPoint(),
     start: timestampPoint(),
     end: timestampPoint(),
+    order: emptyPoint(),
+  }
+}
+
+export function emptyAfter(key: string): SpanDraft {
+  return {
+    key,
+    kind: 'after',
+    at: timestampPoint(),
+    start: emptyPoint(),
+    end: emptyPoint(),
+    order: timestampPoint(),
+  }
+}
+
+export function emptyBefore(key: string): SpanDraft {
+  return {
+    key,
+    kind: 'before',
+    at: timestampPoint(),
+    start: emptyPoint(),
+    end: emptyPoint(),
+    order: timestampPoint(),
   }
 }
 
 /**
- * The end a range bound means when `edge` is left empty. The start of a range
- * means the Event's end. The end of a range means the Event's start.
+ * The end a point means when `edge` is left empty. The start of a range, and
+ * an `after`, mean the Event's end. The end of a range, and a `before`, mean
+ * the Event's start.
  */
 export function impliedEdge(bound: 'start' | 'end'): 'start' | 'end' {
   return bound === 'start' ? 'end' : 'start'
@@ -68,13 +100,25 @@ function pointDraft(point: TimePoint | null | undefined): PointDraft {
 }
 
 export function spanDraft(span: Span, key: string): SpanDraft {
+  const blank = {
+    at: timestampPoint(),
+    start: emptyPoint(),
+    end: emptyPoint(),
+    order: emptyPoint(),
+  }
   if (span.kind === 'at') {
-    return { key, kind: 'at', at: pointDraft(span.at), start: emptyPoint(), end: emptyPoint() }
+    return { key, kind: 'at', ...blank, at: pointDraft(span.at) }
+  }
+  if (span.kind === 'after') {
+    return { key, kind: 'after', ...blank, order: pointDraft(span.after) }
+  }
+  if (span.kind === 'before') {
+    return { key, kind: 'before', ...blank, order: pointDraft(span.before) }
   }
   return {
     key,
     kind: 'range',
-    at: timestampPoint(),
+    ...blank,
     start: pointDraft(span.start),
     end: pointDraft(span.end),
   }
@@ -118,6 +162,17 @@ export function spansFromDrafts(drafts: readonly SpanDraft[]): SpanListResult {
         return { error: `${label} names an Event, so its edge must be start or end.` }
       }
       spans.push({ kind: 'at', at: at.point })
+      continue
+    }
+    if (draft.kind === 'after' || draft.kind === 'before') {
+      const order = pointFromDraft(draft.order, label)
+      if ('error' in order) return order
+      if (order.point == null) return { error: `${label} needs a time.` }
+      spans.push(
+        draft.kind === 'after'
+          ? { kind: 'after', after: order.point }
+          : { kind: 'before', before: order.point },
+      )
       continue
     }
     const start = pointFromDraft(draft.start, `${label} start`)

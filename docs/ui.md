@@ -52,6 +52,8 @@ The panel edits every kind of record, as [Saving](#saving) says. Every view open
 
 The references the panel lists are the ones in "How the records connect" in [story-bible.md](story-bible.md). The graph draws the same list as its edges. There is one definition of a reference in the frontend, and both use it.
 
+An order between two Events is stored on one of them, as [story-bible.md](story-bible.md) says, and the panel shows it on both. The Event that holds an `after` or a `before` span shows it in its `when`. The Event that span names shows the same order read from its side: an Event that another is `after` is shown as coming before that one, with a link to it. The writer does not have to know which of the two holds the span to see the order, and the form says where to edit it.
+
 ### How a record is named
 
 A record is shown by its primary text: an Entity's name, a statement, or a title. Its id is available wherever the record's own fields are shown. A reference to another record is shown as that record's primary text, never as a bare id.
@@ -68,7 +70,7 @@ A save is a commit, the same commit an import or an agent makes. A failed save w
 
 #### Editing a record
 
-- The panel shows the record read-only, with an **Edit** button. Edit turns the panel into a form with **Save** and **Cancel**. Cancel drops the unsaved edit and shows the record read-only again. An Entity's form edits its name and its notes. A Property's form edits its statement, its `when`, and `caused_by`, and a Property is created from its Entity's panel. An Event's form edits its title, its description, the Entities that take part, and its `when`. An Assertion's form edits its statement, the Entities, Events, and Arcs it names, its `when`, and `caused_by`. The "at least two records" rule is the service's refusal. An Arc's form and a Narrative Unit's form are described below. A unit's prose is shown and stays empty.
+- The panel shows the record read-only, with an **Edit** button. Edit turns the panel into a form with **Save** and **Cancel**. Cancel drops the unsaved edit and shows the record read-only again. An Entity's form edits its name and its notes. A Property's form edits its statement, its `when`, and `caused_by`, and a Property is created from its Entity's panel. An Event's form edits its title, its description, the Entities that take part, and its `when`. On an Event, the `when` editor also adds an `after` or a `before` span, each with one time point. It does not offer them on a Property or an Assertion. An Assertion's form edits its statement, the Entities, Events, and Arcs it names, its `when`, and `caused_by`. The "at least two records" rule is the service's refusal. An Arc's form and a Narrative Unit's form are described below. A unit's prose is shown and stays empty.
 - **Delete** is its own button, and it asks for confirmation first. Deleting an Entity says that its Properties are deleted with it. Deleting a Narrative Unit also takes it out of the list that holds it. A unit that still has units inside it is refused.
 - A record is created from a **New** action for its kind. An Entity's is on the records view's Entities tab. A Property's is on its Entity's panel. An Event's is on the Events tab, and on the timeline from a selected moment or stretch, which fills that time in. An Arc's is on the Arcs tab. An Assertion's is on the Assertions tab. A Narrative Unit's is on the Narrative Units tab, and on a unit's panel, which places the new unit inside that one. The form collects the primary text before the record exists, as the identity rules in [story-bible.md](story-bible.md) require, so a blank create never mints an id.
 - An update sends only the fields that changed, with the revision the panel loaded. Creating a Narrative Unit, moving it between lists, and deleting it each go out as one commit, because a unit has to stay in exactly one list.
@@ -77,7 +79,7 @@ A save is a commit, the same commit an import or an agent makes. A failed save w
 #### What each outcome shows
 
 - **Committed (`200`).** The story is loaded again, along with what the view loaded about story time, and the panel shows the record read-only. A create selects the new record. A delete closes the panel.
-- **Refused (`422`).** The refusal's message is shown. Each problem is shown on the field it names, with the legal ids it lists. Referring records are shown as links, so the writer can open them and fix them first.
+- **Refused (`422`).** The refusal's message is shown. Each problem is shown on the field it names, with the legal ids it lists. Referring records are shown as links, so the writer can open them and fix them first. A problem can be on a record other than the one being edited: a new date on one Event can contradict an order another Event holds. That problem is shown with its message, and the Event that holds the order is a link. A refused create has no stored id. The form matches that create's problems to its fields by the write's position, so they are shown on the new record and not on the story.
 - **Conflict (`409`).** The response lists every row that moved. The panel lists each moved row by its primary text, with its current fields, or marked as gone. A row other than the edited record can be in that list. A delete of an Entity also deletes the Properties the commit's snapshot shows it owning. A Property created on that Entity after that snapshot still names it, so the store turns the delete into a conflict, and the panel lists that Property. A Property committed before the delete is sent is in the snapshot and is deleted with the Entity.
   - Beside an unsaved edit, **Save mine anyway** sends the same writes against the current revisions. **Discard mine** drops the edit and shows the stored record. A record that was deleted in the meantime offers only Discard mine.
   - A conflict on a delete has no form to keep. The panel shows the moved rows, with **Delete anyway** and **Cancel**. When the record being deleted is already gone, only Cancel is offered.
@@ -116,7 +118,7 @@ Creating a unit, moving it, and deleting it are each one commit. A create is the
 
 Built. The history lists the story's commits. It answers:
 
-- What changed in this story, when, and from where (a hand edit, an import, or a revert)?
+- What changed in this story, when, and from where (a hand edit, an import, a revert, or a client of the API)?
 - What did one commit change, field by field?
 - Can this commit be undone, and if not, what is in the way?
 
@@ -125,6 +127,10 @@ Commits are listed newest first. Each shows its time, its source, and one line p
 **Revert** asks for confirmation first. On success, the story and the history are loaded again. A refusal shows its referring records as links. A conflict lists the rows in the way with their current fields. There is no "anyway" option, because the revert does not force the story back. Busy shows **Retry**.
 
 Grouping an agent's commits by turn, and reverting a whole turn, arrive with the arc-planning agent. Until then the view lists every commit.
+
+A commit from a client of the API that is not these screens has source `api` and a `run_id`, as [architecture/application.md](architecture/application.md) says. A revert or an import that client made keeps its source and carries the `run_id`. The view names the `api` source, and marks a revert or an import that carries a client's `run_id` as that client's. It groups a client's commits by `run_id`, and reverts a group, when it groups an agent's commits by turn.
+
+The app's agent can revert too, when the writer asks it to, as [architecture/agents.md](architecture/agents.md) says. That revert is listed with the turn that made it, and the writer can revert it like any other commit.
 
 ## Screens that are planned
 

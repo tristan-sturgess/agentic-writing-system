@@ -35,6 +35,7 @@ export function RecordForm<Draft>({
   /**
    * The record an edit writes, or null for a create and for the story's
    * framing. Refusal problems for any other record are not shown on the fields.
+   * The alert links a problem that names one.
    */
   recordId: string | null
   /**
@@ -81,7 +82,7 @@ export function RecordForm<Draft>({
     return () => onDirtyChange(false)
   }, [unsaved, onDirtyChange])
 
-  async function settle(sent: Promise<SendResult> | null) {
+  async function settle(writes: readonly Write[] | null, sent: Promise<SendResult> | null) {
     if (!sent) return
     form.clearErrors()
     const outcome = await sent
@@ -93,7 +94,7 @@ export function RecordForm<Draft>({
     if (outcome.status === 'refused') {
       form.setErrors(
         Object.fromEntries(
-          fieldProblems(outcome.refusal.problems, recordId).map((item) => [
+          fieldProblems(outcome.refusal.problems, recordId, writes ?? []).map((item) => [
             item.field,
             item.message,
           ]),
@@ -117,12 +118,12 @@ export function RecordForm<Draft>({
       discard()
       return
     }
-    void settle(commit.overwrite(writes))
+    void settle(writes, commit.overwrite(writes))
   }
 
   function retry() {
     const writes = currentWrites()
-    if (writes && writes.length > 0) void settle(commit.send(writes))
+    if (writes && writes.length > 0) void settle(writes, commit.send(writes))
   }
 
   const { failure, conflict } = commit
@@ -136,7 +137,7 @@ export function RecordForm<Draft>({
           onCancel()
           return
         }
-        await settle(commit.send(writes))
+        await settle(writes, commit.send(writes))
       })}
     >
       <Stack gap="sm">
@@ -152,6 +153,7 @@ export function RecordForm<Draft>({
             failure={failure}
             index={index}
             onSelect={onSelect}
+            editedRecordId={recordId}
             onOverwrite={conflict && !gone ? overwrite : undefined}
             overwriteLabel="Save mine anyway"
             onDiscard={conflict ? discard : undefined}

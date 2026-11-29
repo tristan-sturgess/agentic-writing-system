@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
+
 from agentic_writing_system.story_bible.records import (
     EventPoint,
     StoryDocument,
@@ -14,7 +16,9 @@ from agentic_writing_system.story_bible.records import (
 from agentic_writing_system.story_bible.rules import check_document
 from agentic_writing_system.story_bible.story_time import (
     EventTime,
+    EventTimeAfter,
     EventTimeAt,
+    EventTimeBefore,
     EventTimePoint,
     EventTimeRange,
     PointPlace,
@@ -320,8 +324,206 @@ def test_event_times_follows_the_stored_events_and_spans() -> None:
     )
 
 
-def _span(times: dict[str, EventTime], event_id: str) -> EventTimeAt | EventTimeRange:
+def _span(
+    times: dict[str, EventTime], event_id: str
+) -> EventTimeAt | EventTimeRange | EventTimeAfter | EventTimeBefore:
     return times[event_id].spans[0]
+
+
+def test_one_time_span_keeps_its_start_and_end_beside_order_spans() -> None:
+    """Order spans are not a time. Two time spans are still several spans."""
+    document = _document(
+        {
+            "id": "event_dated",
+            "title": "Dated",
+            "when": [{"kind": "at", "at": {"timestamp": "1847-03-02"}}],
+        },
+        {
+            "id": "event_both",
+            "title": "Both",
+            "when": [
+                {"kind": "after", "after": {"event_id": "event_dated"}},
+                {"kind": "at", "at": {"timestamp": "1847-03-04"}},
+                {"kind": "before", "before": {"timestamp": "1847-04-01"}},
+            ],
+        },
+        {
+            "id": "event_orders",
+            "title": "Orders",
+            "when": [
+                {"kind": "after", "after": {"timestamp": "1847-03-02"}},
+                {"kind": "before", "before": {"event_id": "event_dated"}},
+            ],
+        },
+        {
+            "id": "event_two_times",
+            "title": "Two",
+            "when": [
+                {"kind": "at", "at": {"timestamp": "1847-03-02"}},
+                {"kind": "after", "after": {"timestamp": "1847-01-01"}},
+                {"kind": "range", "end": {"timestamp": "1847-03-09"}},
+            ],
+        },
+    )
+    both = _reading(document, EventPoint(event_id="event_both", edge="end"), "at")
+    assert both == PointReading(
+        edge="end", timestamp="1847-03-04T00:00:00", unresolved=None
+    )
+    orders = _reading(document, EventPoint(event_id="event_orders", edge="start"), "at")
+    assert orders == PointReading(
+        edge="start",
+        timestamp=None,
+        unresolved=UnresolvedTime(code="no_time", event_ids=["event_orders"]),
+    )
+    two = _reading(document, EventPoint(event_id="event_two_times", edge="start"), "at")
+    assert two.unresolved == UnresolvedTime(
+        code="several_spans", event_ids=["event_two_times"]
+    )
+
+
+def test_an_order_span_with_no_edge_uses_the_range_default() -> None:
+    """``after`` reads as a range start, and ``before`` as a range end."""
+    document = _document(
+        {
+            "id": "event_period",
+            "title": "Period",
+            "when": [
+                {
+                    "kind": "range",
+                    "start": {"timestamp": "1847-03-02T08:00"},
+                    "end": {"timestamp": "1847-03-02T18:00"},
+                }
+            ],
+        },
+        {
+            "id": "event_after",
+            "title": "After",
+            "when": [{"kind": "after", "after": {"event_id": "event_period"}}],
+        },
+        {
+            "id": "event_before",
+            "title": "Before",
+            "when": [{"kind": "before", "before": {"event_id": "event_period"}}],
+        },
+        {
+            "id": "event_explicit",
+            "title": "Explicit",
+            "when": [
+                {
+                    "kind": "after",
+                    "after": {"event_id": "event_period", "edge": "start"},
+                }
+            ],
+        },
+    )
+    by_id = {event.id: event for event in event_times(document).events}
+    after = by_id["event_after"].spans[0]
+    assert isinstance(after, EventTimeAfter)
+    assert after.after.edge == "end"
+    assert after.after.timestamp == _PERIOD_END
+    # The bound is not a time the Event has.
+    assert _reading(
+        document, EventPoint(event_id="event_after", edge="start"), "at"
+    ).unresolved == UnresolvedTime(code="no_time", event_ids=["event_after"])
+    before = by_id["event_before"].spans[0]
+    assert isinstance(before, EventTimeBefore)
+    assert before.before.edge == "start"
+    assert before.before.timestamp == _PERIOD_START
+    explicit = by_id["event_explicit"].spans[0]
+    assert isinstance(explicit, EventTimeAfter)
+    assert explicit.after.edge == "start"
+    assert explicit.after.timestamp == _PERIOD_START
+
+
+def test_untimed_order_follows_a_chain() -> None:
+    document = _document(
+        {
+            "id": "event_c",
+            "title": "C",
+            "when": [{"kind": "after", "after": {"event_id": "event_b"}}],
+        },
+        {"id": "event_a", "title": "A", "when": []},
+        {
+            "id": "event_b",
+            "title": "B",
+            "when": [{"kind": "after", "after": {"event_id": "event_a"}}],
+        },
+    )
+    assert event_times(document).untimed_order == ["event_a", "event_b", "event_c"]
+
+
+def test_untimed_order_follows_a_path_through_a_dated_event() -> None:
+    document = _document(
+        {
+            "id": "event_late",
+            "title": "Late",
+            "when": [{"kind": "after", "after": {"event_id": "event_dated"}}],
+        },
+        {
+            "id": "event_dated",
+            "title": "Dated",
+            "when": [{"kind": "at", "at": {"timestamp": "1847-03-02"}}],
+        },
+        {
+            "id": "event_early",
+            "title": "Early",
+            "when": [{"kind": "before", "before": {"event_id": "event_dated"}}],
+        },
+    )
+    assert event_times(document).untimed_order == ["event_early", "event_late"]
+
+
+def test_untimed_order_breaks_ties_by_document_order() -> None:
+    document = _document(
+        {
+            "id": "event_second",
+            "title": "Second",
+            "when": [{"kind": "after", "after": {"timestamp": "1847-03-02"}}],
+        },
+        {
+            "id": "event_first",
+            "title": "First",
+            "when": [{"kind": "before", "before": {"timestamp": "1847-06-01"}}],
+        },
+    )
+    assert event_times(document).untimed_order == ["event_second", "event_first"]
+
+
+def test_untimed_order_leaves_out_a_dated_event_and_an_unnamed_empty_when() -> None:
+    document = _document(
+        {
+            "id": "event_dated",
+            "title": "Dated",
+            "when": [
+                {"kind": "at", "at": {"timestamp": "1847-03-02"}},
+                {"kind": "after", "after": {"event_id": "event_letter"}},
+            ],
+        },
+        {"id": "event_blank", "title": "Blank", "when": []},
+        {
+            "id": "event_letter",
+            "title": "Letter",
+            "when": [{"kind": "after", "after": {"timestamp": "1847-01-01"}}],
+        },
+    )
+    assert event_times(document).untimed_order == ["event_letter"]
+
+
+def test_untimed_order_raises_on_a_cycle() -> None:
+    document = _document(
+        {
+            "id": "event_a",
+            "title": "A",
+            "when": [{"kind": "after", "after": {"event_id": "event_b"}}],
+        },
+        {
+            "id": "event_b",
+            "title": "B",
+            "when": [{"kind": "after", "after": {"event_id": "event_a"}}],
+        },
+    )
+    with pytest.raises(ValueError, match="span cycle"):
+        event_times(document)
 
 
 def test_the_timeline_sample_covers_every_span_shape() -> None:
@@ -329,7 +531,8 @@ def test_the_timeline_sample_covers_every_span_shape() -> None:
     raw = cast(dict[str, Any], json.loads(TIMELINE_SAMPLE.read_text(encoding="utf-8")))
     document = StoryDocument.model_validate(raw)
     assert check_document(document) == []
-    times = {event.id: event for event in event_times(document).events}
+    reading = event_times(document)
+    times = {event.id: event for event in reading.events}
     assert [event.id for event in document.events] == list(times)
 
     def moment(event_id: str) -> EventTimePoint:
@@ -439,6 +642,33 @@ def test_the_timeline_sample_covers_every_span_shape() -> None:
     assert contradiction.start.timestamp == "1012-11-03T21:00:00"
     assert contradiction.end.timestamp == "1000-01-01T00:00:00"
 
+    letter = times["event_the_letter"].spans[0]
+    assert isinstance(letter, EventTimeAfter)
+    assert letter.after.edge == "end"
+    assert letter.after.timestamp == "1012-11-03T23:00:00"
+    reply = times["event_the_reply"].spans[0]
+    assert isinstance(reply, EventTimeAfter)
+    assert reply.after.edge == "end"
+    assert reply.after.timestamp is None
+    assert reply.after.unresolved == UnresolvedTime(
+        code="no_time", event_ids=["event_the_letter"]
+    )
+    summons = times["event_the_summons"].spans[0]
+    assert isinstance(summons, EventTimeBefore)
+    assert summons.before.edge == "start"
+    assert summons.before.timestamp == "1000-01-01T00:00:00"
+    second = times["event_the_second_toast"].spans
+    assert isinstance(second[0], EventTimeAt)
+    assert second[0].at.timestamp == "1012-11-03T21:01:00"
+    assert isinstance(second[1], EventTimeAfter)
+    assert second[1].after.edge == "end"
+    assert second[1].after.timestamp == "1012-11-03T21:00:00"
+    assert reading.untimed_order == [
+        "event_the_letter",
+        "event_the_reply",
+        "event_the_summons",
+    ]
+
     calder = "entity_lord_calder"
     calder_events = {
         event.id for event in document.events if calder in event.entity_ids
@@ -451,6 +681,7 @@ def test_the_timeline_sample_covers_every_span_shape() -> None:
     arcs = {arc.id: list(arc.event_ids) for arc in document.arcs}
     assert "event_the_toast" in arcs["arc_the_old_claim"]
     assert "event_the_toast" in arcs["arc_the_night"]
+    assert "event_the_letter" in arcs["arc_the_night"]
     assert "event_a_name_forgotten" in arcs["arc_the_old_claim"]
     assert arcs["arc_told_backwards"] == [
         "event_the_argument",

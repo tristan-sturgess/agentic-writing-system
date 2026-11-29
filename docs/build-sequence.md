@@ -1,6 +1,6 @@
 # Build sequence
 
-This is the order the proof of concept is built in, and what each slice needs before the next one starts. The proof of concept is the six slices below: a Story Bible, the views that show it, editing it by hand, an agent that plans arcs into it, evaluations of that agent, and prose. Each slice is usable on its own. Later slices add workflows on the same Story Bible. They do not replace it.
+This is the order the proof of concept is built in, and what each slice needs before the next one starts. The proof of concept is the seven slices below: a Story Bible, the views that show it, editing it by hand, a pass over what an agent reads and writes, an agent that plans arcs into it, evaluations of that agent, and prose. Each slice is usable on its own. Later slices add workflows on the same Story Bible. They do not replace it.
 
 Work for after the proof of concept is in [future-work.md](future-work.md). An item there is not part of this sequence until the owner moves it here.
 
@@ -14,7 +14,7 @@ Version 2 was built in phases that are already finished. These slices are not th
 
 ## How the work is cut
 
-The order puts the writer's view of the story first. The Story Bible and a minimal API come first, then the screens to see it, then editing it by hand, then the first agent, then the evaluations that judge that agent, then prose. The machinery that only matters once an agent and the writer write to one story at the same time is built with the agent, where it can be tested against the case it exists for.
+The order puts the writer's view of the story first. The Story Bible and a minimal API come first, then the screens to see it, then editing it by hand, then the shapes an agent reads and writes the bible in, then the first agent, then the evaluations that judge that agent, then prose. The machinery that only matters once an agent and the writer write to one story at the same time is built with the agent, where it can be tested against the case it exists for.
 
 A slice is a milestone. The numbered steps inside it are the units of work. Each step leaves something visible: a test that passes, a command whose output shows the new behavior, or a screen that does something new. A step is small because it does less, not because it does it worse. It follows the docs it is bound by, and it leaves nothing a later step has to undo. If a step turns out bigger than expected, it is split.
 
@@ -24,8 +24,9 @@ A slice that is built is summarized here without its steps. The docs it is bound
 | --- | --- | --- | --- |
 | 1. Story Bible and a minimal API | Built | [story-bible.md](story-bible.md). [architecture/persistence.md](architecture/persistence.md), for the story store, the commit, ownership, the commit record, and import. [architecture/application.md](architecture/application.md), for the story endpoints. | The tech stack is chosen and the repository is scaffolded. |
 | 2. Views | Built | The early pictures in the Story Bible doc. [ui.md](ui.md) and the view docs under `ui/`, for the views and what each must answer. The application doc, for the endpoints the views call and for how the frontend is built and served. | A story can be created, edited, and reloaded through the API. |
-| 3. Editing | Next | [ui.md](ui.md), for the detail panel, saving, and the screens this slice adds. The application doc, for the commit's outcomes and the history, revert, and export endpoints. The persistence doc, for the history, the revert, and the export. The same commit as slice 1. | A person can see the events, the arcs, and the entities of a story without reading storage. |
-| 4. Arc-planning agent | Not started | [architecture/agents.md](architecture/agents.md), [architecture/model-configuration.md](architecture/model-configuration.md), [architecture/prompt-assembly.md](architecture/prompt-assembly.md), [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md). The persistence doc, for the config, secrets, conversation, and call-log stores, and for the commit's guards and conflict handling. The application doc, for the turn, the stream, and the stop. | A person can build a bible by hand, see it, and revert an edit, and the tweak step has ended. |
+| 3. Editing | Built | [ui.md](ui.md), for the detail panel, saving, and the screens this slice adds. The application doc, for the commit's outcomes and the history, revert, and export endpoints. The persistence doc, for the history, the revert, and the export. The same commit as slice 1. | A person can see the events, the arcs, and the entities of a story without reading storage. |
+| 3.5. The Story Bible for an agent | Built | [architecture/agents.md](architecture/agents.md), for the tools' actions and what each returns. The application doc, for the story endpoints and what a commit returns. The persistence doc, for the source of a commit. [story-bible.md](story-bible.md), for the records, the refusals, and the order spans. [ui.md](ui.md) and [ui/timeline.md](ui/timeline.md), for an order on screen. | A person can build a bible by hand, see it, and revert an edit, and the tweak step has ended. |
+| 4. Arc-planning agent | Next | [architecture/agents.md](architecture/agents.md), [architecture/model-configuration.md](architecture/model-configuration.md), [architecture/prompt-assembly.md](architecture/prompt-assembly.md), [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md). The persistence doc, for the config, secrets, conversation, and call-log stores, and for the commit's guards and conflict handling. The application doc, for the turn, the stream, and the stop. | The agents doc specifies the tools, and a client of the API can make the reads and the writes they need. |
 | 5. Evaluations | Not started | [architecture/evaluations.md](architecture/evaluations.md). The logging doc, by citation. This slice does not capture a prompt a second way. | The arc chat's calls are in the log. |
 | 6. Prose | Not started | The note in this file. Narrative Units in the Story Bible doc. The scene-score place already reserved in the evaluations doc. | Slices 1–5 are in place. |
 
@@ -38,7 +39,7 @@ Built. The model in [story-bible.md](story-bible.md) is implemented on the story
 - **The story endpoints.** List, create, get, and delete a story, and post a commit, with the three commit outcomes mapped to responses as the application doc says. `scripts/story_api.py` is a command-line client for them.
 - **Import.** One JSON story document imports as a new story: a `create` followed by one commit of the file, ids kept. `samples/sample_story.json` is a small story to import.
 
-Left for slice 4: the commit's guards on the unit tree and span chains, the conflict reapply, and the busy retry. They exist for an agent writing beside the writer, and they are tested against that case. Until then a conflict is returned to the caller as it is. The config, secrets, call-log, and conversation stores are also built in slice 4, behind the interfaces the persistence doc gives them, in the same data directory.
+Left for slice 4: the commit's guards on the unit tree, on span chains, and on the Events an order span connects, the conflict reapply, and the busy retry. They exist for an agent writing beside the writer, and they are tested against that case. Until then a conflict is returned to the caller as it is. The config, secrets, call-log, and conversation stores are also built in slice 4, behind the interfaces the persistence doc gives them, in the same data directory.
 
 ## Slice 2 — Views
 
@@ -53,11 +54,11 @@ Built. The frontend shows the model from slice 1 in four read-only views, each c
 - **The graph.** [ui/graph.md](ui/graph.md): every record as a node and every reference as an edge, a filter by kind of record, and the list of records that connect to nothing. The first work on a readable layout is also built: a layout that places one story the same way on every load, each Entity drawn in a box with its Properties, forces set by kind, the layout panel that tunes them, and `scripts/graph_screenshot.py`, which saves a screenshot of the graph so layouts can be compared.
 - **Sample stories.** `samples/timeline_story.json`, `samples/ensemble_story.json`, and `samples/large_story.json`, each added to stress one view.
 
-Editing on screen is slice 3, and it has started: every kind of record can be created, edited, and deleted, and the framing can be edited. History, revert, and export are built. The rest of the graph's work, a large story that reads well and search and focus, is in [future-work.md](future-work.md).
+Editing on screen is slice 3. The rest of the graph's work, a large story that reads well and search and focus, is in [future-work.md](future-work.md).
 
 ## Slice 3 — Editing
 
-Editing on the screens slice 2 built. History, revert, and export are built. The tweak step is what remains. Accounts and a hosted login are not part of this slice. Locally there is still one implicit user, and the API resolves every request to it.
+Built. Every kind of record can be created, edited, and deleted on the screens slice 2 built, a commit can be seen in the history and reverted, and a story can be exported. A person can build a small bible by hand and revert an edit from the history. Accounts and a hosted login are not part of this slice. Locally there is still one implicit user, and the API resolves every request to it.
 
 Selecting a record in any view opens the same detail panel. The panel is the editor for every kind of record, so a view does not get an editor of its own. The records view stays, as the screen where every field of every record can be reached. The framing is edited on that view's Framing tab.
 
@@ -65,22 +66,35 @@ A hand edit is a commit. A failed save writes nothing. The stored story stays as
 
 A refusal has no override. The Story Bible rules hold for the writer as they do for the agent, and a save is refused only for structure, never for the quality of what was written, as [story-bible.md](story-bible.md) says.
 
-How the panel shows a save, a refusal, and a conflict is in [ui.md](ui.md). How each new screen is drawn is written into [ui.md](ui.md) or the view's doc as the first act of its step.
+How the panel shows a save, a refusal, and a conflict is in [ui.md](ui.md), and so is how each screen is drawn.
 
-- **1a. The save path and Entities.** Posting a commit from the frontend and showing each of its outcomes, as [ui.md](ui.md) says. Entities created, edited, and deleted as structured fields, in the detail panel. A refusal or a conflict leaves the story unchanged and the unsaved edit in the panel.
-- **1b. Properties.** Created from their Entity's panel, edited, and deleted. The editor for a `when` list, which Events and Assertions reuse.
-- **2. Events.** Create, edit, and delete. Selecting an Event on the timeline opens it for editing.
-- **3. Arcs.** The Arc editor: create, edit, and delete, and the order of an Arc's Events. The timeline with that Arc highlighted is where the result is seen.
-- **4a. Assertions and the framing.** Create, edit, and delete Assertions, and edit the story framing.
-- **4b. Narrative Units.** A Narrative Unit is edited as structure: its place in the reading order, its children, and its subjects. Its prose stays empty, and this slice does not grow a prose editor.
-- **5a. The history.** The history endpoint and the read-only History view. The story's commits, newest first, with what each commit changed. This step returns the full history. In this slice every commit is a hand edit, an import, or a revert. Slice 4 adds the agent's commits to the same list, grouped by turn, and the turn-level revert. The history filters (source, `thread_id`, `run_id`, a time range) move to that step.
-- **5b. Revert.** Revert of one commit from that view.
-- **5c. Export.** The export endpoint, and an export action.
-- **6. Tweak.** No new features. The writer uses the screens by hand and fixes what gets in the way. A change to the model or a rule found here goes into the docs first, before any agent depends on it.
+- **The save path and Entities.** Posting a commit from the frontend and showing each of its outcomes, as [ui.md](ui.md) says. Entities created, edited, and deleted as structured fields, in the detail panel. A refusal or a conflict leaves the story unchanged and the unsaved edit in the panel.
+- **Properties.** Created from their Entity's panel, edited, and deleted. The editor for a `when` list, which Events and Assertions reuse.
+- **Events.** Create, edit, and delete. Selecting an Event on the timeline opens it for editing.
+- **Arcs.** The Arc editor: create, edit, and delete, and the order of an Arc's Events. The timeline with that Arc highlighted is where the result is seen.
+- **Assertions and the framing.** Create, edit, and delete Assertions, and edit the story framing.
+- **Narrative Units.** A Narrative Unit is edited as structure: its place in the reading order, its children, and its subjects. Its prose stays empty, and this slice did not grow a prose editor.
+- **The history.** The history endpoint and the read-only History view. The story's commits, newest first, with what each commit changed. It returns the full history. Slice 3.5 adds a client's commits, reverts, and imports, marked with the `run_id` that client gave. Slice 4 adds the agent's commits to the same list, grouped by turn, and the turn-level revert. The history filters (source, `thread_id`, `run_id`, a time range) arrive with them.
+- **Revert and export.** Revert of one commit from the History view. The export endpoint, and an export action.
+- **Tweak.** No new features. The writer used the screens by hand, and the owner judged the step ended.
 
 "A little" is the bar. The screens make the model inspectable and hand-editable. They do not cover later workflows. The questions in a view's doc are where its design starts: a feature that serves none of them waits. A screen beyond the ones in [ui.md](ui.md) is added to that doc first.
 
-Slice 3 is done when a person can build a small bible by hand and revert an edit from the history.
+## Slice 3.5 — The Story Bible for an agent
+
+Built. A pass over what an agent reads and writes, before the arc-planning agent's tools are built on it. No model is called. An Event can be recorded as before or after another with no time given, and a save refuses an order the timestamps contradict. A client of the API can read the part of a story it needs without loading the whole document. A refusal tells it what to correct, and does not give an id to a record that was never stored. Its commits are listed in the history as `api` with the `run_id` it gave, and its reverts and imports carry that `run_id` too. [architecture/agents.md](architecture/agents.md) specifies the tools the next slice builds. The form a tool result takes in a model's context is a first version there. It is tuned with the arc-planning agent, from the call log.
+
+An agent outside the app is a supported client of the API, as [architecture.md](architecture.md) says. It reads and changes a story through the story endpoints. The app's own agent still reads and writes only through tools.
+
+- **An order with no time.** The `after` and `before` spans on an Event, in the model and on screen. A Property or an Assertion cannot hold one. An order written from both Events is refused, and the refusal says where it is already recorded. An Event's start and end are read from its time spans only. The timeline lists the Events that have only an order below the axis.
+- **An order the timestamps contradict.** A new date on one Event can contradict an order another Event holds, and the refusal names that span and the Events between the two timestamps. The detail panel shows a problem on a record other than the one being edited.
+- **The tools, specified.** Each read and each write, to the level a tool is built from: one tool per kind and action, one write per call, and a write returns only the commit result. A read of an Event includes the order spans other Events store that name it. A delete a Narrative Unit blocks tells the writer which unit depicts the record, because no tool changes a unit.
+- **Fields that say what they mean.** Every field of a record, a write, a response, and every parameter carries a description, taken from [story-bible.md](story-bible.md) and the application doc, so the OpenAPI document explains `when`, `edge`, `after`, `before`, and `caused_by`.
+- **Refusals a client can act on.** Each problem from a commit carries the position of the write it belongs to, including a problem on a record the commit did not write. A refused create has no minted id. A schema error is `loc`, `msg`, and `type`, and it does not echo the request.
+- **Reads of part of a story.** The framing, the records of one kind, one record with its revision, and the records that name a record. What is in force at a time includes each statement's text and what it is about, and can be limited to the Entities or Events asked about.
+- **Writes from a client.** A commit body may carry a `run_id`, and that commit is recorded with source `api`. A revert and an import take the same `run_id` and keep their own source. The History view names the `api` source, and marks a revert or an import that carries a client's `run_id` as that client's.
+
+Left for the arc-planning agent: the tools themselves, the history summary and the read of one commit, the bounded retry when a commit conflicts, the check for markup that leaked into a field, and the history filters and grouping.
 
 ## Slice 4 — Arc-planning agent
 
@@ -88,13 +102,13 @@ A chat agent that takes a description and writes framing, entities, properties, 
 
 This is the first slice that calls a model, so the docs that exist only to support that call land here, not as a later pass. The agent runs from a command before it runs from the screen, so the workflow is visible and testable before the stream and the chat panel exist.
 
-The questions in [open-questions.md](open-questions.md) are answered in this slice, each in the doc that closes it and before the step that needs it: which LangChain integration reaches OpenRouter before step 1, whether a model call retries before step 2, and whether an Event can be placed after another with no time given before step 3. How long a conversation thread may grow is answered once the chat has been used on a long conversation, in step 4 or after it.
+The questions in [open-questions.md](open-questions.md) about the agent are answered in this slice, each in the doc that closes it and before the step that needs it: which LangChain integration reaches OpenRouter before step 1, and whether a model call retries before step 2. How long a conversation thread may grow is answered once the chat has been used on a long conversation, in step 4 or after it.
 
 1. **Model configuration and the key.** The config store and the secrets store from the persistence doc. Configs, the four roles, the node registry with the `chat` node, the prefixed agent from the shared builder, and the user's API key, from the model-configuration doc. The config and key endpoints, and the screen where the user edits a config, assigns it, and sets the key, in the frontend from slice 2. Visible as a model chosen and a key set on screen.
 2. **The call log.** The call-log store, the logging middleware on every call the shared builder makes, and the tool-result record, from the logging doc. Prompt layers from the prompt-assembly doc. Visible as a command that makes one tool-less call and prints its record.
-3. **The agent from a command.** The read and write tools and the base prompt from the agents doc, and the checkpointer for the conversation thread. A command sends one prompt to a story and prints the tool calls, their results, and the records that changed. Every call is in the log, attributed to the story, the `chat` node, and the config. Visible as a description turned into arcs, seen on the slice 2 views.
+3. **The agent from a command.** The read and write tools, as slice 3.5 specified them in the agents doc, the base prompt from that doc, and the checkpointer for the conversation thread. A command sends one prompt to a story and prints the tool calls, their results, and the records that changed. Every call is in the log, attributed to the story, the `chat` node, and the config. Visible as a description turned into arcs, seen on the slice 2 views.
 4. **Chat on screen.** The conversation endpoints, the turn row, the stream of typed events, and the stop, from the application doc. A chat panel renders `assistant_delta` as the reply, and a `commit` event refreshes the records it names. The panel shows the story's latest conversation and can start a new one. Visible as a prompt sent from the screen and the bible changing while it runs.
-5. **The turn in the history.** The agent's commits grouped by turn, and the turn-level revert. The history filters (source, `thread_id`, `run_id`, a time range) land in this step. Slice 3's history step returns the full history, newest first.
+5. **The turn in the history.** The agent's commits grouped by turn, and the turn-level revert. A client's commits are grouped by the `run_id` it gave in the same list, and a group is reverted together. The history filters (source, `thread_id`, `run_id`, a time range) land in this step. Slice 3's history returns the full history, newest first.
 6. **Writing beside the agent.** The work left from slice 1: the commit's guards, the conflict reapply, and the busy retry from the persistence doc, and the bounded retry in the write tools from the agents doc. The heartbeat and `interrupted`, and the stream's replay after a reconnect, from the application doc. Visible as tests where the writer edits during a run and a parallel tool batch writes one record twice.
 7. **The call list.** The read-only call list, with prompt markup shown literally. The page layout follows the frontend from slice 2 and is not specified.
 

@@ -74,6 +74,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stories/{story_id}/framing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Framing */
+        get: operations["get_framing_api_stories__story_id__framing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stories/{story_id}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Records */
+        get: operations["get_records_api_stories__story_id__records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stories/{story_id}/records/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Record */
+        get: operations["get_record_api_stories__story_id__records__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stories/{story_id}/records/{record_id}/named-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Named By */
+        get: operations["get_named_by_api_stories__story_id__records__record_id__named_by_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stories/{story_id}/event-times": {
         parameters: {
             query?: never;
@@ -197,338 +265,668 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AfterSpan */
+        AfterSpan: {
+            /**
+             * @description Only on an Event. The Event does not start before this point. The span gives no time. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "after";
+            /**
+             * After
+             * @description The point the Event does not start before. With no edge, a point that names an Event means that Event's end.
+             */
+            after: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
+        };
         /** Arc */
         Arc: {
-            /** Title */
+            /**
+             * Title
+             * @description Short name.
+             */
             title: string;
             /**
              * Description
+             * @description What the thread does and what it is about, in prose. Who or what it is about is an Assertion, not this text.
              * @default
              */
             description: string;
-            /** Event Ids */
+            /**
+             * Event Ids
+             * @description The Events that make up the thread. List order is the thread's own order, which may differ from story time. An Event is listed once.
+             */
             event_ids?: string[];
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the title and then frozen.
+             */
             id: string;
         };
         /** ArcFields */
         ArcFields: {
-            /** Title */
+            /**
+             * Title
+             * @description Short name.
+             */
             title: string;
             /**
              * Description
+             * @description What the thread does and what it is about, in prose. Who or what it is about is an Assertion, not this text.
              * @default
              */
             description: string;
-            /** Event Ids */
+            /**
+             * Event Ids
+             * @description The Events that make up the thread. List order is the thread's own order, which may differ from story time. An Event is listed once.
+             */
             event_ids?: string[];
         };
         /** ArcPatch */
         ArcPatch: {
             /**
              * Title
+             * @description Short name.
              * @default
              */
             title: string;
             /**
              * Description
+             * @description What the thread does and what it is about, in prose. Who or what it is about is an Assertion, not this text.
              * @default
              */
             description: string;
-            /** Event Ids */
+            /**
+             * Event Ids
+             * @description The Events that make up the thread. List order is the thread's own order, which may differ from story time. An Event is listed once.
+             */
             event_ids?: string[];
+        };
+        /** ArcRead */
+        ArcRead: {
+            /**
+             * Title
+             * @description Short name.
+             */
+            title: string;
+            /**
+             * Description
+             * @description What the thread does and what it is about, in prose. Who or what it is about is an Assertion, not this text.
+             * @default
+             */
+            description: string;
+            /**
+             * Event Ids
+             * @description The Events that make up the thread. List order is the thread's own order, which may differ from story time. An Event is listed once.
+             */
+            event_ids: string[];
+            /**
+             * Id
+             * @description Stable id, minted once from the title and then frozen.
+             */
+            id: string;
+            /**
+             * @description The record kind. This record is an Arc. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "arc";
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
+            revision: number;
         };
         /** ArcView */
         ArcView: {
-            /** Title */
+            /**
+             * Title
+             * @description Short name.
+             */
             title: string;
             /**
              * Description
+             * @description What the thread does and what it is about, in prose. Who or what it is about is an Assertion, not this text.
              * @default
              */
             description: string;
-            /** Event Ids */
+            /**
+             * Event Ids
+             * @description The Events that make up the thread. List order is the thread's own order, which may differ from story time. An Event is listed once.
+             */
             event_ids: string[];
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the title and then frozen.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
             revision: number;
         };
         /** Assertion */
         Assertion: {
-            /** Entity Ids */
+            /**
+             * Entity Ids
+             * @description Entities in the relationship.
+             */
             entity_ids?: string[];
-            /** Event Ids */
+            /**
+             * Event Ids
+             * @description Events in the relationship. A causal claim between two Events names them here.
+             */
             event_ids?: string[];
-            /** Arc Ids */
+            /**
+             * Arc Ids
+             * @description Arcs in the relationship. An Assertion that names an Arc says what that Arc is about.
+             */
             arc_ids?: string[];
-            /** Statement */
+            /**
+             * Statement
+             * @description The claim. One independently meaningful relationship.
+             */
             statement: string;
-            /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Caused By */
+            /**
+             * When
+             * @description When the claim is known to hold. The same span list as on a Property.
+             */
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one.
+             */
             caused_by?: string | null;
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the statement and then frozen.
+             */
             id: string;
         };
         /** AssertionFields */
         AssertionFields: {
-            /** Entity Ids */
+            /**
+             * Entity Ids
+             * @description Entities in the relationship.
+             */
             entity_ids?: string[];
-            /** Event Ids */
+            /**
+             * Event Ids
+             * @description Events in the relationship. A causal claim between two Events names them here.
+             */
             event_ids?: string[];
-            /** Arc Ids */
+            /**
+             * Arc Ids
+             * @description Arcs in the relationship. An Assertion that names an Arc says what that Arc is about.
+             */
             arc_ids?: string[];
-            /** Statement */
+            /**
+             * Statement
+             * @description The claim. One independently meaningful relationship.
+             */
             statement: string;
-            /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Caused By */
+            /**
+             * When
+             * @description When the claim is known to hold. The same span list as on a Property.
+             */
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one.
+             */
             caused_by?: string | null;
         };
         /** AssertionPatch */
         AssertionPatch: {
-            /** Entity Ids */
+            /**
+             * Entity Ids
+             * @description Entities in the relationship.
+             */
             entity_ids?: string[];
-            /** Event Ids */
+            /**
+             * Event Ids
+             * @description Events in the relationship. A causal claim between two Events names them here.
+             */
             event_ids?: string[];
-            /** Arc Ids */
+            /**
+             * Arc Ids
+             * @description Arcs in the relationship. An Assertion that names an Arc says what that Arc is about.
+             */
             arc_ids?: string[];
             /**
              * Statement
+             * @description The claim. One independently meaningful relationship.
              * @default
              */
             statement: string;
-            /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Caused By */
+            /**
+             * When
+             * @description When the claim is known to hold. The same span list as on a Property.
+             */
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one.
+             */
             caused_by?: string | null;
+        };
+        /** AssertionRead */
+        AssertionRead: {
+            /**
+             * Entity Ids
+             * @description Entities in the relationship.
+             */
+            entity_ids: string[];
+            /**
+             * Event Ids
+             * @description Events in the relationship. A causal claim between two Events names them here.
+             */
+            event_ids: string[];
+            /**
+             * Arc Ids
+             * @description Arcs in the relationship. An Assertion that names an Arc says what that Arc is about.
+             */
+            arc_ids: string[];
+            /**
+             * Statement
+             * @description The claim. One independently meaningful relationship.
+             */
+            statement: string;
+            /**
+             * When
+             * @description When the claim is known to hold. The same span list as on a Property.
+             */
+            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one.
+             */
+            caused_by: string | null;
+            /**
+             * Id
+             * @description Stable id, minted once from the statement and then frozen.
+             */
+            id: string;
+            /**
+             * @description The record kind. This record is an Assertion. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "assertion";
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
+            revision: number;
         };
         /** AssertionView */
         AssertionView: {
-            /** Entity Ids */
+            /**
+             * Entity Ids
+             * @description Entities in the relationship.
+             */
             entity_ids: string[];
-            /** Event Ids */
+            /**
+             * Event Ids
+             * @description Events in the relationship. A causal claim between two Events names them here.
+             */
             event_ids: string[];
-            /** Arc Ids */
+            /**
+             * Arc Ids
+             * @description Arcs in the relationship. An Assertion that names an Arc says what that Arc is about.
+             */
             arc_ids: string[];
-            /** Statement */
+            /**
+             * Statement
+             * @description The claim. One independently meaningful relationship.
+             */
             statement: string;
-            /** When */
-            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Caused By */
+            /**
+             * When
+             * @description When the claim is known to hold. The same span list as on a Property.
+             */
+            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one.
+             */
             caused_by: string | null;
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the statement and then frozen.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
             revision: number;
         };
         /** AtSpan */
         AtSpan: {
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Known at one time point. It says nothing about any other point, including the stretch between two at spans. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "at";
-            /** At */
+            /**
+             * At
+             * @description The time point the claim or Event is known at.
+             */
             at: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
+        };
+        /** BeforeSpan */
+        BeforeSpan: {
+            /**
+             * @description Only on an Event. The Event does not end after this point. The span gives no time. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "before";
+            /**
+             * Before
+             * @description The point the Event does not end after. With no edge, a point that names an Event means that Event's start.
+             */
+            before: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
         };
         /**
          * ChangeView
          * @description One change in a commit record. A create has no before; a delete has no after.
          */
         ChangeView: {
-            /** Record Id */
+            /**
+             * Record Id
+             * @description The record that changed. Null when the change is the story row.
+             */
             record_id: string | null;
-            /** Kind */
+            /**
+             * Kind
+             * @description The record's kind, or story for a change on the story row.
+             */
             kind: string;
             /**
              * Op
+             * @description Whether the commit created, updated, or deleted the row.
              * @enum {string}
              */
             op: "create" | "update" | "delete";
-            /** Before */
+            /**
+             * Before
+             * @description The fields before the change. Null on a create.
+             */
             before: {
                 [key: string]: unknown;
             } | null;
-            /** After */
+            /**
+             * After
+             * @description The fields after the change. Null on a delete.
+             */
             after: {
                 [key: string]: unknown;
             } | null;
         };
         /** CommitRequest */
         CommitRequest: {
-            /** Writes */
+            /**
+             * Writes
+             * @description The writes to apply, in order. At least one. A later write may name what an earlier one created.
+             */
             writes: components["schemas"]["Write"][];
+            /**
+             * Run Id
+             * @description The id a client that is not the app's screens gives this commit. A commit that carries one is recorded with source api. An empty id is rejected. The body cannot set another source.
+             */
+            run_id?: string | null;
         };
         /**
          * CommitView
          * @description A commit record without `user_id` and `story_id`.
          */
         CommitView: {
-            /** Commit Id */
+            /**
+             * Commit Id
+             * @description The commit.
+             */
             commit_id: string;
             /**
              * Committed At
              * Format: date-time
+             * @description When the commit was written, in UTC.
              */
             committed_at: string;
             /**
              * Source
+             * @description Where the change came from: a hand edit, a tool, a client of the API, an import, a draft, a revert, or an evaluation.
              * @enum {string}
              */
-            source: "user" | "tool" | "import" | "draft" | "revert" | "eval";
-            /** Thread Id */
+            source: "user" | "tool" | "import" | "draft" | "revert" | "eval" | "api";
+            /**
+             * Thread Id
+             * @description The conversation, when a tool or a draft made the commit. Otherwise null.
+             */
             thread_id: string | null;
-            /** Run Id */
+            /**
+             * Run Id
+             * @description The agent run, the evaluation run, or the id a client of the API gave for the piece of work. Null on a hand edit.
+             */
             run_id: string | null;
-            /** Tool Call Id */
+            /**
+             * Tool Call Id
+             * @description The id the model gave the tool call, when a tool made the commit. Otherwise null.
+             */
             tool_call_id: string | null;
-            /** Reverts */
+            /**
+             * Reverts
+             * @description The commits this one undid. Empty when it is not a revert.
+             */
             reverts: string[];
-            /** Changes */
+            /**
+             * Changes
+             * @description What the commit changed, each change with its before and after.
+             */
             changes: components["schemas"]["ChangeView"][];
         };
         /** Committed */
         Committed: {
-            /** Commit Id */
+            /**
+             * Commit Id
+             * @description The commit that was written. Null when the writes left the story as it was, so nothing was stored.
+             */
             commit_id: string | null;
-            /** Story Revision */
+            /**
+             * Story Revision
+             * @description The story's new revision when the commit changed the story's own fields. Null when it did not.
+             */
             story_revision: number | null;
-            /** Revisions */
+            /**
+             * Revisions
+             * @description The new revision of each record the commit created or updated.
+             */
             revisions: {
                 [key: string]: number;
             };
-            /** Deleted */
+            /**
+             * Deleted
+             * @description The ids the commit deleted. Deleting an Entity includes its Properties.
+             */
             deleted: string[];
-            /** Created */
+            /**
+             * Created
+             * @description Each create, in order: the kind, the minted id, and the ref the create carried.
+             */
             created: components["schemas"]["CreatedRecord"][];
         };
         /** ConflictResponse */
         ConflictResponse: {
-            /** Rows */
+            /**
+             * Rows
+             * @description The rows that moved since the revisions the request carries. Nothing was written.
+             */
             rows: components["schemas"]["ConflictRowView"][];
         };
         /** ConflictRowView */
         ConflictRowView: {
-            /** Id */
+            /**
+             * Id
+             * @description The record that moved. Null when the row is the story itself.
+             */
             id: string | null;
-            /** Kind */
+            /**
+             * Kind
+             * @description The record's kind, or story for the story row. Null when the row is gone.
+             */
             kind: string | null;
             /**
              * Reason
+             * @description Why the row is in the way: its revision moved, or the record is gone.
              * @enum {string}
              */
             reason: "revision_mismatch" | "already_exists" | "missing" | "dangling_name";
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision stored now. Null when the row is gone.
+             */
             revision?: number | null;
-            /** Fields */
+            /**
+             * Fields
+             * @description The fields stored now. Null when the row is gone.
+             */
             fields?: {
                 [key: string]: unknown;
             } | null;
-            /** Missing Names */
+            /**
+             * Missing Names
+             * @description Ids a list field still names that the revert's before-image does not. Empty when the conflict is not a list merge.
+             */
             missing_names?: string[];
         };
         /** CreateArc */
         CreateArc: {
             /**
              * Op
+             * @description Creates one Arc.
              * @default create
              * @constant
              */
             op: "create";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write creates an Arc. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "arc";
+            /** @description The Arc's fields, without an id. The commit mints the id from the title. */
             fields: components["schemas"]["ArcFields"];
-            /** Ref */
+            /**
+             * Ref
+             * @description A label later writes in this body use as @label. The commit replaces it with the minted id before it checks the rules.
+             */
             ref?: string | null;
         };
         /** CreateAssertion */
         CreateAssertion: {
             /**
              * Op
+             * @description Creates one Assertion.
              * @default create
              * @constant
              */
             op: "create";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write creates an Assertion. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "assertion";
+            /** @description The Assertion's fields, without an id. The commit mints the id from the statement. */
             fields: components["schemas"]["AssertionFields"];
-            /** Ref */
+            /**
+             * Ref
+             * @description A label later writes in this body use as @label. The commit replaces it with the minted id before it checks the rules.
+             */
             ref?: string | null;
         };
         /** CreateEntity */
         CreateEntity: {
             /**
              * Op
+             * @description Creates one Entity.
              * @default create
              * @constant
              */
             op: "create";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write creates an Entity. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "entity";
+            /** @description The Entity's fields, without an id. The commit mints the id from the name. */
             fields: components["schemas"]["EntityFields"];
-            /** Ref */
+            /**
+             * Ref
+             * @description A label later writes in this body use as @label. The commit replaces it with the minted id before it checks the rules.
+             */
             ref?: string | null;
         };
         /** CreateEvent */
         CreateEvent: {
             /**
              * Op
+             * @description Creates one Event.
              * @default create
              * @constant
              */
             op: "create";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write creates an Event. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "event";
+            /** @description The Event's fields, without an id. The commit mints the id from the title. */
             fields: components["schemas"]["EventFields"];
-            /** Ref */
+            /**
+             * Ref
+             * @description A label later writes in this body use as @label. The commit replaces it with the minted id before it checks the rules.
+             */
             ref?: string | null;
         };
         /** CreateProperty */
         CreateProperty: {
             /**
              * Op
+             * @description Creates one Property.
              * @default create
              * @constant
              */
             op: "create";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write creates a Property. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "property";
+            /** @description The Property's fields, without an id. The commit mints the id from the statement. */
             fields: components["schemas"]["PropertyFields"];
-            /** Ref */
+            /**
+             * Ref
+             * @description A label later writes in this body use as @label. The commit replaces it with the minted id before it checks the rules.
+             */
             ref?: string | null;
         };
         /** CreateUnit */
         CreateUnit: {
             /**
              * Op
+             * @description Creates one Narrative Unit.
              * @default create
              * @constant
              */
             op: "create";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write creates a Narrative Unit. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "unit";
+            /** @description The Narrative Unit's fields, without an id. The commit mints the id from the title. */
             fields: components["schemas"]["NarrativeUnitFields"];
-            /** Ref */
+            /**
+             * Ref
+             * @description A label later writes in this body use as @label. The commit replaces it with the minted id before it checks the rules.
+             */
             ref?: string | null;
         };
         CreateWrite: components["schemas"]["CreateEntity"] | components["schemas"]["CreateProperty"] | components["schemas"]["CreateAssertion"] | components["schemas"]["CreateEvent"] | components["schemas"]["CreateUnit"] | components["schemas"]["CreateArc"];
@@ -536,44 +934,68 @@ export interface components {
         CreatedRecord: {
             /**
              * Kind
+             * @description The kind of record this create minted.
              * @enum {string}
              */
             kind: "entity" | "property" | "assertion" | "event" | "unit" | "arc";
-            /** Id */
+            /**
+             * Id
+             * @description The id the commit minted for this create.
+             */
             id: string;
-            /** Ref */
+            /**
+             * Ref
+             * @description The label the create carried, or null when it carried none.
+             */
             ref: string | null;
         };
         /** DeleteWrite */
         DeleteWrite: {
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Deletes one record. Deleting an Entity deletes its Properties. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             op: "delete";
-            /** Id */
+            /**
+             * Id
+             * @description The record to delete. A later write may name a record an earlier create minted, as @label.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the caller loaded for this record. The commit conflicts when the stored revision is different, or the record is gone. An update or delete whose id is a ref carries none, because the record did not exist when the caller loaded.
+             */
             revision?: number | null;
         };
         /** Entity */
         Entity: {
-            /** Name */
+            /**
+             * Name
+             * @description Display name. Renaming does not change the id.
+             */
             name: string;
             /**
              * Notes
+             * @description Free text. Notes can stay prose. They do not have to be split into Properties.
              * @default
              */
             notes: string;
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the name and then frozen.
+             */
             id: string;
         };
         /** EntityFields */
         EntityFields: {
-            /** Name */
+            /**
+             * Name
+             * @description Display name. Renaming does not change the id.
+             */
             name: string;
             /**
              * Notes
+             * @description Free text. Notes can stay prose. They do not have to be split into Properties.
              * @default
              */
             notes: string;
@@ -582,27 +1004,68 @@ export interface components {
         EntityPatch: {
             /**
              * Name
+             * @description Display name. Renaming does not change the id.
              * @default
              */
             name: string;
             /**
              * Notes
+             * @description Free text. Notes can stay prose. They do not have to be split into Properties.
              * @default
              */
             notes: string;
         };
-        /** EntityView */
-        EntityView: {
-            /** Name */
+        /** EntityRead */
+        EntityRead: {
+            /**
+             * Name
+             * @description Display name. Renaming does not change the id.
+             */
             name: string;
             /**
              * Notes
+             * @description Free text. Notes can stay prose. They do not have to be split into Properties.
              * @default
              */
             notes: string;
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the name and then frozen.
+             */
             id: string;
-            /** Revision */
+            /**
+             * @description The record kind. This record is an Entity. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "entity";
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
+            revision: number;
+        };
+        /** EntityView */
+        EntityView: {
+            /**
+             * Name
+             * @description Display name. Renaming does not change the id.
+             */
+            name: string;
+            /**
+             * Notes
+             * @description Free text. Notes can stay prose. They do not have to be split into Properties.
+             * @default
+             */
+            notes: string;
+            /**
+             * Id
+             * @description Stable id, minted once from the name and then frozen.
+             */
+            id: string;
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
             revision: number;
         };
         /**
@@ -610,74 +1073,177 @@ export interface components {
          * @description The body of a `404` and a `503`.
          */
         ErrorDetail: {
-            /** Detail */
+            /**
+             * Detail
+             * @description One sentence saying what was not found, or that the store is busy.
+             */
             detail: string;
         };
         /** Event */
         Event: {
-            /** Title */
+            /**
+             * Title
+             * @description Short name.
+             */
             title: string;
             /**
              * Description
+             * @description What happens.
              * @default
              */
             description: string;
-            /** Entity Ids */
+            /**
+             * Entity Ids
+             * @description Entities that take part, including places.
+             */
             entity_ids?: string[];
-            /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Id */
+            /**
+             * When
+             * @description When the Event occurs. The same span list as on a Property, and on an Event it may also hold order spans. Empty means its time is unspecified.
+             */
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Id
+             * @description Stable id, minted once from the title and then frozen.
+             */
             id: string;
         };
         /** @enum {string} */
         EventEdge: "start" | "end";
         /** EventFields */
         EventFields: {
-            /** Title */
+            /**
+             * Title
+             * @description Short name.
+             */
             title: string;
             /**
              * Description
+             * @description What happens.
              * @default
              */
             description: string;
-            /** Entity Ids */
+            /**
+             * Entity Ids
+             * @description Entities that take part, including places.
+             */
             entity_ids?: string[];
-            /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            /**
+             * When
+             * @description When the Event occurs. The same span list as on a Property, and on an Event it may also hold order spans. Empty means its time is unspecified.
+             */
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
         };
         /** EventPatch */
         EventPatch: {
             /**
              * Title
+             * @description Short name.
              * @default
              */
             title: string;
             /**
              * Description
+             * @description What happens.
              * @default
              */
             description: string;
-            /** Entity Ids */
+            /**
+             * Entity Ids
+             * @description Entities that take part, including places.
+             */
             entity_ids?: string[];
-            /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
+            /**
+             * When
+             * @description When the Event occurs. The same span list as on a Property, and on an Event it may also hold order spans. Empty means its time is unspecified.
+             */
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
         };
         /** EventPoint */
         EventPoint: {
-            /** Event Id */
+            /**
+             * Event Id
+             * @description The Event this time point names.
+             */
             event_id: string;
-            /** Edge */
+            /**
+             * Edge
+             * @description Which end of that Event is meant, start or end. Left out, the place the point sits decides. An at span that names an Event must give one.
+             */
             edge?: ("start" | "end") | null;
+        };
+        /** EventRead */
+        EventRead: {
+            /**
+             * Title
+             * @description Short name.
+             */
+            title: string;
+            /**
+             * Description
+             * @description What happens.
+             * @default
+             */
+            description: string;
+            /**
+             * Entity Ids
+             * @description Entities that take part, including places.
+             */
+            entity_ids: string[];
+            /**
+             * When
+             * @description When the Event occurs. The same span list as on a Property, and on an Event it may also hold order spans. Empty means its time is unspecified.
+             */
+            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Id
+             * @description Stable id, minted once from the title and then frozen.
+             */
+            id: string;
+            /**
+             * @description The record kind. This record is an Event. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "event";
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
+            revision: number;
+            /**
+             * Orders From Others
+             * @description Order spans on other Events whose time point names this Event, each read from this side. The spans this Event stores stay in when.
+             */
+            orders_from_others: components["schemas"]["OrderFromOther"][];
         };
         /**
          * EventTime
          * @description One Event's spans, in the order its when list stores them.
          */
         EventTime: {
-            /** Id */
+            /**
+             * Id
+             * @description The Event.
+             */
             id: string;
-            /** Spans */
-            spans: (components["schemas"]["EventTimeAt"] | components["schemas"]["EventTimeRange"])[];
+            /**
+             * Spans
+             * @description One entry for each span in the Event's when list, in the stored order. An Event with an empty when has an empty list.
+             */
+            spans: (components["schemas"]["EventTimeAt"] | components["schemas"]["EventTimeRange"] | components["schemas"]["EventTimeAfter"] | components["schemas"]["EventTimeBefore"])[];
+        };
+        /**
+         * EventTimeAfter
+         * @description An after span. The point is a bound, not a time the Event has.
+         */
+        EventTimeAfter: {
+            /**
+             * @description An after span. The point is a bound the Event does not start before, not a time the Event has. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "after";
+            /** @description The point, read by the story-time rules. Its timestamp is a time the Event does not start before, not a time the Event has. */
+            after: components["schemas"]["EventTimePoint"];
         };
         /**
          * EventTimeAt
@@ -685,22 +1251,44 @@ export interface components {
          */
         EventTimeAt: {
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description An at span. It records a time, not an order. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "at";
+            /** @description The point, read by the story-time rules. */
             at: components["schemas"]["EventTimePoint"];
+        };
+        /**
+         * EventTimeBefore
+         * @description A before span. The point is a bound, not a time the Event has.
+         */
+        EventTimeBefore: {
+            /**
+             * @description A before span. The point is a bound the Event does not end after, not a time the Event has. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "before";
+            /** @description The point, read by the story-time rules. Its timestamp is a time the Event does not end after, not a time the Event has. */
+            before: components["schemas"]["EventTimePoint"];
         };
         /**
          * EventTimePoint
          * @description One stored time point, read by the story-time rules.
          */
         EventTimePoint: {
-            /** Point */
+            /**
+             * Point
+             * @description The time point as stored.
+             */
             point: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
+            /** @description The end the point was read as. Null when the point is a timestamp. */
             edge: components["schemas"]["EventEdge"] | null;
-            /** Timestamp */
+            /**
+             * Timestamp
+             * @description The value the point resolves to, as YYYY-MM-DDTHH:MM:SS, so two values compare as text. Null when it does not resolve.
+             */
             timestamp: string | null;
+            /** @description Null when the point resolves. Otherwise why it did not. */
             unresolved: components["schemas"]["UnresolvedTime"] | null;
         };
         /**
@@ -709,14 +1297,17 @@ export interface components {
          */
         EventTimeRange: {
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description A range span. A bound the span does not store is null here too. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "range";
+            /** @description The start bound, read by the story-time rules. Null when the span stores none. */
             start: components["schemas"]["EventTimePoint"] | null;
+            /** @description The end bound, read by the story-time rules. Null when the span stores none. */
             end: components["schemas"]["EventTimePoint"] | null;
             /**
              * Ends Before Start
+             * @description True when both bounds resolve and the start is after the end. A save does not refuse that when a bound is an Event; this is where it is reported.
              * @default false
              */
             ends_before_start: boolean;
@@ -726,34 +1317,110 @@ export interface components {
          * @description The event-times body: every Event, in the story document's order.
          */
         EventTimes: {
-            /** Events */
+            /**
+             * Events
+             * @description One entry for each Event, in the order the story document lists them.
+             */
             events: components["schemas"]["EventTime"][];
+            /**
+             * Untimed Order
+             * @description Events with no time span that an order span connects, in an order that breaks none of those spans. Empty when the story records no such Event.
+             */
+            untimed_order: string[];
         };
         /** EventView */
         EventView: {
-            /** Title */
+            /**
+             * Title
+             * @description Short name.
+             */
             title: string;
             /**
              * Description
+             * @description What happens.
              * @default
              */
             description: string;
-            /** Entity Ids */
+            /**
+             * Entity Ids
+             * @description Entities that take part, including places.
+             */
             entity_ids: string[];
-            /** When */
-            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Id */
+            /**
+             * When
+             * @description When the Event occurs. The same span list as on a Property, and on an Event it may also hold order spans. Empty means its time is unspecified.
+             */
+            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Id
+             * @description Stable id, minted once from the title and then frozen.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
             revision: number;
+        };
+        /**
+         * Framing
+         * @description The framing fields, the story's revision, and a count per kind.
+         */
+        Framing: {
+            /**
+             * Revision
+             * @description The story's revision. A set_story write carries this.
+             */
+            revision: number;
+            /**
+             * Title
+             * @description The name of the work.
+             */
+            title: string;
+            /**
+             * Description
+             * @description A short account of the project.
+             */
+            description: string;
+            /**
+             * Premise
+             * @description What the story is about.
+             */
+            premise: string;
+            /**
+             * Tone
+             * @description The intended feeling.
+             */
+            tone: string;
+            /**
+             * Themes
+             * @description The ideas the story is turning over.
+             */
+            themes: string;
+            /**
+             * Writing Style
+             * @description How the prose should sound, once prose exists.
+             */
+            writing_style: string;
+            /**
+             * Unit Ids
+             * @description The top-level Narrative Units in reading order.
+             */
+            unit_ids: string[];
+            /** @description How many records of each kind. */
+            counts: components["schemas"]["KindCounts"];
         };
         /**
          * InForce
          * @description The in-force body: the query as read, and the statements it includes.
          */
         InForce: {
+            /** @description The query point as read: the point itself, the edge it was read as, the normalised timestamp, and the unresolved reason when it does not resolve. */
             query: components["schemas"]["EventTimePoint"];
-            /** Statements */
+            /**
+             * Statements
+             * @description The Properties in document order, then the Assertions in document order, that the reading includes.
+             */
             statements: components["schemas"]["InForceStatement"][];
         };
         /**
@@ -761,10 +1428,27 @@ export interface components {
          * @description A Property or Assertion the reading includes at the query point.
          */
         InForceStatement: {
-            /** Id */
+            /**
+             * Id
+             * @description The Property or Assertion.
+             */
             id: string;
+            /** @description Whether the statement is a Property or an Assertion. */
             kind: components["schemas"]["StatementKind"];
-            /** Unresolved */
+            /**
+             * Statement
+             * @description The claim, in the words the record stores.
+             */
+            statement: string;
+            /**
+             * About
+             * @description The ids the statement is about. A Property lists its Entity. An Assertion lists its entity_ids, event_ids, and arc_ids, in that order, without duplicates. caused_by is not included.
+             */
+            about: string[];
+            /**
+             * Unresolved
+             * @description The comparisons on this statement that did not resolve. Empty when every comparison the reading used had resolved.
+             */
             unresolved: components["schemas"]["UnresolvedComparison"][];
         };
         /**
@@ -772,11 +1456,20 @@ export interface components {
          * @description One stretch of story time in which an Entity's in-force set stays put.
          */
         InForceStretch: {
-            /** Start */
+            /**
+             * Start
+             * @description The normalised timestamp the stretch starts at. Null when the stretch begins before every resolved bound.
+             */
             start: string | null;
-            /** End */
+            /**
+             * End
+             * @description The normalised timestamp the stretch runs until. Null when the stretch runs on with no further bound.
+             */
             end: string | null;
-            /** Statements */
+            /**
+             * Statements
+             * @description The statements in force through this stretch, in the same shape and order as the in-force view, already limited to this Entity.
+             */
             statements: components["schemas"]["InForceStatement"][];
         };
         /**
@@ -784,57 +1477,137 @@ export interface components {
          * @description The stretches body: the Entity, and one entry per stretch, in order.
          */
         InForceStretches: {
-            /** Entity Id */
+            /**
+             * Entity Id
+             * @description The Entity these stretches are for.
+             */
             entity_id: string;
-            /** Stretches */
+            /**
+             * Stretches
+             * @description The stretches of story time in which this Entity's in-force set stays the same, in order. There is at least one.
+             */
             stretches: components["schemas"]["InForceStretch"][];
+        };
+        /**
+         * KindCounts
+         * @description How many records of each kind the story holds.
+         */
+        KindCounts: {
+            /**
+             * Entity
+             * @description How many Entities the story holds.
+             */
+            entity: number;
+            /**
+             * Property
+             * @description How many Properties the story holds.
+             */
+            property: number;
+            /**
+             * Assertion
+             * @description How many Assertions the story holds.
+             */
+            assertion: number;
+            /**
+             * Event
+             * @description How many Events the story holds.
+             */
+            event: number;
+            /**
+             * Unit
+             * @description How many Narrative Units the story holds.
+             */
+            unit: number;
+            /**
+             * Arc
+             * @description How many Arcs the story holds.
+             */
+            arc: number;
+        };
+        /**
+         * NamedBy
+         * @description The records that name one record.
+         */
+        NamedBy: {
+            /**
+             * Records
+             * @description Each record that names this one, in document order, and the story when unit_ids does. Empty when nothing names it.
+             */
+            records: components["schemas"]["Referrer"][];
         };
         /** NarrativeUnit */
         NarrativeUnit: {
-            /** Title */
+            /**
+             * Title
+             * @description Short name.
+             */
             title: string;
             /**
              * Summary
+             * @description What this unit presents.
              * @default
              */
             summary: string;
             /**
              * Notes
+             * @description Planning notes.
              * @default
              */
             notes: string;
-            /** Child Ids */
+            /**
+             * Child Ids
+             * @description The Narrative Units inside this one, in reading order.
+             */
             child_ids?: string[];
-            /** Subject Ids */
+            /**
+             * Subject Ids
+             * @description What this unit depicts: Entity, Event, and Arc ids. The set is unordered.
+             */
             subject_ids?: string[];
             /**
              * Prose
+             * @description The text, once a prose workflow exists. Empty until then.
              * @default
              */
             prose: string;
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the title and then frozen.
+             */
             id: string;
         };
         /** NarrativeUnitFields */
         NarrativeUnitFields: {
-            /** Title */
+            /**
+             * Title
+             * @description Short name.
+             */
             title: string;
             /**
              * Summary
+             * @description What this unit presents.
              * @default
              */
             summary: string;
             /**
              * Notes
+             * @description Planning notes.
              * @default
              */
             notes: string;
-            /** Child Ids */
+            /**
+             * Child Ids
+             * @description The Narrative Units inside this one, in reading order.
+             */
             child_ids?: string[];
-            /** Subject Ids */
+            /**
+             * Subject Ids
+             * @description What this unit depicts: Entity, Event, and Arc ids. The set is unordered.
+             */
             subject_ids?: string[];
             /**
              * Prose
+             * @description The text, once a prose workflow exists. Empty until then.
              * @default
              */
             prose: string;
@@ -843,158 +1616,449 @@ export interface components {
         NarrativeUnitPatch: {
             /**
              * Title
+             * @description Short name.
              * @default
              */
             title: string;
             /**
              * Summary
+             * @description What this unit presents.
              * @default
              */
             summary: string;
             /**
              * Notes
+             * @description Planning notes.
              * @default
              */
             notes: string;
-            /** Child Ids */
+            /**
+             * Child Ids
+             * @description The Narrative Units inside this one, in reading order.
+             */
             child_ids?: string[];
-            /** Subject Ids */
+            /**
+             * Subject Ids
+             * @description What this unit depicts: Entity, Event, and Arc ids. The set is unordered.
+             */
             subject_ids?: string[];
             /**
              * Prose
+             * @description The text, once a prose workflow exists. Empty until then.
              * @default
              */
             prose: string;
         };
-        /** NarrativeUnitView */
-        NarrativeUnitView: {
-            /** Title */
+        /** NarrativeUnitRead */
+        NarrativeUnitRead: {
+            /**
+             * Title
+             * @description Short name.
+             */
             title: string;
             /**
              * Summary
+             * @description What this unit presents.
              * @default
              */
             summary: string;
             /**
              * Notes
+             * @description Planning notes.
              * @default
              */
             notes: string;
-            /** Child Ids */
+            /**
+             * Child Ids
+             * @description The Narrative Units inside this one, in reading order.
+             */
             child_ids: string[];
-            /** Subject Ids */
+            /**
+             * Subject Ids
+             * @description What this unit depicts: Entity, Event, and Arc ids. The set is unordered.
+             */
             subject_ids: string[];
             /**
              * Prose
+             * @description The text, once a prose workflow exists. Empty until then.
              * @default
              */
             prose: string;
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the title and then frozen.
+             */
             id: string;
-            /** Revision */
+            /**
+             * @description The record kind. This record is a Narrative Unit. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "unit";
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
             revision: number;
+        };
+        /** NarrativeUnitView */
+        NarrativeUnitView: {
+            /**
+             * Title
+             * @description Short name.
+             */
+            title: string;
+            /**
+             * Summary
+             * @description What this unit presents.
+             * @default
+             */
+            summary: string;
+            /**
+             * Notes
+             * @description Planning notes.
+             * @default
+             */
+            notes: string;
+            /**
+             * Child Ids
+             * @description The Narrative Units inside this one, in reading order.
+             */
+            child_ids: string[];
+            /**
+             * Subject Ids
+             * @description What this unit depicts: Entity, Event, and Arc ids. The set is unordered.
+             */
+            subject_ids: string[];
+            /**
+             * Prose
+             * @description The text, once a prose workflow exists. Empty until then.
+             * @default
+             */
+            prose: string;
+            /**
+             * Id
+             * @description Stable id, minted once from the title and then frozen.
+             */
+            id: string;
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
+            revision: number;
+        };
+        /**
+         * OrderFromOther
+         * @description One order span stored on another Event, read from this Event's side.
+         */
+        OrderFromOther: {
+            /**
+             * Holder Id
+             * @description The Event that stores the span.
+             */
+            holder_id: string;
+            /**
+             * Relation
+             * @description The order read from this Event. The holder storing after this Event is before from this side. The holder storing before this Event is after.
+             * @enum {string}
+             */
+            relation: "before" | "after";
+            /**
+             * This Edge
+             * @description The end of this Event the point uses. The stored edge, or end when the holder stores after and gives none, or start when the holder stores before and gives none.
+             * @enum {string}
+             */
+            this_edge: "start" | "end";
+            /**
+             * Holder Edge
+             * @description The end of the holder the span constrains. start for an after span, end for a before span.
+             * @enum {string}
+             */
+            holder_edge: "start" | "end";
+            /**
+             * Span Index
+             * @description The span's position in the holder's when list.
+             */
+            span_index: number;
         };
         /** Problem */
         Problem: {
-            /** Code */
-            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "span_cycle") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit");
-            /** Message */
+            /**
+             * Code
+             * @description Which rule refused the save, so a caller can branch on it.
+             */
+            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle" | "order_contradicted") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit");
+            /**
+             * Message
+             * @description What is wrong, and what to correct.
+             */
             message: string;
-            /** Record Id */
+            /**
+             * Record Id
+             * @description The stored record the problem names. Null when the problem is on the story, or on a record a refused create would have minted, which was never stored.
+             */
             record_id?: string | null;
-            /** Field */
+            /**
+             * Field
+             * @description The field the problem names, when it names one.
+             */
             field?: string | null;
-            /** Write Index */
+            /**
+             * Write Index
+             * @description The position of the write this problem belongs to, counting from zero. Null when the commit carried no writes, as an import or a revert does.
+             */
             write_index?: number | null;
             /**
              * Ids
-             * @default []
+             * @description The ids at fault: unknown ids, repeated ids, or the Events on a chain that cannot hold.
              */
-            ids: string[];
+            ids?: string[];
             /**
              * Legal Ids
-             * @default []
+             * @description The ids that do exist for that kind, so a caller can correct the reference.
              */
-            legal_ids: string[];
+            legal_ids?: string[];
             /**
              * Referring
-             * @default []
+             * @description The records that still name a record a delete would remove. The story is included as story when unit_ids names it.
              */
-            referring: string[];
+            referring?: string[];
         };
         /** Property */
         Property: {
-            /** Entity Id */
+            /**
+             * Entity Id
+             * @description The Entity that owns this Property.
+             */
             entity_id: string;
-            /** Statement */
+            /**
+             * Statement
+             * @description The claim, in natural language. It does not use a fixed vocabulary.
+             */
             statement: string;
-            /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Caused By */
+            /**
+             * When
+             * @description When the claim is known to hold. Empty means no time was recorded, which is how a standing claim is stored.
+             */
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one. It says why the claim changed, not when it holds.
+             */
             caused_by?: string | null;
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the statement and then frozen.
+             */
             id: string;
         };
         /** PropertyFields */
         PropertyFields: {
-            /** Entity Id */
+            /**
+             * Entity Id
+             * @description The Entity that owns this Property.
+             */
             entity_id: string;
-            /** Statement */
+            /**
+             * Statement
+             * @description The claim, in natural language. It does not use a fixed vocabulary.
+             */
             statement: string;
-            /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Caused By */
+            /**
+             * When
+             * @description When the claim is known to hold. Empty means no time was recorded, which is how a standing claim is stored.
+             */
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one. It says why the claim changed, not when it holds.
+             */
             caused_by?: string | null;
         };
         /** PropertyPatch */
         PropertyPatch: {
             /**
              * Entity Id
+             * @description The Entity that owns this Property.
              * @default
              */
             entity_id: string;
             /**
              * Statement
+             * @description The claim, in natural language. It does not use a fixed vocabulary.
              * @default
              */
             statement: string;
-            /** When */
-            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Caused By */
+            /**
+             * When
+             * @description When the claim is known to hold. Empty means no time was recorded, which is how a standing claim is stored.
+             */
+            when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one. It says why the claim changed, not when it holds.
+             */
             caused_by?: string | null;
+        };
+        /** PropertyRead */
+        PropertyRead: {
+            /**
+             * Entity Id
+             * @description The Entity that owns this Property.
+             */
+            entity_id: string;
+            /**
+             * Statement
+             * @description The claim, in natural language. It does not use a fixed vocabulary.
+             */
+            statement: string;
+            /**
+             * When
+             * @description When the claim is known to hold. Empty means no time was recorded, which is how a standing claim is stored.
+             */
+            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one. It says why the claim changed, not when it holds.
+             */
+            caused_by: string | null;
+            /**
+             * Id
+             * @description Stable id, minted once from the statement and then frozen.
+             */
+            id: string;
+            /**
+             * @description The record kind. This record is a Property. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "property";
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
+            revision: number;
         };
         /** PropertyView */
         PropertyView: {
-            /** Entity Id */
+            /**
+             * Entity Id
+             * @description The Entity that owns this Property.
+             */
             entity_id: string;
-            /** Statement */
+            /**
+             * Statement
+             * @description The claim, in natural language. It does not use a fixed vocabulary.
+             */
             statement: string;
-            /** When */
-            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"])[];
-            /** Caused By */
+            /**
+             * When
+             * @description When the claim is known to hold. Empty means no time was recorded, which is how a standing claim is stored.
+             */
+            when: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
+            /**
+             * Caused By
+             * @description The Event that brought the claim about, if there is one. It says why the claim changed, not when it holds.
+             */
             caused_by: string | null;
-            /** Id */
+            /**
+             * Id
+             * @description Stable id, minted once from the statement and then frozen.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the next update or delete of this record must carry.
+             */
             revision: number;
         };
         /** RangeSpan */
         RangeSpan: {
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Known across a period. Either bound may be absent. A missing bound means that bound is unknown. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "range";
-            /** Start */
+            /**
+             * Start
+             * @description When the period begins. Absent means that bound was not recorded.
+             */
             start?: (components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"]) | null;
-            /** End */
+            /**
+             * End
+             * @description When the period ends. Absent means that bound was not recorded. On a statement, an absent end means the claim still applies after it starts.
+             */
             end?: (components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"]) | null;
+        };
+        /**
+         * RecordList
+         * @description The records of one kind, in document order.
+         */
+        RecordList: {
+            /**
+             * Records
+             * @description The records of the asked kind, in the order the story lists them.
+             */
+            records: components["schemas"]["RecordSummary"][];
+        };
+        RecordRead: components["schemas"]["EntityRead"] | components["schemas"]["PropertyRead"] | components["schemas"]["AssertionRead"] | components["schemas"]["EventRead"] | components["schemas"]["NarrativeUnitRead"] | components["schemas"]["ArcRead"];
+        /**
+         * RecordSummary
+         * @description One record in a list of a single kind.
+         */
+        RecordSummary: {
+            /**
+             * Id
+             * @description The record's id.
+             */
+            id: string;
+            /**
+             * Kind
+             * @description The record's kind.
+             * @enum {string}
+             */
+            kind: "entity" | "property" | "assertion" | "event" | "unit" | "arc";
+            /**
+             * Text
+             * @description The primary text: an Entity's name, a Property or Assertion's statement, or an Event, Narrative Unit, or Arc's title.
+             */
+            text: string;
+        };
+        /**
+         * Referrer
+         * @description One record that names the record being read.
+         */
+        Referrer: {
+            /**
+             * Id
+             * @description The referring record. Null when the referrer is the story.
+             */
+            id: string | null;
+            /**
+             * Kind
+             * @description The referrer's kind, or story when unit_ids names the record.
+             */
+            kind: string;
+            /**
+             * Text
+             * @description The referrer's primary text, or the story's title.
+             */
+            text: string;
+            /**
+             * Fields
+             * @description The fields that name this record. A time point in when counts as when.
+             */
+            fields: string[];
         };
         /** Refusal */
         Refusal: {
-            /** Message */
+            /**
+             * Message
+             * @description A one-line summary of the problems. Nothing was written.
+             */
             message: string;
-            /** Problems */
+            /**
+             * Problems
+             * @description Every problem the refusal carries, in a stable order.
+             */
             problems: components["schemas"]["Problem"][];
         };
         /**
@@ -1002,40 +2066,62 @@ export interface components {
          * @description The commits to undo. An empty list is a schema error.
          */
         RevertRequest: {
-            /** Commit Ids */
+            /**
+             * Commit Ids
+             * @description The commits to undo. At least one. They are undone newest first, whatever order the ids are given in.
+             */
             commit_ids: string[];
+            /**
+             * Run Id
+             * @description The id a client that is not the app's screens gives this revert. The source stays revert. An empty id is rejected.
+             */
+            run_id?: string | null;
         };
         /**
          * SchemaError
          * @description One value the request schema rejected.
          */
         SchemaError: {
-            /** Type */
+            /**
+             * Type
+             * @description The error type.
+             */
             type: string;
-            /** Loc */
+            /**
+             * Loc
+             * @description Where the rejected value is in the request, from the body or the query down to the field.
+             */
             loc: (string | number)[];
-            /** Msg */
+            /**
+             * Msg
+             * @description What the schema rejected.
+             */
             msg: string;
-        } & {
-            [key: string]: unknown;
         };
         /**
          * SchemaErrors
          * @description The body of a `400`.
          */
         SchemaErrors: {
-            /** Detail */
+            /**
+             * Detail
+             * @description One entry per rejected value. An entry does not echo the request.
+             */
             detail: components["schemas"]["SchemaError"][];
         };
         /** SetStoryWrite */
         SetStoryWrite: {
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Changes the framing fields or unit_ids named in fields. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             op: "set_story";
-            /** Revision */
+            /**
+             * Revision
+             * @description The story's revision the caller loaded. The commit conflicts when the stored revision is different.
+             */
             revision?: number | null;
+            /** @description The framing fields or unit_ids that change. A field left out keeps its value. */
             fields: components["schemas"]["StoryPatch"];
         };
         /** @enum {string} */
@@ -1045,191 +2131,289 @@ export interface components {
          * @description One Property or Assertion, its spans in the order ``when`` stores them.
          */
         StatementTime: {
-            /** Id */
+            /**
+             * Id
+             * @description The Property or Assertion.
+             */
             id: string;
-            /** Spans */
-            spans: (components["schemas"]["EventTimeAt"] | components["schemas"]["EventTimeRange"])[];
+            /**
+             * Spans
+             * @description One entry for each span in the record's when list, in the stored order. An empty when has an empty list.
+             */
+            spans: (components["schemas"]["EventTimeAt"] | components["schemas"]["EventTimeRange"] | components["schemas"]["EventTimeAfter"] | components["schemas"]["EventTimeBefore"])[];
         };
         /**
          * StatementTimes
          * @description The statement-times body: every Property, then every Assertion.
          */
         StatementTimes: {
-            /** Properties */
+            /**
+             * Properties
+             * @description Every Property, in the story document's order.
+             */
             properties: components["schemas"]["StatementTime"][];
-            /** Assertions */
+            /**
+             * Assertions
+             * @description Every Assertion, in the story document's order.
+             */
             assertions: components["schemas"]["StatementTime"][];
         };
         /** StoryDocument */
         StoryDocument: {
             /**
              * Title
+             * @description The name of the work.
              * @default
              */
             title: string;
             /**
              * Description
+             * @description A short account of the project.
              * @default
              */
             description: string;
             /**
              * Premise
+             * @description What the story is about.
              * @default
              */
             premise: string;
             /**
              * Tone
+             * @description The intended feeling.
              * @default
              */
             tone: string;
             /**
              * Themes
+             * @description The ideas the story is turning over.
              * @default
              */
             themes: string;
             /**
              * Writing Style
+             * @description How the prose should sound, once prose exists.
              * @default
              */
             writing_style: string;
-            /** Unit Ids */
+            /**
+             * Unit Ids
+             * @description The top-level Narrative Units in reading order.
+             */
             unit_ids?: string[];
             /**
              * Schema Version
+             * @description The version of this document shape. 1.
              * @default 1
              */
             schema_version: number;
-            /** Entities */
+            /**
+             * Entities
+             * @description The story's Entities, in the order they were created.
+             */
             entities?: components["schemas"]["Entity"][];
-            /** Properties */
+            /**
+             * Properties
+             * @description The story's Properties, in the order they were created. A Property carries its entity_id. It is not nested under its Entity.
+             */
             properties?: components["schemas"]["Property"][];
-            /** Assertions */
+            /**
+             * Assertions
+             * @description The story's Assertions, in the order they were created.
+             */
             assertions?: components["schemas"]["Assertion"][];
-            /** Events */
+            /**
+             * Events
+             * @description The story's Events, in the order they were created.
+             */
             events?: components["schemas"]["Event"][];
-            /** Units */
+            /**
+             * Units
+             * @description The story's Narrative Units, in the order they were created.
+             */
             units?: components["schemas"]["NarrativeUnit"][];
-            /** Arcs */
+            /**
+             * Arcs
+             * @description The story's Arcs, in the order they were created.
+             */
             arcs?: components["schemas"]["Arc"][];
         };
         /** StoryPatch */
         StoryPatch: {
             /**
              * Title
+             * @description The name of the work.
              * @default
              */
             title: string;
             /**
              * Description
+             * @description A short account of the project.
              * @default
              */
             description: string;
             /**
              * Premise
+             * @description What the story is about.
              * @default
              */
             premise: string;
             /**
              * Tone
+             * @description The intended feeling.
              * @default
              */
             tone: string;
             /**
              * Themes
+             * @description The ideas the story is turning over.
              * @default
              */
             themes: string;
             /**
              * Writing Style
+             * @description How the prose should sound, once prose exists.
              * @default
              */
             writing_style: string;
-            /** Unit Ids */
+            /**
+             * Unit Ids
+             * @description The top-level Narrative Units in reading order.
+             */
             unit_ids?: string[];
         };
         /** StorySummary */
         StorySummary: {
-            /** Id */
+            /**
+             * Id
+             * @description The story's id. The store assigns it, and it may be opaque.
+             */
             id: string;
-            /** Title */
+            /**
+             * Title
+             * @description The name of the work. Empty when the story has none.
+             */
             title: string;
             /**
              * Created At
              * Format: date-time
+             * @description When the story was created, in UTC.
              */
             created_at: string;
             /**
              * Updated At
              * Format: date-time
+             * @description When the story's records or framing last changed, in UTC.
              */
             updated_at: string;
         };
         /** StoryView */
         StoryView: {
-            /** Id */
+            /**
+             * Id
+             * @description The story's id. The store assigns it, and it may be opaque.
+             */
             id: string;
-            /** Schema Version */
+            /**
+             * Schema Version
+             * @description The version of the story document shape. 1.
+             */
             schema_version: number;
-            /** Revision */
+            /**
+             * Revision
+             * @description The story's revision. A set_story write carries this.
+             */
             revision: number;
             /**
              * Created At
              * Format: date-time
+             * @description When the story was created, in UTC.
              */
             created_at: string;
             /**
              * Updated At
              * Format: date-time
+             * @description When the story's records or framing last changed, in UTC.
              */
             updated_at: string;
             /**
              * Title
+             * @description The name of the work.
              * @default
              */
             title: string;
             /**
              * Description
+             * @description A short account of the project.
              * @default
              */
             description: string;
             /**
              * Premise
+             * @description What the story is about.
              * @default
              */
             premise: string;
             /**
              * Tone
+             * @description The intended feeling.
              * @default
              */
             tone: string;
             /**
              * Themes
+             * @description The ideas the story is turning over.
              * @default
              */
             themes: string;
             /**
              * Writing Style
+             * @description How the prose should sound, once prose exists.
              * @default
              */
             writing_style: string;
-            /** Unit Ids */
+            /**
+             * Unit Ids
+             * @description The top-level Narrative Units in reading order.
+             */
             unit_ids: string[];
-            /** Entities */
+            /**
+             * Entities
+             * @description The story's Entities, in the order they were created, each with its revision.
+             */
             entities: components["schemas"]["EntityView"][];
-            /** Properties */
+            /**
+             * Properties
+             * @description The story's Properties, in the order they were created. A Property carries its entity_id and its revision.
+             */
             properties: components["schemas"]["PropertyView"][];
-            /** Assertions */
+            /**
+             * Assertions
+             * @description The story's Assertions, in the order they were created, each with its revision.
+             */
             assertions: components["schemas"]["AssertionView"][];
-            /** Events */
+            /**
+             * Events
+             * @description The story's Events, in the order they were created, each with its revision.
+             */
             events: components["schemas"]["EventView"][];
-            /** Units */
+            /**
+             * Units
+             * @description The story's Narrative Units, in the order they were created, each with its revision.
+             */
             units: components["schemas"]["NarrativeUnitView"][];
-            /** Arcs */
+            /**
+             * Arcs
+             * @description The story's Arcs, in the order they were created, each with its revision.
+             */
             arcs: components["schemas"]["ArcView"][];
         };
         /** TimestampPoint */
         TimestampPoint: {
-            /** Timestamp */
+            /**
+             * Timestamp
+             * @description A story-time timestamp: YYYY-MM-DD, YYYY-MM-DDTHH:MM, or YYYY-MM-DDTHH:MM:SS, with no time zone. A date alone is the start of that day.
+             */
             timestamp: string;
         };
         /** @enum {string} */
@@ -1239,9 +2423,14 @@ export interface components {
          * @description One bound of one span whose comparison did not resolve.
          */
         UnresolvedComparison: {
-            /** Span */
+            /**
+             * Span
+             * @description The span's position in the statement's when list.
+             */
             span: number;
+            /** @description Which bound did not resolve, start or end. */
             bound: components["schemas"]["_BoundName"];
+            /** @description Why that bound did not resolve, and the Events followed. */
             unresolved: components["schemas"]["UnresolvedTime"];
         };
         /**
@@ -1249,122 +2438,174 @@ export interface components {
          * @description Why a time point did not resolve, and the Events followed to get there.
          */
         UnresolvedTime: {
+            /** @description Why the chain stopped. no_time: the Event has no time span. several_spans: it has more than one time span. bound_absent: the end the point means is not recorded. */
             code: components["schemas"]["UnresolvedCode"];
-            /** Event Ids */
+            /**
+             * Event Ids
+             * @description The Events the point named, in the order followed, ending at the one that stopped the chain.
+             */
             event_ids: string[];
         };
         /** UpdateArc */
         UpdateArc: {
             /**
              * Op
+             * @description Changes fields on one Arc.
              * @default update
              * @constant
              */
             op: "update";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write updates an Arc. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "arc";
-            /** Id */
+            /**
+             * Id
+             * @description The record to change. A later write may name a record an earlier create minted, as @label.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the caller loaded for this record. The commit conflicts when the stored revision is different, or the record is gone. An update or delete whose id is a ref carries none, because the record did not exist when the caller loaded.
+             */
             revision?: number | null;
+            /** @description The Arc fields that change. A field left out keeps its value. */
             fields: components["schemas"]["ArcPatch"];
         };
         /** UpdateAssertion */
         UpdateAssertion: {
             /**
              * Op
+             * @description Changes fields on one Assertion.
              * @default update
              * @constant
              */
             op: "update";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write updates an Assertion. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "assertion";
-            /** Id */
+            /**
+             * Id
+             * @description The record to change. A later write may name a record an earlier create minted, as @label.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the caller loaded for this record. The commit conflicts when the stored revision is different, or the record is gone. An update or delete whose id is a ref carries none, because the record did not exist when the caller loaded.
+             */
             revision?: number | null;
+            /** @description The Assertion fields that change. A field left out keeps its value. */
             fields: components["schemas"]["AssertionPatch"];
         };
         /** UpdateEntity */
         UpdateEntity: {
             /**
              * Op
+             * @description Changes fields on one Entity.
              * @default update
              * @constant
              */
             op: "update";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write updates an Entity. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "entity";
-            /** Id */
+            /**
+             * Id
+             * @description The record to change. A later write may name a record an earlier create minted, as @label.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the caller loaded for this record. The commit conflicts when the stored revision is different, or the record is gone. An update or delete whose id is a ref carries none, because the record did not exist when the caller loaded.
+             */
             revision?: number | null;
+            /** @description The Entity fields that change. A field left out keeps its value. */
             fields: components["schemas"]["EntityPatch"];
         };
         /** UpdateEvent */
         UpdateEvent: {
             /**
              * Op
+             * @description Changes fields on one Event.
              * @default update
              * @constant
              */
             op: "update";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write updates an Event. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "event";
-            /** Id */
+            /**
+             * Id
+             * @description The record to change. A later write may name a record an earlier create minted, as @label.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the caller loaded for this record. The commit conflicts when the stored revision is different, or the record is gone. An update or delete whose id is a ref carries none, because the record did not exist when the caller loaded.
+             */
             revision?: number | null;
+            /** @description The Event fields that change. A field left out keeps its value. */
             fields: components["schemas"]["EventPatch"];
         };
         /** UpdateProperty */
         UpdateProperty: {
             /**
              * Op
+             * @description Changes fields on one Property.
              * @default update
              * @constant
              */
             op: "update";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write updates a Property. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "property";
-            /** Id */
+            /**
+             * Id
+             * @description The record to change. A later write may name a record an earlier create minted, as @label.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the caller loaded for this record. The commit conflicts when the stored revision is different, or the record is gone. An update or delete whose id is a ref carries none, because the record did not exist when the caller loaded.
+             */
             revision?: number | null;
+            /** @description The Property fields that change. A field left out keeps its value. */
             fields: components["schemas"]["PropertyPatch"];
         };
         /** UpdateUnit */
         UpdateUnit: {
             /**
              * Op
+             * @description Changes fields on one Narrative Unit.
              * @default update
              * @constant
              */
             op: "update";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description The record kind. This write updates a Narrative Unit. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "unit";
-            /** Id */
+            /**
+             * Id
+             * @description The record to change. A later write may name a record an earlier create minted, as @label.
+             */
             id: string;
-            /** Revision */
+            /**
+             * Revision
+             * @description The revision the caller loaded for this record. The commit conflicts when the stored revision is different, or the record is gone. An update or delete whose id is a ref carries none, because the record did not exist when the caller loaded.
+             */
             revision?: number | null;
+            /** @description The Narrative Unit fields that change. A field left out keeps its value. */
             fields: components["schemas"]["NarrativeUnitPatch"];
         };
         UpdateWrite: components["schemas"]["UpdateEntity"] | components["schemas"]["UpdateProperty"] | components["schemas"]["UpdateAssertion"] | components["schemas"]["UpdateEvent"] | components["schemas"]["UpdateUnit"] | components["schemas"]["UpdateArc"];
@@ -1443,6 +2684,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1483,6 +2725,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1523,6 +2766,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1563,6 +2807,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1596,11 +2841,192 @@ export interface operations {
             };
         };
     };
+    get_framing_api_stories__story_id__framing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Framing"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_records_api_stories__story_id__records_get: {
+        parameters: {
+            query: {
+                /** @description Which kind of record to list: entity, property, assertion, event, unit, or arc. */
+                kind: "entity" | "property" | "assertion" | "event" | "unit" | "arc";
+            };
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordList"];
+                };
+            };
+            /** @description kind is missing or not a record kind */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_record_api_stories__story_id__records__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+                /** @description The record to read. An unknown record is a 404. */
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordRead"];
+                };
+            };
+            /** @description No such story for the acting user, or no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_named_by_api_stories__story_id__records__record_id__named_by_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+                /** @description The record whose referrers to list. An unknown record is a 404. */
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedBy"];
+                };
+            };
+            /** @description No such story for the acting user, or no such record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     get_event_times_api_stories__story_id__event_times_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1641,6 +3067,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1679,12 +3106,18 @@ export interface operations {
     get_in_force_api_stories__story_id__in_force_get: {
         parameters: {
             query?: {
+                /** @description A story-time timestamp for the query point, in the same forms as a stored timestamp. A date alone is the start of that day. Give this or an event_id, not both. */
                 timestamp?: string | null;
+                /** @description An Event the query point sits on. Give edge too. Give this or a timestamp, not both. */
                 event_id?: string | null;
+                /** @description Which end of the Event the query point means, start or end. A query sits in no span, so no edge is implied. */
                 edge?: ("start" | "end") | null;
+                /** @description Limit the statements to those about these Entities or Events. Repeat the parameter for more than one. An id that is not an Entity or an Event in the story is rejected. */
+                about?: string[] | null;
             };
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1732,10 +3165,12 @@ export interface operations {
     get_in_force_stretches_api_stories__story_id__in_force_stretches_get: {
         parameters: {
             query?: {
+                /** @description The Entity whose in-force set the stretches are for. */
                 entity_id?: string | null;
             };
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1785,6 +3220,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1856,6 +3292,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
                 story_id: string;
             };
             cookie?: never;
@@ -1924,7 +3361,10 @@ export interface operations {
     };
     post_import_api_stories_import_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The id a client that is not the app's screens gives this import. The source stays import. An empty id is rejected. */
+                run_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;

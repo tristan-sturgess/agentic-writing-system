@@ -79,13 +79,14 @@ A commit is the Story Bible layer's algorithm, above the store. Every change to 
 
 1. `load` a snapshot of the story, every row with its revision.
 2. Apply the writes to that copy, in order. A write is a create, an update, or a delete of one record, or a change to the framing fields or `unit_ids`. A later write in the set can see what an earlier one created, so several creates can refer to each other. That is the case version 2 broke. The commit mints the ids, so the caller cannot know them in advance: a create may carry a label the caller chose, a later write in the same set names that record as `@label` wherever an id goes, and the commit puts the minted id in its place before the check in step 3. A label that no earlier create in the set carries is a refusal. [application.md](application.md) gives the request shape.
-3. Check the resulting document against the rules in [story-bible.md](../story-bible.md): an unknown id, a delete something still names, a Narrative Unit in two lists or inside itself, a blank primary text, a span cycle. A failure returns the refusal, with the legal ids for that kind of record. Nothing was written.
+3. Check the resulting document against the rules in [story-bible.md](../story-bible.md): an unknown id, a delete something still names, a Narrative Unit in two lists or inside itself, a blank primary text, a span cycle, an order span the story's timestamps contradict. A failure returns the refusal, with the legal ids for that kind of record. Nothing was written.
 4. Build the changeset: a `create` for each record the writes made, an `update` or `delete` at the snapshot revision for each record they changed or removed, an `update` of the story row when the framing or `unit_ids` changed, and the guards below. `save` it with the source of the change, so the store writes the commit record in [Commit history](#commit-history). A conflict returns the rows that moved and their current state.
 
 The changeset guards a record the writes did not change when a rule's answer depends on that record staying put:
 
 - A write that puts a Narrative Unit into a `child_ids` list or into `unit_ids`, or takes it out, guards that unit and every unit below it in the snapshot. Two parallel writes that each give the same unit a parent then conflict instead of leaving it in two lists, and a write that would make a unit contain itself through a longer chain conflicts with the guard on the subtree instead of landing beside the write that closes the loop.
 - A write that adds a span whose time point is an Event guards that Event and every Event the snapshot reaches from it by following time points. A cycle can only close if another write changes an Event on that chain, and that write then conflicts with this guard instead of both landing. Chains are short, so the guard set is small.
+- A write that changes an Event's `when` guards every Event the snapshot connects to that Event through order spans and time points, followed in either direction, when an order span is among them. The Story Bible refuses an order span the timestamps contradict, and two writes can each pass that check and contradict it together: one dates the first Event of a chain while the other dates the last. Each then guards the Event the other writes, and the second conflicts instead of both landing. This set is wider than the cycle guard's, because the check follows the chain both ways. In a story whose Events are mostly chained by order it can be most of the Events, so parallel writes to the times of Events in one chain conflict and reapply. A write that leaves `when` alone guards none of them.
 - A delete of an Entity carries a `delete` for each Property the snapshot shows it owning. A Property created on that Entity after the snapshot is a row that still names the Entity, and the store's name check turns the delete into a conflict.
 
 Nothing else is guarded. Creating a Property on an Entity, naming an Entity in an Event, or naming an Event in an Arc does not guard the named record; the store's name check already keeps it from being deleted out from under the write. Five parallel creates of unrelated records touch five different rows and all land. Five parallel Properties on one Entity touch five different rows and all land.
@@ -97,6 +98,8 @@ There is no live object beside the store. Version 2 kept one in-memory world, mu
 The screen holds the user's edit until the commit succeeds. The stored story changes only at that commit. A failed commit, including a refusal, a conflict, and a busy error that ran out of retries, leaves the stored story as it was and leaves the edit on the screen so the user can retry or reload. An agent's commits during a run move only the rows they write, so a user's pending edit of another record is not disturbed by them. A pending edit conflicts when the record it edits, or a record it guards, moved. The screen then shows the current record beside the edit. The store does only the revision and name checks.
 
 A user edit and an agent write use this same commit. Version 2 gave rollback to tool calls only.
+
+An agent outside the app is a caller like the screen. Its updates and deletes carry the revisions it read, and a conflict returns the rows that moved, as [application.md](application.md) says. Its commit is recorded with source `api` and the `run_id` it gave. A revert or an import it makes keeps the source `revert` or `import`, and carries that `run_id`.
 
 ### Tool calls on one story
 
@@ -127,8 +130,8 @@ Every save writes one commit record, in the same transaction as the rows it chan
 | `commit_id` | Key. Assigned by the store. |
 | `story_id`, `user_id` | The story and the acting user. |
 | `committed_at` | When the save landed. |
-| `source` | `user`, `tool`, `import`, `draft`, `revert`, or `eval`. |
-| `thread_id`, `run_id`, `tool_call_id` | For `tool` and `draft`: the conversation, the agent run that is the turn, and the id the model gave the tool call, which the logging doc's `tool_call` record also carries. Empty for the others. For `eval`, the evaluation run's `workflow_run_id` is in `run_id`. |
+| `source` | `user`, `tool`, `api`, `import`, `draft`, `revert`, or `eval`. `user` is a hand edit on the app's screens. `api` is a commit from any other client of the API, such as an agent outside the app. `revert` and `import` say what the commit did, whoever made it. The ids in the next row say who. |
+| `thread_id`, `run_id`, `tool_call_id` | For `tool` and `draft`: the conversation, the agent run that is the turn, and the id the model gave the tool call, which the logging doc's `tool_call` record also carries. For `eval`, the evaluation run's `workflow_run_id` is in `run_id`. For `api`, `run_id` is the id the client gave for the piece of work the commit belongs to, and the other two are empty. For `revert` and `import`, all three are empty when the writer made the commit on the app's screens, and `run_id` alone holds the client's id when a client of the API made it. A revert the app's agent made through its tool carries all three, as a `tool` commit does. Empty for `user`. |
 | `reverts` | For `revert`: the commit ids this one undid. Empty otherwise. |
 | `changes` | One entry per record the save created, updated, or deleted, in the order the writes were applied. |
 
@@ -136,7 +139,7 @@ A change entry has the record id, the kind, the operation, the fields before, an
 
 The before-image is taken from the row the save read to check its revision, inside the transaction, so it is the state the write replaced and not a later one. That read already happens. Keeping what it returned is the whole cost.
 
-A turn's changes are the `tool` commits with that `thread_id` and `run_id`. The write tool passes those from the agent context and from its own tool-call id, as the agents doc says. The call log records what the model asked and what the tool answered; this record is what the story did. The two are joined by `tool_call_id`.
+A turn's changes are the commits with that `thread_id` and `run_id`: its `tool` commits, and any `revert` its revert tool made. A tool passes those two ids from the agent context, and its own tool-call id, as the agents doc says. One piece of an outside agent's work is the `api`, `revert`, and `import` commits with one `run_id` and no `thread_id`. The call log records what the model asked and what the tool answered; this record is what the story did. The two are joined by `tool_call_id`.
 
 ### Revert
 
@@ -156,7 +159,7 @@ The same rules apply. If the writer has since built on a record the revert would
 
 A recreated record keeps the id it had. The identity rules in [story-bible.md](../story-bible.md) mint an id when a record is first created. A revert is not a first creation, and an import already keeps the ids from its file. The revert is the only path besides import that creates a record with an id it did not mint.
 
-The agent does not revert. A revert is an action the writer takes on the history view. The agents doc keeps it off the toolset.
+Three callers revert. The writer reverts on the history view. A client of the API posts to the revert endpoint and gives its `run_id`. The app's agent reverts through a tool, when the writer asks it to, as the agents doc says. All three are this one revert, under these rules, and the commit record says which of them made it.
 
 #### Lists of ids
 
@@ -243,7 +246,7 @@ There is no prose yet, so the export is one JSON document. When prose exists, th
 
 Secrets stay out. Version 2's export also left out model profiles, and that stays: configs have their own export, in the model-configuration doc.
 
-Import checks the schema version and fails with a clear error when it does not match. Import does not migrate an older export. A successful import is a `create` followed by one commit of the file's contents, checked by the same rules as any commit, so a file with a duplicate id or a dangling reference is refused before anything is written. Record ids from the file are kept. The new story is owned by the acting user and has a new story id. Import does not replace an existing story. Version 2 had one world, so import replaced it.
+Import checks the schema version and fails with a clear error when it does not match. Import does not migrate an older export. A successful import is a `create` followed by one commit of the file's contents, checked by the same rules as any commit, so a file with a duplicate id or a dangling reference is refused before anything is written. Record ids from the file are kept. That commit has source `import`, and it carries a `run_id` when a client of the API gave one. The new story is owned by the acting user and has a new story id. Import does not replace an existing story. Version 2 had one world, so import replaced it.
 
 ## What stays open
 

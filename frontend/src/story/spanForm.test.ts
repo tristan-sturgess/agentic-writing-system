@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import type { Span } from '../api/client'
 import { sameValue } from './writes'
 import {
+  emptyAfter,
   emptyAt,
   emptyRange,
   eventPoint,
@@ -51,6 +52,26 @@ test('a blank timestamp and a missing Event are not time points', () => {
 test('a range bound with no edge means the end its place implies', () => {
   expect(impliedEdge('start')).toBe('end')
   expect(impliedEdge('end')).toBe('start')
+})
+
+test('a draft rebuilt from an order span is the same when list', () => {
+  const orders: Span[] = [
+    { kind: 'after', after: { event_id: 'event_arrival', edge: null } },
+    { kind: 'before', before: { event_id: 'event_the_letter', edge: 'start' } },
+    { kind: 'after', after: { timestamp: '1847-03-02' } },
+  ]
+  const converted = spansFromDrafts(spanDrafts(orders))
+  expect('spans' in converted).toBe(true)
+  if (!('spans' in converted)) return
+  expect(sameValue(converted.spans, orders)).toBe(true)
+})
+
+test('an order span may name an Event and leave the edge out', () => {
+  const draft = emptyAfter('one')
+  draft.order = eventPoint('event_arrival', '')
+  expect(spansFromDrafts([draft])).toEqual({
+    spans: [{ kind: 'after', after: { event_id: 'event_arrival' } }],
+  })
 })
 
 test('an empty edge on a range bound is left out of the span', () => {

@@ -86,7 +86,7 @@ Something that happens in the fictional world, at whatever scale the story needs
 | `title` | yes | Short name. |
 | `description` | no | What happens. |
 | `entity_ids` | no | Entities that take part, including places. |
-| `when` | no | When the Event occurs. The same span list as on a Property. Empty means its time is unspecified. |
+| `when` | no | When the Event occurs. The same span list as on a Property, which on an Event may also hold order spans. Empty means its time is unspecified. |
 
 ### Narrative Unit
 
@@ -151,16 +151,20 @@ A **span** is one of these kinds:
 | --- | --- | --- |
 | `at` | `at`, a time point | Known at that point. It says nothing about any other point, including the stretch between two `at` spans. |
 | `range` | `start` and `end`, each an optional time point | Known across that period. Either bound may be absent. |
+| `after` | `after`, a time point | Only on an Event. The Event does not start before that point. It gives no time. |
+| `before` | `before`, a time point | Only on an Event. The Event does not end after that point. It gives no time. |
+
+`at` and `range` are time spans. Each records a time. `after` and `before` are order spans. Each records an order and no time, and [An order with no time](#an-order-with-no-time) says what they mean and what a save checks.
 
 On a Property or an Assertion, the list says when the claim is known to hold. Each `range` is its own period of validity, and the gaps between ranges stay empty. Each `at` is an observation at that point. Several observations do not make the claim valid between them, and they do not make it an ongoing fact. An empty list means no time was recorded. A standing claim, such as a description that the story treats as given, uses an empty list.
 
-On an Event, the same list says when the occurrence happens. One `at` is an instantaneous Event. Several `at` spans mean it was occurring at those points, not that it continued between them. A `range` is a period with a start, an end, or both. A missing bound means that bound is unknown. It does not mean the Event is still happening, and it does not mean the Event covers the whole timeline. An empty list means the Event's time is unspecified. A momentary Event ordinarily has one `at`. The field is still a list, so a repeated or stretched occurrence uses the same field.
+On an Event, the same list says when the occurrence happens. One `at` is an instantaneous Event. Several `at` spans mean it was occurring at those points, not that it continued between them. A `range` is a period with a start, an end, or both. A missing bound means that bound is unknown. It does not mean the Event is still happening, and it does not mean the Event covers the whole timeline. An empty list means the Event's time is unspecified. A momentary Event ordinarily has one `at`. The field is still a list, so a repeated or stretched occurrence uses the same field. An Event may also hold order spans, beside its time spans or with none.
 
 When both bounds of a `range` are timestamps, `start` is not after `end`. A save that breaks this is refused. Equal bounds are allowed.
 
 Known issue: a `range` with an Event as either bound is not checked. Whether it starts after it ends depends on that Event's own spans, which may not resolve to a timestamp and which can change after the range is saved. Such a range is saved as written, and nothing reports it. A check here would be good to have. It is not required.
 
-A span on an Event cannot use that same Event as a time point. Following Event ids through spans cannot come back to an Event already on the chain. A save that would make such a cycle is refused.
+A span on an Event cannot use that same Event as a time point. Following Event ids through spans cannot come back to an Event already on the chain. A save that would make such a cycle is refused. Order spans are followed like any other span, so an Event that is `after` a second Event, which is `after` the first, is a cycle. So is one order written on both Events, the first `before` the second and the second `after` the first. An order is written once, on either Event.
 
 ### A time point that names an Event
 
@@ -180,15 +184,55 @@ The record can say which end because no fixed reading fits every sentence a writ
 
 A save with an `at` span that names an Event and gives no `edge` is refused. The refusal names the record and the span, and says that `edge` must be `start` or `end`. The rule holds whatever that Event's own time is, because the Event can be changed from a moment to a period after the span is saved.
 
-The start and the end of an Event come from its own `when`:
+The start and the end of an Event come from the time spans in its own `when`, the `at` and `range` spans. An order span gives no time and is not counted:
 
 - One `at` span: the start and the end are both that point.
 - One `range` span: the start is its `start` and the end is its `end`. A bound that is absent gives no moment.
-- An empty list, or more than one span: the Event has no start and no end that a time point can use.
+- No time span, or more than one: the Event has no start and no end that a time point can use. An Event with only order spans is one of these.
 
-A time point resolves to a timestamp when these rules reach one. That can pass through several Events, because the point or bound it lands on may itself name an Event, and the same rules apply there. It does not resolve when it reaches an Event with no time, an Event with several spans, or a bound that is absent. A time point that does not resolve is not an error. The record is saved as written, and a view that reads story time says that the point is unresolved and why.
+A time point resolves to a timestamp when these rules reach one. That can pass through several Events, because the point or bound it lands on may itself name an Event, and the same rules apply there. It does not resolve when it reaches an Event with no time span, an Event with several time spans, or a bound that is absent. A time point that does not resolve is not an error. The record is saved as written, and a view that reads story time says that the point is unresolved and why.
 
 This is one rule for every reader of story time: the in-force view below, the timeline, and the agent's read tools. The service computes it, and [architecture/application.md](architecture/application.md) gives the endpoints that return it.
+
+### An order with no time
+
+A description often gives an order and no dates: the letter comes, and some time later Mara leaves. A time point that names an Event cannot record that. It says the two moments are the same moment. An order span records it.
+
+An order span is on an Event and holds one time point:
+
+| Span | What it says | With no `edge`, a point that names an Event means |
+| --- | --- | --- |
+| `after` | This Event does not start before that point. | That Event's end. This Event comes once that one is over. |
+| `before` | This Event does not end after that point. | That Event's start. This Event is over by the time that one begins. |
+
+The defaults are the ones a `range` uses: `after` reads its point as a `start` does, and `before` as an `end` does. An `edge` on the point says otherwise. `after` with `edge: start` is an Event that begins once another has begun, such as something that happens during a war. The point may also be a timestamp, for an Event known only to come after a date.
+
+The two moments may be the same. `after` means not before. A story's timestamps are often dates with no time of day, and two Events on one day could not follow each other under a stricter reading.
+
+An order span gives the Event no time. An Event may hold several, and may hold them beside a time span: an Event with a date that the story also says comes after the letter. An Event with only order spans has no start and no end, so a time point that names it does not resolve.
+
+An order is stored once, on one of the two Events. A read shows it from both. The Event an order span names is shown with that order read from its side, so an Event that another is `after` is shown as coming before it. The views and the agent's reads do this, and the Event that holds the span is still the only place the order is stored. A save that writes the same order on the second Event is the cycle in [When](#when). The refusal says that the order is already recorded, and names the Event that holds it.
+
+An order span is only on an Event. A Property or an Assertion says when a claim holds, and the in-force reading needs a time for that. A save that puts an order span on either is refused, and the refusal names the record and the span.
+
+A save is refused when an order span cannot hold with the timestamps the story records. The check uses these facts and no others:
+
+- An order span holds, as the table reads it.
+- An Event does not start after it ends.
+- Every time an Event's own time spans record is not before its start and not after its end.
+- A time point that names an Event is the moment that Event starts or ends, by the rules in [A time point that names an Event](#a-time-point-that-names-an-event).
+
+Together they carry a timestamp from one Event to another through Events that have no time. Suppose the arrival has a date, the letter is `after` the arrival and has no time of its own, and the departure is `after` the letter. The departure then cannot start before the arrival's date, though the letter between them has no time. A save that gives the departure an earlier date is refused. So is a later save that moves the arrival to a date after the one the departure has. The whole story is checked at every save, so the refusal is the same whichever record the save changed.
+
+The refusal names the Event that holds the order span, the span, the two timestamps that disagree, and the Events on the chain between them. One problem is reported for each order span on that chain. The Events it names are the ones walked from one timestamp to the other, including the Events those timestamps come from. A timestamp written on the span itself adds no Event.
+
+Known issue: the check keeps only the tighter bound and drops the spans on a looser one. An Event that must not start before 1 June, must not start before 1 April, and must not end after 1 March is refused for the June span and the March span. The April span is not named, even though April is after March. The save is still refused. Removing the named spans leaves a story the next save can refuse.
+
+In a story with no timestamps there is nothing for an order to contradict, and the only order a save refuses is a cycle.
+
+This check is about order spans. A `range` that ends before it starts through Events alone, with no order span on the chain, is still the known issue in [When](#when): saved as written, and reported by the views.
+
+The in-force reading does not use an order span. It compares timestamps, so a claim that starts at an Event with only an order is unresolved there, as it is for any Event with no time. Whether it should read an order is in [future-work.md](future-work.md).
 
 ### What is in force
 
@@ -226,6 +270,11 @@ events:
       - kind: range
         start: { event_id: event_arrival }
         end: { timestamp: t3 }
+  - id: event_mara_leaves
+    title: Mara leaves
+    when:
+      - kind: after
+        after: { event_id: event_the_letter }
 
 entities:
   - id: entity_mara
@@ -248,7 +297,7 @@ arcs:
   - id: arc_mara_leaves
     title: Mara leaves
     description: Mara arrives unwilling to trust strangers. The letter is what changes that.
-    event_ids: [event_arrival, event_the_market, event_the_letter]
+    event_ids: [event_arrival, event_the_market, event_the_letter, event_mara_leaves]
 
 assertions:
   - id: assertion_mara_john
@@ -268,7 +317,7 @@ assertions:
     statement: Mara's leaving is her journey from distrust toward trust.
 ```
 
-The ids in the example follow the identity rules below. `t1` and the other timestamp labels stand for ISO 8601 story-time values in order, such as `1847-03-02`. The time points are the objects defined above. `prop_mara_cautious` starts at the letter with no `edge`, which means once the letter is over. `prop_mara_distrustful` ends at the letter with `edge: end`, so it holds until that same moment; with no `edge` it would end when the letter begins. The `at` span on `assertion_mara_john` names an Event, so it gives an `edge`. The example is the shape of the data, not a storage format. It nests each Property under its Entity so the ownership is easy to read. The story document the API returns, imports, and exports is flat: one list per kind of record, with each Property in its own list carrying its `entity_id`. [architecture/application.md](architecture/application.md) defines that document.
+The ids in the example follow the identity rules below. `t1` and the other timestamp labels stand for ISO 8601 story-time values in order, such as `1847-03-02`. The time points are the objects defined above. `prop_mara_cautious` starts at the letter with no `edge`, which means once the letter is over. `prop_mara_distrustful` ends at the letter with `edge: end`, so it holds until that same moment; with no `edge` it would end when the letter begins. The `at` span on `assertion_mara_john` names an Event, so it gives an `edge`. `event_mara_leaves` has no time. Its `after` span says it does not start before the letter is over, and that is all the story records about when it happens. The example is the shape of the data, not a storage format. It nests each Property under its Entity so the ownership is easy to read. The story document the API returns, imports, and exports is flat: one list per kind of record, with each Property in its own list carrying its `entity_id`. [architecture/application.md](architecture/application.md) defines that document.
 
 ## The writer and the agent
 
@@ -305,6 +354,8 @@ Version 2 froze slugs the same way, then minted `char` and `char_2` when the scr
 
 Every id field names a record in the same story.
 
+A refusal that names a record names a stored record by its id. A record a refused save would have created was never stored, so the refusal does not give it an id. It names that write by its position and by the record's primary text.
+
 - A save that introduces an unknown id is refused. The refusal includes the ids that do exist for that kind of record, so an agent can correct itself.
 - An Assertion names at least two records, and each of them is an Entity, an Event, or an Arc.
 - A Narrative Unit appears in exactly one of the story's `unit_ids` or some unit's `child_ids`. Neither list contains a duplicate. No unit contains itself through `child_ids`.
@@ -319,7 +370,7 @@ The records have to be editable as structured fields: Entities and their notes a
 
 Two pictures are part of the model, whatever widget draws them:
 
-- Events arranged in story time from the spans in `when`. A `range` is a stretch between the bounds that resolve. Each `at` is its own point, with nothing drawn between separate points. An Event whose spans do not resolve to a timestamp is shown without a derived order. Selecting an Event opens it for editing. A relationship between Events is an Assertion, edited with the other Assertions.
+- Events arranged in story time from the spans in `when`. A `range` is a stretch between the bounds that resolve. Each `at` is its own point, with nothing drawn between separate points. An Event with no time that resolves to a timestamp is not on that picture's axis. It is listed apart, and where order spans relate those Events, the list follows the order they give. An order span does not give an Event a position among the dated ones. Selecting an Event opens it for editing. A relationship between Events is an Assertion, edited with the other Assertions.
 - Arcs laid over those Events, so a thread shows the Events that belong to it.
 
 Version 2 drew a graph of typed edges between Events and offered connect actions for those edges. This model arranges Events from their spans and shows Arcs over them. The widget is the one [ui/timeline.md](ui/timeline.md) chooses.
@@ -334,18 +385,17 @@ A place is an Entity. An Event can name it. Routes, travel times, character wher
 
 Version 2 stored characters, world facts, and world-state entries as different types, and derived the state at a timeline position by replaying effects and intimacy signals over baselines. Chronology was four edge types between Events. Scenes were the prose unit and pointed at the Events they enacted.
 
-This model keeps stable ids, Events as things that happen, and a split between world time and the order the story is told. State at a time is the in-force view over Properties and Assertions. Relationships, including a cause or an order between Events, are Assertions. Story time is the span list on an Event. Threads are Arcs. Presentation is a Narrative Unit. There is no replay, no signal record, no derived rank, and no edge record between Events.
+This model keeps stable ids, Events as things that happen, and a split between world time and the order the story is told. State at a time is the in-force view over Properties and Assertions. Relationships, including a cause between Events, are Assertions. Story time is the span list on an Event, and an order between two Events with no time given is an order span in that list. Threads are Arcs. Presentation is a Narrative Unit. There is no replay, no signal record, no derived rank, and no edge record between Events.
 
 Version 2's character identity fields (traits, appearance, background, voice), its world-fact tags, and its world-state kinds (pressure, thread, consequence) are not fields here. The same content is written as Properties and Assertions, which cover those cases without a fixed field set.
 
 ## Open modeling questions
 
-One question about the model is open, and it is answered before the arc-planning agent's prompt and tools are designed. It is question 1 in [open-questions.md](open-questions.md):
+No question about the model is open for the proof of concept. These are revisions a story may need later. None is planned, and [future-work.md](future-work.md) holds them:
 
-- Whether an Event can be recorded as coming before or after another Event, with no time given. It would be a new kind of span.
-
-The rest are revisions a story may need later. None is planned, and [future-work.md](future-work.md) holds them:
-
+- Whether the in-force view reads an order span, so a claim that starts at an Event with only an order can be compared with a later moment.
+- Whether the timeline draws an Event that has only an order on its axis, between the moments its spans allow.
+- Whether a `range` that ends before it starts through Events is refused, as an order the timestamps contradict is.
 - Whether a stricter overlap rule replaces the in-force view above.
 - Whether statements gain a marker for objective fact, belief, or plan. The model has no such marker. Adding one later must not block a writer's edit.
 - Whether an Assertion's references need roles.

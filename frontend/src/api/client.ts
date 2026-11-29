@@ -15,7 +15,11 @@ export type Assertion = Schemas['AssertionView']
 export type StoryEvent = Schemas['EventView']
 export type NarrativeUnit = Schemas['NarrativeUnitView']
 export type Arc = Schemas['ArcView']
-export type Span = Schemas['AtSpan'] | Schemas['RangeSpan']
+export type Span =
+  | Schemas['AtSpan']
+  | Schemas['RangeSpan']
+  | Schemas['AfterSpan']
+  | Schemas['BeforeSpan']
 export type TimePoint = Schemas['TimestampPoint'] | Schemas['EventPoint']
 
 /** The first sentence of a schema error, without the validator's prefix. */

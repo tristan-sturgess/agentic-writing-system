@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import type { Committed, ConflictRowView, Entity, Problem, Property } from '../api/client'
+import type { Committed, ConflictRowView, Entity, Problem, Property, Write } from '../api/client'
 import {
   conflictRowIsGone,
   conflictRowLabel,
@@ -11,6 +11,7 @@ import {
   framingUpdate,
   recordUpdate,
   fieldProblems,
+  otherRecordProblems,
   recordDelete,
   recordGone,
   sameValue,
@@ -169,6 +170,62 @@ test('a refusal problem is matched to the field it names, with its legal ids', (
       message: 'No such record. Legal ids: event_arrival, event_departure.',
     },
   ])
+})
+
+test('a problem on another record is listed for the alert, not for this form', () => {
+  const problems = [
+    problem({
+      message: 'event_letter has an after span in when at position 0 that cannot hold.',
+      field: 'when',
+      record_id: 'event_letter',
+    }),
+    problem({
+      message: 'event_arrival has a blank title.',
+      field: 'title',
+      record_id: 'event_arrival',
+    }),
+    problem({ message: 'The story has a blank title.' }),
+  ]
+  expect(otherRecordProblems(problems, 'event_arrival').map((item) => item.record_id)).toEqual([
+    'event_letter',
+  ])
+  expect(fieldProblems(problems, 'event_arrival')).toEqual([
+    { field: 'title', message: 'event_arrival has a blank title.' },
+  ])
+})
+
+test('a refused create is matched by write position and not shown on the story', () => {
+  const created = problem({
+    message: 'write 0 (Mara) has a blank name.',
+    field: 'name',
+    record_id: null,
+    write_index: 0,
+  })
+  const story = problem({
+    message: 'The story has a blank title.',
+    field: 'title',
+    record_id: null,
+    write_index: 1,
+  })
+  const elsewhere = problem({
+    message: 'event_letter holds the order.',
+    field: 'when',
+    record_id: 'event_letter',
+    write_index: 0,
+  })
+  const storyWrite = {
+    op: 'set_story',
+    revision: 1,
+    fields: { title: ' ' },
+  } as Write
+  const writes = [entityCreate({ name: 'Mara', notes: '' }), storyWrite]
+  expect(fieldProblems([created, story], null, writes)).toEqual([
+    { field: 'name', message: 'write 0 (Mara) has a blank name.' },
+  ])
+  expect(fieldProblems([story], null, [writes[1]])).toEqual([
+    { field: 'title', message: 'The story has a blank title.' },
+  ])
+  expect(otherRecordProblems([created, elsewhere], 'event_arrival')).toEqual([elsewhere])
 })
 
 test('a problem on another record is not shown on this form', () => {

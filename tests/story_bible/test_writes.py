@@ -5,11 +5,13 @@ from __future__ import annotations
 from pydantic import TypeAdapter
 
 from agentic_writing_system.story_bible.records import (
+    AfterSpan,
     Arc,
     AtSpan,
     Event,
     EventPoint,
     StoryDocument,
+    TimestampPoint,
 )
 from agentic_writing_system.story_bible.rules import Refusal
 from agentic_writing_system.story_bible.writes import (
@@ -65,6 +67,35 @@ def test_entity_and_property_via_ref() -> None:
     assert result.document.entities[0].id == "entity_mara"
     assert result.document.properties[0].entity_id == "entity_mara"
     assert result.created[0].ref == "mara"
+
+
+def test_an_order_span_names_an_event_created_in_the_same_commit() -> None:
+    doc = StoryDocument()
+    result = apply_and_check(
+        doc,
+        [
+            CreateEvent(
+                fields={
+                    "title": "Arrival",
+                    "when": [AtSpan(at=TimestampPoint(timestamp="1847-03-01"))],
+                },
+                ref="arrival",
+            ),
+            CreateEvent(
+                fields={
+                    "title": "The letter",
+                    "when": [AfterSpan(after=EventPoint(event_id="@arrival"))],
+                },
+                ref="letter",
+            ),
+        ],
+    )
+    assert isinstance(result, Applied)
+    arrival = result.created[0].id
+    span = result.document.events[1].when[0]
+    assert isinstance(span, AfterSpan)
+    assert isinstance(span.after, EventPoint)
+    assert span.after.event_id == arrival
 
 
 def test_unit_created_and_placed_via_ref() -> None:
@@ -305,6 +336,130 @@ def test_create_with_blank_name_is_refused() -> None:
     assert isinstance(result, Refusal)
     assert result.problems[0].code == "blank_primary_text"
     assert result.problems[0].field == "name"
+
+
+def test_a_refused_create_carries_no_minted_id() -> None:
+    result = apply_and_check(
+        StoryDocument(),
+        [
+            CreateEntity(fields={"name": "Mara"}, ref="mara"),
+            CreateProperty(
+                fields={"entity_id": "entity_nobody", "statement": "Orphan claim."}
+            ),
+        ],
+    )
+    assert isinstance(result, Refusal)
+    payload = result.model_dump_json()
+    assert "entity_mara" not in payload
+    assert "prop_" not in payload
+    problem = next(item for item in result.problems if item.code == "unknown_id")
+    assert problem.record_id is None
+    assert problem.write_index == 1
+    assert "@mara" in problem.legal_ids
+    assert "write 1 (Orphan claim.)" in problem.message
+
+
+def test_a_later_create_does_not_move_an_unknown_id_off_its_write() -> None:
+    result = apply_and_check(
+        StoryDocument(),
+        [
+            CreateProperty(
+                fields={
+                    "entity_id": "entity_nobody",
+                    "statement": "Orphan claim.",
+                }
+            ),
+            CreateEntity(fields={"name": "Mara"}),
+        ],
+    )
+    assert isinstance(result, Refusal)
+    assert len(result.problems) == 1
+    problem = result.problems[0]
+    assert problem.code == "unknown_id"
+    assert problem.record_id is None
+    assert problem.field == "entity_id"
+    assert problem.ids == ["entity_nobody"]
+    assert problem.legal_ids == []
+    assert problem.referring == []
+    assert problem.write_index == 0
+    assert (
+        problem.message
+        == "write 0 (Orphan claim.) names an id in entity_id that does not "
+        "exist for that field: entity_nobody."
+    )
+
+
+def test_a_refused_create_without_a_ref_is_named_by_its_write() -> None:
+    result = apply_and_check(
+        StoryDocument(),
+        [
+            CreateProperty(
+                fields={"entity_id": "entity_nobody", "statement": "Orphan claim."}
+            )
+        ],
+    )
+    assert isinstance(result, Refusal)
+    assert "prop_" not in result.model_dump_json()
+    problem = result.problems[0]
+    assert problem.record_id is None
+    assert problem.write_index == 0
+    assert problem.ids == ["entity_nobody"]
+    assert "write 0 (Orphan claim.)" in problem.message
+
+
+def test_an_order_contradiction_names_the_write_that_set_the_date() -> None:
+    document = StoryDocument(
+        events=[
+            Event(
+                id="event_arrival",
+                title="Arrival",
+                when=[AtSpan(at=TimestampPoint(timestamp="1847-03-01"))],
+            ),
+            Event(
+                id="event_letter",
+                title="Letter",
+                when=[AfterSpan(after=EventPoint(event_id="event_arrival"))],
+            ),
+            Event(
+                id="event_departure",
+                title="Departure",
+                when=[
+                    AtSpan(at=TimestampPoint(timestamp="1847-04-01")),
+                    AfterSpan(after=EventPoint(event_id="event_letter")),
+                ],
+            ),
+        ]
+    )
+    result = apply_and_check(
+        document,
+        [
+            UpdateEvent(id="event_departure", fields={"description": "She goes."}),
+            UpdateEvent(
+                id="event_arrival",
+                fields={"when": [AtSpan(at=TimestampPoint(timestamp="1847-06-01"))]},
+            ),
+        ],
+    )
+    assert isinstance(result, Refusal)
+    letter = next(item for item in result.problems if item.record_id == "event_letter")
+    assert letter.code == "order_contradicted"
+    assert letter.write_index == 1
+
+
+def test_each_problem_in_a_multi_write_body_names_its_write() -> None:
+    result = apply_and_check(
+        valid_document(),
+        [
+            UpdateEvent(id="event_arrival", fields={"title": " "}),
+            UpdateEvent(id="event_the_market", fields={"title": " "}),
+        ],
+    )
+    assert isinstance(result, Refusal)
+    by_record = {problem.record_id: problem for problem in result.problems}
+    assert by_record["event_arrival"].write_index == 0
+    assert by_record["event_the_market"].write_index == 1
+    assert by_record["event_arrival"].field == "title"
+    assert by_record["event_the_market"].field == "title"
 
 
 def test_update_can_name_a_record_created_in_the_same_list() -> None:

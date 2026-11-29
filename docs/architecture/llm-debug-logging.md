@@ -18,7 +18,7 @@ The logger is one function around the handler:
 
 There is no separate start event and finish event. A finish cannot arrive without a start, and a start cannot be left waiting for a finish that took another path. The one remaining gap is the process dying mid-call. That leaves the stored status at `running`. The view, below, is what presents those.
 
-A retry middleware is listed before the logging middleware. Each attempt then calls the logger, and each attempt gets its own record, with its own error and duration. A logger outside the retry would fold the attempts into one record and drop the intermediate errors. LangChain's `ModelRetryMiddleware` defaults to `on_failure="continue"`, which returns a synthetic assistant message carrying the error text after the last attempt. That message is made outside the logger and is never a record. The log shows the attempts; the transcript shows the message. The agents doc chooses the retry settings. They are not chosen yet: question 3 in [open-questions.md](../open-questions.md).
+A retry middleware is listed before the logging middleware. Each attempt then calls the logger, and each attempt gets its own record, with its own error and duration. A logger outside the retry would fold the attempts into one record and drop the intermediate errors. LangChain's `ModelRetryMiddleware` defaults to `on_failure="continue"`, which returns a synthetic assistant message carrying the error text after the last attempt. That message is made outside the logger and is never a record. The log shows the attempts; the transcript shows the message. The agents doc chooses the retry settings. They are not chosen yet: question 2 in [open-questions.md](../open-questions.md).
 
 A fallback middleware, if one is ever listed, swaps `request.model` before the logger sees it. The record therefore stores the model the request names, not only the model the config names. See [The record](#the-record).
 
@@ -159,7 +159,7 @@ Version 2 recorded the tool calls the model requested, and not what the tools re
 | `tool_name` | The tool that ran. |
 | `arguments` | The arguments the tool received. |
 | `result` | The tool's result. Empty on error. |
-| `error` | The error text. Empty on success. |
+| `error` | The error content. Empty on success. For a Story Bible tool it is the refusal or the conflict, the same JSON as the `422` or `409` body. |
 | `duration_ms` | Wall-clock time of the tool invocation. |
 
 A tool record is kept when its `parent_call_id` is a model call an evaluation run cites. The deletion routine in the persistence doc excludes those parents, and it excludes a tool record that points at one of them.

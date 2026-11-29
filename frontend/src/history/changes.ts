@@ -2,6 +2,34 @@
 // and which commits a later revert undid.
 
 import type { ChangeView, CommitView } from '../api/client'
+
+const SOURCE_LABEL: Record<CommitView['source'], string> = {
+  user: 'Hand edit',
+  import: 'Import',
+  revert: 'Revert',
+  tool: 'Tool',
+  draft: 'Draft',
+  eval: 'Evaluation',
+  api: 'API',
+}
+
+/**
+ * The source a person reads. An API commit is named, and shows the id the
+ * client gave it. A revert or an import that carries a client's id and no
+ * conversation is marked as that client's, with the id.
+ */
+export function sourceLabel(
+  commit: Pick<CommitView, 'source' | 'run_id' | 'thread_id'>,
+): string {
+  const named = SOURCE_LABEL[commit.source]
+  const clients =
+    (commit.source === 'revert' || commit.source === 'import') &&
+    commit.run_id != null &&
+    commit.thread_id == null
+  if (clients) return `A client's ${named.toLowerCase()} (${commit.run_id})`
+  if (commit.source === 'api' && commit.run_id != null) return `${named} (${commit.run_id})`
+  return named
+}
 import { primaryText } from '../story/records'
 import { sameValue } from '../story/writes'
 

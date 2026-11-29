@@ -97,6 +97,42 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Which end of --event-id. Required with --event-id",
     )
+    in_force_p.add_argument(
+        "--about",
+        action="append",
+        default=None,
+        help="An Entity or Event the statements must be about. Repeatable",
+    )
+
+    framing_p = sub.add_parser(
+        "framing",
+        help="Print the framing fields, the story revision, and a count per kind",
+    )
+    framing_p.add_argument("story_id")
+
+    records_p = sub.add_parser(
+        "records",
+        help="Print the id, kind, and primary text of one kind of record",
+    )
+    records_p.add_argument("story_id")
+    records_p.add_argument(
+        "kind",
+        choices=("entity", "property", "assertion", "event", "unit", "arc"),
+    )
+
+    record_p = sub.add_parser(
+        "record",
+        help="Print one record, with its revision and kind",
+    )
+    record_p.add_argument("story_id")
+    record_p.add_argument("record_id")
+
+    named_p = sub.add_parser(
+        "named-by",
+        help="Print the records that name one record",
+    )
+    named_p.add_argument("story_id")
+    named_p.add_argument("record_id")
 
     stretches_p = sub.add_parser(
         "in-force-stretches",
@@ -115,6 +151,11 @@ def main(argv: list[str] | None = None) -> int:
     revert_p = sub.add_parser("revert", help="Undo one or more commits, newest first")
     revert_p.add_argument("story_id")
     revert_p.add_argument("commit_ids", nargs="+", help="Commit ids to undo")
+    revert_p.add_argument(
+        "--run-id",
+        default=None,
+        help="The id a client that is not these screens gives this revert",
+    )
 
     delete_p = sub.add_parser("delete", help="Delete a story")
     delete_p.add_argument("story_id")
@@ -125,9 +166,19 @@ def main(argv: list[str] | None = None) -> int:
         "file",
         help='JSON file with {"writes": [...]}; use - for stdin',
     )
+    commit_p.add_argument(
+        "--run-id",
+        default=None,
+        help="Record the commit with source api and this id",
+    )
 
     import_p = sub.add_parser("import", help="Import a story document")
     import_p.add_argument("file", help="JSON story document; use - for stdin")
+    import_p.add_argument(
+        "--run-id",
+        default=None,
+        help="The id a client that is not these screens gives this import",
+    )
 
     args = parser.parse_args(argv)
     base: str = args.base_url
@@ -138,6 +189,27 @@ def main(argv: list[str] | None = None) -> int:
         status, raw = _http("POST", base, f"{API_PREFIX}/stories")
     elif args.command == "get":
         status, raw = _http("GET", base, f"{API_PREFIX}/stories/{args.story_id}")
+    elif args.command == "framing":
+        status, raw = _http(
+            "GET", base, f"{API_PREFIX}/stories/{args.story_id}/framing"
+        )
+    elif args.command == "records":
+        query = urlencode([("kind", args.kind)])
+        status, raw = _http(
+            "GET", base, f"{API_PREFIX}/stories/{args.story_id}/records?{query}"
+        )
+    elif args.command == "record":
+        status, raw = _http(
+            "GET",
+            base,
+            f"{API_PREFIX}/stories/{args.story_id}/records/{args.record_id}",
+        )
+    elif args.command == "named-by":
+        status, raw = _http(
+            "GET",
+            base,
+            f"{API_PREFIX}/stories/{args.story_id}/records/{args.record_id}/named-by",
+        )
     elif args.command == "event-times":
         status, raw = _http(
             "GET", base, f"{API_PREFIX}/stories/{args.story_id}/event-times"
@@ -147,17 +219,18 @@ def main(argv: list[str] | None = None) -> int:
             "GET", base, f"{API_PREFIX}/stories/{args.story_id}/statement-times"
         )
     elif args.command == "in-force":
-        query = urlencode(
-            [
-                (key, value)
-                for key, value in (
-                    ("timestamp", args.timestamp),
-                    ("event_id", args.event_id),
-                    ("edge", args.edge),
-                )
-                if value is not None
-            ]
-        )
+        pairs: list[tuple[str, str]] = [
+            (key, value)
+            for key, value in (
+                ("timestamp", args.timestamp),
+                ("event_id", args.event_id),
+                ("edge", args.edge),
+            )
+            if value is not None
+        ]
+        if args.about:
+            pairs.extend(("about", value) for value in args.about)
+        query = urlencode(pairs)
         path = f"{API_PREFIX}/stories/{args.story_id}/in-force"
         if query:
             path = f"{path}?{query}"
@@ -185,16 +258,21 @@ def main(argv: list[str] | None = None) -> int:
         print(status)
         return 0
     elif args.command == "revert":
+        body: dict[str, object] = {"commit_ids": args.commit_ids}
+        if args.run_id is not None:
+            body["run_id"] = args.run_id
         status, raw = _http(
             "POST",
             base,
             f"{API_PREFIX}/stories/{args.story_id}/revert",
-            {"commit_ids": args.commit_ids},
+            body,
         )
     elif args.command == "delete":
         status, raw = _http("DELETE", base, f"{API_PREFIX}/stories/{args.story_id}")
     elif args.command == "commit":
         body = _read_json_file(args.file)
+        if args.run_id is not None:
+            body["run_id"] = args.run_id
         status, raw = _http(
             "POST",
             base,
@@ -203,7 +281,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     elif args.command == "import":
         document = _read_json_file(args.file)
-        status, raw = _http("POST", base, f"{API_PREFIX}/stories/import", document)
+        path = f"{API_PREFIX}/stories/import"
+        if args.run_id is not None:
+            path = f"{path}?{urlencode([('run_id', args.run_id)])}"
+        status, raw = _http("POST", base, path, document)
     else:
         parser.error(f"unknown command {args.command!r}")
         return 1

@@ -7,7 +7,7 @@
 // years, so the lengths are counted on the proleptic Gregorian calendar
 // directly. `Date` cannot do that: it treats years 0 to 99 as 1900 to 1999.
 
-import type { EventTimePoint, EventTimes, Story } from '../api/client'
+import type { EventTimePoint, EventTimes, Story, TimePoint } from '../api/client'
 import { references } from '../story/references'
 
 export type Moment = {
@@ -69,6 +69,26 @@ export type UnplacedEntry = {
   reasons: UnplacedReason[]
 }
 
+/** One side of an order, as the story states it for one Event. */
+export type OrderRelation = {
+  /** The other Event, when the span names one. */
+  eventId: string | null
+  /** The timestamp the span stores, when it stores one. */
+  written: string | null
+  /** The stored edge. Null when the span stores none. */
+  edge: 'start' | 'end' | null
+  /** The timestamp already on the order span's resolved point. */
+  timestamp: string | null
+}
+
+export type OrderedEntry = {
+  eventId: string
+  /** What the story says this Event comes after, in the order it was found. */
+  after: OrderRelation[]
+  /** What the story says this Event comes before. */
+  before: OrderRelation[]
+}
+
 export type TimelineLayout = {
   moments: Moment[]
   stretches: Stretch[]
@@ -77,6 +97,8 @@ export type TimelineLayout = {
   timeUnspecified: UnplacedEntry[]
   notResolved: UnplacedEntry[]
   endsBeforeStart: UnplacedEntry[]
+  /** Events with an order and no time, in the order the service returned. */
+  ordered: OrderedEntry[]
 }
 
 export type TimeSelection =
@@ -109,6 +131,7 @@ type ReadPoint =
  */
 export function layOutTimeline(story: Story, times: EventTimes): TimelineLayout {
   const timesById = new Map(times.events.map((event) => [event.id, event]))
+  const orderedIds = new Set(times.untimed_order)
   const momentStamps = new Set<string>()
   const labels = new Map<string, string>()
   const drafted: {
@@ -123,11 +146,15 @@ export function layOutTimeline(story: Story, times: EventTimes): TimelineLayout 
   story.events.forEach((event, index) => {
     const entry = timesById.get(event.id)
     if (!entry || entry.spans.length === 0) {
-      timeUnspecified.push({ eventId: event.id, spanIndex: null, reasons: [] })
+      if (!orderedIds.has(event.id)) {
+        timeUnspecified.push({ eventId: event.id, spanIndex: null, reasons: [] })
+      }
       return
     }
     const marks: Mark[] = []
     entry.spans.forEach((span, spanIndex) => {
+      // An order span gives the Event no moment, so it draws no mark.
+      if (span.kind === 'after' || span.kind === 'before') return
       if (span.kind === 'at') {
         const read = readPoint(span.at, 'at')
         if (read.ok === false) {
@@ -219,6 +246,7 @@ export function layOutTimeline(story: Story, times: EventTimes): TimelineLayout 
     timeUnspecified,
     notResolved,
     endsBeforeStart,
+    ordered: orderedEntries(story, times),
   }
 }
 
@@ -331,6 +359,75 @@ export function eventsLinkedByTime(story: Story, eventId: string): ReadonlySet<s
   walk(dependsOn)
   walk(dependedOnBy)
   return linked
+}
+
+function orderedEntries(story: Story, times: EventTimes): OrderedEntry[] {
+  const timed = new Map(times.events.map((event) => [event.id, event]))
+  const events = new Map(story.events.map((event) => [event.id, event]))
+  return times.untimed_order.map((eventId) => {
+    const after: OrderRelation[] = []
+    const before: OrderRelation[] = []
+    const event = events.get(eventId)
+    const row = timed.get(eventId)
+    event?.when.forEach((span, index) => {
+      const resolved = row?.spans[index]
+      if (span.kind === 'after') after.push(relationOf(span.after, resolvedPoint(resolved, 'after')))
+      if (span.kind === 'before') before.push(relationOf(span.before, resolvedPoint(resolved, 'before')))
+    })
+    for (const other of story.events) {
+      if (other.id === eventId) continue
+      const otherRow = timed.get(other.id)
+      other.when.forEach((span, index) => {
+        const resolved = otherRow?.spans[index]
+        if (span.kind === 'after' && namesEvent(span.after, eventId)) {
+          before.push(heldBy(other.id, resolvedPoint(resolved, 'after')))
+        } else if (span.kind === 'before' && namesEvent(span.before, eventId)) {
+          after.push(heldBy(other.id, resolvedPoint(resolved, 'before')))
+        }
+      })
+    }
+    return { eventId, after, before }
+  })
+}
+
+function relationOf(point: TimePoint, resolved: EventTimePoint | null): OrderRelation {
+  if ('timestamp' in point) {
+    return {
+      eventId: null,
+      written: point.timestamp,
+      edge: null,
+      timestamp: resolved?.timestamp ?? null,
+    }
+  }
+  return {
+    eventId: point.event_id,
+    written: null,
+    edge: point.edge === 'start' || point.edge === 'end' ? point.edge : null,
+    timestamp: resolved?.timestamp ?? null,
+  }
+}
+
+/** An order stored on another Event, read from this side. The edge is that Event's. */
+function heldBy(holderId: string, resolved: EventTimePoint | null): OrderRelation {
+  return {
+    eventId: holderId,
+    written: null,
+    edge: null,
+    timestamp: resolved?.timestamp ?? null,
+  }
+}
+
+function namesEvent(point: TimePoint, eventId: string): boolean {
+  return 'event_id' in point && point.event_id === eventId
+}
+
+function resolvedPoint(
+  span: EventTimes['events'][number]['spans'][number] | undefined,
+  kind: 'after' | 'before',
+): EventTimePoint | null {
+  if (kind === 'after' && span?.kind === 'after') return span.after
+  if (kind === 'before' && span?.kind === 'before') return span.before
+  return null
 }
 
 function readPoint(point: EventTimePoint, place: Place): ReadPoint {

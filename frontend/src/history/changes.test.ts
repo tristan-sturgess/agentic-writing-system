@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 
 import type { ChangeView, CommitView } from '../api/client'
-import { changedFields, changeLabel, revertedBy } from './changes'
+import { changedFields, changeLabel, revertedBy, sourceLabel } from './changes'
 
 function change(patch: Partial<ChangeView> & Pick<ChangeView, 'op'>): ChangeView {
   return {
@@ -57,6 +57,21 @@ test('revertedBy maps a commit to the revert that undid it', () => {
   const undo = commit('undo', ['edit'])
   expect(revertedBy([undo, edit]).get('edit')).toBe('undo')
   expect(revertedBy([undo, edit]).has('undo')).toBe(false)
+})
+
+test('a client revert or import is marked with its id', () => {
+  const hand = commit('hand')
+  expect(sourceLabel(hand)).toBe('Hand edit')
+  expect(sourceLabel({ ...hand, source: 'api', run_id: 'piece-1' })).toBe('API (piece-1)')
+  expect(sourceLabel({ ...hand, source: 'revert', run_id: 'piece-1' })).toBe(
+    "A client's revert (piece-1)",
+  )
+  expect(sourceLabel({ ...hand, source: 'import', run_id: 'piece-1' })).toBe(
+    "A client's import (piece-1)",
+  )
+  expect(
+    sourceLabel({ ...hand, source: 'revert', run_id: 'piece-1', thread_id: 'thread-1' }),
+  ).toBe('Revert')
 })
 
 test('reverting a revert puts the original commit back', () => {
