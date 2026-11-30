@@ -132,7 +132,7 @@ A commit from a client of the API that is not these screens has source `api` and
 
 The commits of one turn of the app's agent are shown together, as one group at the place of the turn's newest commit. The group's heading says it is the agent's turn, the time of its newest commit, and how many commits it made, and the commits are listed under it, each as a commit is shown anywhere. The commits a client made with one `run_id` are a group in the same way, and the heading names the client's `run_id`. [architecture/application.md](architecture/application.md) defines a group. A commit that belongs to no group is listed on its own.
 
-A group has **Revert turn**, which undoes the commits of the group that no revert from outside the group has undone already, as one revert. It asks first, and shows the same outcomes as reverting one commit. It is not offered once every commit in the group is undone. Each commit in a group keeps its own Revert.
+A group has **Revert turn**, which undoes the commits of the group that no revert from outside the group has undone already, as one revert. It asks first, and shows the same outcomes as reverting one commit. It is not offered once the group has nothing left to undo: every commit in it is undone, not counting a revert that only undid commits of the same group, because taking that revert back is not what is left. Each commit in a group keeps its own Revert.
 
 The view does not offer the history's filters. They are for a client of the API.
 
