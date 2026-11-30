@@ -16,7 +16,7 @@ The logger is one function around the handler:
 2. Call the handler.
 3. Update that record to `success` or `error`.
 
-There is no separate start event and finish event. A finish cannot arrive without a start, and a start cannot be left waiting for a finish that took another path. The one remaining gap is the process dying mid-call. That leaves the stored status at `running`. The view, below, is what presents those.
+There is no separate start event and finish event. A finish cannot arrive without a start, and a start cannot be left waiting for a finish that took another path. A call that is cancelled while the handler runs is finished the same way, as an `error` that names the cancellation, and the cancellation is raised again. The one remaining gap is the process dying mid-call. That leaves the stored status at `running`. The view, below, is what presents those.
 
 A retry middleware is listed before the logging middleware. Each attempt then calls the logger, and each attempt gets its own record, with its own error and duration. A logger outside the retry would fold the attempts into one record and drop the intermediate errors. LangChain's `ModelRetryMiddleware` defaults to `on_failure="continue"`, which returns a synthetic assistant message carrying the error text after the last attempt. That message is made outside the logger and is never a record. The log shows the attempts; the transcript shows the message. The agents doc chooses the retry settings, in [When a model call fails](agents.md#when-a-model-call-fails), and it keeps that default.
 
@@ -89,9 +89,9 @@ A missing field is stored empty, except `user_id`. The agent builder requires it
 | `structured_response` | The parsed object for a structured one-shot. Empty when there is none. |
 | `usage` | The assistant message's `usage_metadata`: input, output, and total tokens, with the cached-input count and the reasoning count when the provider separates them. Empty on error, and when the message has none. |
 | `response_metadata` | Provider metadata, after secret scrubbing. Through `ChatOpenRouter` it has the provider's cost for the call and no token counts, which is why `usage` is its own field. |
-| `error` | The exception text. Empty on success. |
+| `error` | The exception's type and text, as `Type: text`. Some exceptions, a read timeout among them, have no text, and the type is then all there is. Empty on success. |
 
-A structured message has `role`, `content`, and, when present, `tool_calls` (`name`, `args`, `id`), `name`, and `tool_call_id`. The system message is included. Its content is the prefixed system message: the prefix block, then the base prompt's blocks. Plain text is stored as text. Block content is stored as the blocks. There is no separate text copy of the prompt. The view renders text from the structured messages, so one request is stored once. Version 2 stored both, with the text as a fallback, and doubled the record.
+A structured message has `role`, which is `system`, `user`, `assistant`, or `tool`, then `content`, and, when present, `tool_calls` (`name`, `args`, `id`), `name`, and `tool_call_id`. The system message is included. Its content is the prefixed system message: the prefix block, then the base prompt's blocks. Plain text is stored as text. Block content is stored as the blocks. There is no separate text copy of the prompt. The view renders text from the structured messages, so one request is stored once. Version 2 stored both, with the text as a fallback, and doubled the record.
 
 `ModelResponse.result` is a list. It usually holds one assistant message, and it can also hold a tool message when the provider used a tool call to produce structured output. `response_text` and `response_tool_calls` come from the assistant message.
 
