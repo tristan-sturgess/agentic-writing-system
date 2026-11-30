@@ -112,7 +112,7 @@ The questions in [open-questions.md](open-questions.md) about the agent are answ
 6. **Writing beside the agent.** The work left from slice 1: the commit's guards, the conflict reapply, and the busy retry from the persistence doc, and the bounded retry in the write tools from the agents doc. The heartbeat and `interrupted`, and the stream's replay after a reconnect, from the application doc. Visible as tests where the writer edits during a run and a parallel tool batch writes one record twice.
 7. **The call list.** The read-only call list, with prompt markup shown literally. The page layout follows the frontend from slice 2 and is not specified.
 
-Steps 1 and 2 are built.
+Steps 1, 2, and 3 are built.
 
 A chat that cannot be attributed to the story, the `chat` node, and the config is not done, because slice 5 would otherwise have to capture the prompt a second way.
 
