@@ -169,7 +169,7 @@ def _tool_result(message: ToolMessage, tracker: StreamTracker) -> list[Mapped]:
             ),
         )
     ]
-    commit = _commit(text, call_id)
+    commit = commit_of(text, call_id)
     if commit is not None:
         events.append(("commit", commit))
     return events
@@ -191,7 +191,12 @@ def _content_text(content: object) -> str:
     return str(content)
 
 
-def _commit(content: str, tool_call_id: str) -> CommitData | None:
+def commit_of(content: str, tool_call_id: str) -> CommitData | None:
+    """The commit a successful tool result carries, or none.
+
+    The stream and the transcript both read it here, so a tool call's line
+    names the same records live and after a reload.
+    """
     try:
         payload = json.loads(content)
     except json.JSONDecodeError:

@@ -1,6 +1,7 @@
 import { useOutletContext } from 'react-router'
 
 import type { Story } from '../api/client'
+import type { ChatState } from '../chat/useChat'
 import type { CreateRequest } from '../story/CreatePanel'
 
 export type StoryOutlet = {
@@ -21,6 +22,8 @@ export type StoryOutlet = {
    * separate, so one clearing does not drop the other's edit.
    */
   setDirtySource: (source: string, dirty: boolean) => void
+  /** Arc chat state for the story. It stays live on every view while a turn runs. */
+  chat: ChatState
 }
 
 /** The story loaded by the story layout. Null while that load has not settled. */

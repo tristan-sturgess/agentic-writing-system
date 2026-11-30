@@ -3,7 +3,8 @@
 A system message is skipped. A user message contributes only its first text
 block, which is what the writer typed. An assistant message is its text, then
 its tool calls. A tool message is a tool result, with the same fields as the
-stream's tool-result event.
+stream's tool-result event, followed by a commit item when the result carries
+a commit, as the stream follows it with a commit event.
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from pydantic import BaseModel, ConfigDict, Field
+
+from agentic_writing_system.turns.stream import commit_of
 
 _SENT_WHOLE = ConfigDict(
     extra="forbid", json_schema_serialization_defaults_required=True
@@ -87,8 +90,21 @@ class ToolResultItem(BaseModel):
     )
 
 
+class CommitItem(BaseModel):
+    """A write tool's commit, with the same fields as the stream's commit event."""
+
+    model_config = _SENT_WHOLE
+
+    type: Literal["commit"] = Field(
+        default="commit", description="A commit a tool call made."
+    )
+    commit_id: str = Field(description="The commit's id.")
+    record_ids: list[str] = Field(description="The records the commit changed.")
+    tool_call_id: str = Field(description="The tool call that made the commit.")
+
+
 type TranscriptItem = Annotated[
-    UserItem | AssistantItem | ToolCallItem | ToolResultItem,
+    UserItem | AssistantItem | ToolCallItem | ToolResultItem | CommitItem,
     Field(discriminator="type"),
 ]
 
@@ -109,7 +125,18 @@ def project_transcript(messages: object) -> list[TranscriptItem]:
                 items.append(AssistantItem(text=text))
             items.extend(_tool_calls(message))
         elif isinstance(message, ToolMessage):
-            items.append(_tool_result(message))
+            result = _tool_result(message)
+            items.append(result)
+            if result.result is not None:
+                commit = commit_of(result.result, result.tool_call_id)
+                if commit is not None:
+                    items.append(
+                        CommitItem(
+                            commit_id=commit.commit_id,
+                            record_ids=commit.record_ids,
+                            tool_call_id=commit.tool_call_id,
+                        )
+                    )
     return items
 
 

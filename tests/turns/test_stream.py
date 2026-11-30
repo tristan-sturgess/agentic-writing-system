@@ -147,3 +147,23 @@ def test_the_transcript_hides_the_note_and_skips_a_system_message() -> None:
     assert isinstance(items[0], UserItem)
     assert items[0].text == "Hello"
     assert note not in items[0].text
+
+
+def test_the_transcript_names_a_commit_after_the_result_that_carried_it() -> None:
+    body = (
+        '{"commit_id": "cmt", "story_revision": null, "revisions": {"en_mara": 1},'
+        ' "deleted": [], "created": [{"kind": "entity", "id": "en_mara", "ref": null}]}'
+    )
+    items = project_transcript(
+        [
+            ToolMessage(content=body, tool_call_id="c1"),
+            ToolMessage(content="refused", tool_call_id="c2", status="error"),
+        ]
+    )
+    assert [item.type for item in items] == ["tool_result", "commit", "tool_result"]
+    assert items[1].model_dump() == {
+        "type": "commit",
+        "commit_id": "cmt",
+        "record_ids": ["en_mara"],
+        "tool_call_id": "c1",
+    }

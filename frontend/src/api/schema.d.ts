@@ -1006,6 +1006,32 @@ export interface components {
              */
             tool_call_id: string;
         };
+        /**
+         * CommitItem
+         * @description A write tool's commit, with the same fields as the stream's commit event.
+         */
+        CommitItem: {
+            /**
+             * @description A commit a tool call made. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "commit";
+            /**
+             * Commit Id
+             * @description The commit's id.
+             */
+            commit_id: string;
+            /**
+             * Record Ids
+             * @description The records the commit changed.
+             */
+            record_ids: string[];
+            /**
+             * Tool Call Id
+             * @description The tool call that made the commit.
+             */
+            tool_call_id: string;
+        };
         /** CommitRequest */
         CommitRequest: {
             /**
@@ -3290,7 +3316,7 @@ export interface components {
              */
             error: string | null;
         };
-        TranscriptItem: components["schemas"]["UserItem"] | components["schemas"]["AssistantItem"] | components["schemas"]["ToolCallItem"] | components["schemas"]["ToolResultItem"];
+        TranscriptItem: components["schemas"]["UserItem"] | components["schemas"]["AssistantItem"] | components["schemas"]["ToolCallItem"] | components["schemas"]["ToolResultItem"] | components["schemas"]["CommitItem"];
         /**
          * TurnStarted
          * @description The body of a started turn when the client did not ask for the stream.

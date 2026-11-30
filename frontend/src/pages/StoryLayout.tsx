@@ -28,6 +28,7 @@ import {
 } from 'react-router'
 
 import { ApiError, describeFailure, getExport, getStory } from '../api/client'
+import { useChat } from '../chat/useChat'
 import { CreatePanel, type CreateRequest } from '../story/CreatePanel'
 import { DetailPanel } from '../story/DetailPanel'
 import { indexRecords } from '../story/records'
@@ -52,6 +53,7 @@ const VIEWS = [
   { path: 'entities', label: 'Entities' },
   { path: 'graph', label: 'Graph' },
   { path: 'history', label: 'History' },
+  { path: 'chat', label: 'Chat' },
 ] as const
 
 type Pending =
@@ -258,6 +260,9 @@ export function StoryLayout() {
     }
   }, [loaded, storyId])
   const index = loaded ? indexRecords(loaded) : null
+  // Hooks run on every render; the chat hook only subscribes once the story id is set.
+  const chat = useChat(storyId, reload)
+  const turnRunning = chat.load.status === 'ready' && chat.load.turnRunning
   const outlet = loaded ? (
     <Outlet
       context={
@@ -269,6 +274,7 @@ export function StoryLayout() {
           reload,
           beginCreate,
           setDirtySource,
+          chat,
         } satisfies StoryOutlet
       }
     />
@@ -349,7 +355,7 @@ export function StoryLayout() {
               {describeFailure(reloadFailure)}
             </Alert>
           )}
-          <ViewLinks storyId={loaded.id} search={location.search} />
+          <ViewLinks storyId={loaded.id} search={location.search} turnRunning={turnRunning} />
           <Group align="flex-start" wrap="nowrap" gap={0}>
             <Box style={{ flex: '1 1 auto', minWidth: 0 }}>{outlet}</Box>
             {wide && (
@@ -416,11 +422,25 @@ export function OpenRecords() {
   return <Navigate to={{ pathname: `/stories/${storyId}/records`, search }} replace />
 }
 
-function ViewLinks({ storyId, search }: { storyId: string; search: string }) {
+function ViewLinks({
+  storyId,
+  search,
+  turnRunning,
+}: {
+  storyId: string
+  search: string
+  turnRunning: boolean
+}) {
   return (
     <Group gap="md">
       {VIEWS.map((view) => (
-        <ViewLink key={view.path} storyId={storyId} view={view} search={search} />
+        <ViewLink
+          key={view.path}
+          storyId={storyId}
+          view={view}
+          search={search}
+          marked={view.path === 'chat' && turnRunning}
+        />
       ))}
     </Group>
   )
@@ -430,22 +450,27 @@ function ViewLink({
   storyId,
   view,
   search,
+  marked,
 }: {
   storyId: string
   view: (typeof VIEWS)[number]
   search: string
+  marked?: boolean
 }) {
   const match = useMatch(`/stories/:storyId/${view.path}`)
   return (
-    <Anchor
-      component={Link}
-      to={{ pathname: `/stories/${storyId}/${view.path}`, search }}
-      fw={match ? 700 : 500}
-      underline={match ? 'always' : 'hover'}
-      aria-current={match ? 'page' : undefined}
-    >
-      {view.label}
-    </Anchor>
+    <Group gap={4} wrap="nowrap">
+      <Anchor
+        component={Link}
+        to={{ pathname: `/stories/${storyId}/${view.path}`, search }}
+        fw={match ? 700 : 500}
+        underline={match ? 'always' : 'hover'}
+        aria-current={match ? 'page' : undefined}
+      >
+        {view.label}
+      </Anchor>
+      {marked ? <Loader size={12} aria-label="A turn is running" /> : null}
+    </Group>
   )
 }
 

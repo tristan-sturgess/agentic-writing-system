@@ -330,3 +330,71 @@ export function getModels(refresh = false): Promise<ModelCatalogView> {
   const suffix = refresh ? '?refresh=true' : ''
   return get(`/models${suffix}`)
 }
+
+export type ConversationList = Schemas['ConversationList']
+export type ConversationItem = Schemas['ConversationItem']
+export type ConversationDetail = Schemas['ConversationDetail']
+export type ConversationCreated = Schemas['ConversationCreated']
+export type TranscriptItem = Schemas['TranscriptItem']
+export type StartTurn = Schemas['StartTurn']
+export type TurnStarted = Schemas['TurnStarted']
+export type TurnView = Schemas['TurnView']
+export type RunningTurn = Schemas['RunningTurn']
+
+export function listConversations(storyId: string): Promise<ConversationList> {
+  return get(`/stories/${encodeURIComponent(storyId)}/conversations`)
+}
+
+export async function createConversation(storyId: string): Promise<ConversationCreated> {
+  const response = await fetch(`/api/stories/${encodeURIComponent(storyId)}/conversations`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 201) {
+    return (await response.json()) as ConversationCreated
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+export function getConversation(conversationId: string): Promise<ConversationDetail> {
+  return get(`/conversations/${encodeURIComponent(conversationId)}`)
+}
+
+export type StartTurnOutcome =
+  | { status: 'started'; turnId: string }
+  | { status: 'running'; running: RunningTurn }
+  | { status: 'no_key'; message: string }
+
+export async function startTurn(conversationId: string, body: StartTurn): Promise<StartTurnOutcome> {
+  const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/turns`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (response.status === 201) {
+    const started = (await response.json()) as TurnStarted
+    return { status: 'started', turnId: started.turn_id }
+  }
+  if (response.status === 409) {
+    return { status: 'running', running: (await response.json()) as RunningTurn }
+  }
+  if (response.status === 422) {
+    return { status: 'no_key', message: await errorMessage(response) }
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+export function getTurn(turnId: string): Promise<TurnView> {
+  return get(`/turns/${encodeURIComponent(turnId)}`)
+}
+
+export async function stopTurnRequest(turnId: string): Promise<TurnView> {
+  const response = await fetch(`/api/turns/${encodeURIComponent(turnId)}/stop`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 202) {
+    return (await response.json()) as TurnView
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}

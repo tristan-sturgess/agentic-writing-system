@@ -3,6 +3,7 @@ import { Link, Outlet, RouterProvider, createBrowserRouter } from 'react-router'
 
 import { EntitiesView } from './entities/EntitiesView'
 import { GraphView } from './graph/GraphView'
+import { ChatView } from './chat/ChatView'
 import { HistoryView } from './history/HistoryView'
 import { RecordsView } from './pages/RecordsView'
 import { StoryListPage } from './pages/StoryListPage'
@@ -26,6 +27,7 @@ const router = createBrowserRouter([
           { path: 'entities', element: <EntitiesView /> },
           { path: 'graph', element: <GraphView /> },
           { path: 'history', element: <HistoryView /> },
+          { path: 'chat', element: <ChatView /> },
         ],
       },
       { path: '*', element: <NoSuchPage /> },
