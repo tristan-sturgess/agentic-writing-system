@@ -1,29 +1,33 @@
-// Confirmation for undoing one commit, and what a failed revert shows.
+// Confirmation for undoing one commit or a whole turn, and what a failed revert shows.
 // A conflict has no "anyway": the revert does not force the story back.
 
 import { Button, Group, Stack, Text } from '@mantine/core'
 import { useState, type ReactNode } from 'react'
 
-import { describeFailure, postRevert } from '../api/client'
+import { describeFailure, postRevert, type RevertRequest, type TurnTarget } from '../api/client'
 import type { SelectRecord } from '../story/parts'
 import type { RecordIndex } from '../story/records'
 import { SaveOutcome, type SaveFailure } from '../story/SaveOutcome'
 
+export type RevertTarget =
+  | { mode: 'commits'; commitIds: readonly string[]; confirm: string; button: string }
+  | { mode: 'turn'; turn: TurnTarget; confirm: string; button: string }
+
 export function RevertCommit({
   storyId,
-  commitId,
+  target,
   index,
   onSelect,
   onReverted,
   header,
 }: {
   storyId: string
-  commitId: string
+  target: RevertTarget
   index: RecordIndex
   onSelect: SelectRecord
   /** The story and the history load again after the revert lands. */
   onReverted: () => Promise<void>
-  /** The commit's time, source, and undone mark, shown beside the button. */
+  /** The commit's time, source, and undone mark, or the group heading, beside the button. */
   header: ReactNode
 }) {
   const [confirming, setConfirming] = useState(false)
@@ -33,8 +37,12 @@ export function RevertCommit({
   async function send() {
     setPending(true)
     setFailure(null)
+    const body: RevertRequest =
+      target.mode === 'commits'
+        ? { commit_ids: [...target.commitIds] }
+        : { turn: target.turn }
     try {
-      const outcome = await postRevert(storyId, [commitId])
+      const outcome = await postRevert(storyId, body)
       if (outcome.status === 'committed') {
         setConfirming(false)
         await onReverted()
@@ -55,13 +63,13 @@ export function RevertCommit({
         {header}
         {!confirming && (
           <Button type="button" variant="default" size="xs" onClick={() => setConfirming(true)}>
-            Revert
+            {target.button}
           </Button>
         )}
       </Group>
       {confirming && (
         <Stack gap="xs">
-          <Text size="sm">Revert this commit?</Text>
+          <Text size="sm">{target.confirm}</Text>
           {failure && (
             <SaveOutcome
               failure={failure}
@@ -72,7 +80,7 @@ export function RevertCommit({
           )}
           <Group gap="xs" wrap="wrap">
             <Button type="button" size="xs" loading={pending} onClick={() => void send()}>
-              Revert
+              {target.button}
             </Button>
             <Button
               type="button"

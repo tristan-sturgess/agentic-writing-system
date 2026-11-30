@@ -195,15 +195,18 @@ export async function postCommit(storyId: string, writes: readonly Write[]): Pro
   throw new ApiError(response.status, await errorMessage(response))
 }
 
+export type RevertRequest = Schemas['RevertRequest']
+export type TurnTarget = Schemas['TurnTarget']
+
 /**
- * Undo the named commits. The same four outcomes as a save. A story that is
- * gone, or a body the schema rejects, is thrown.
+ * Undo the named commits or one turn. The same four outcomes as a save. A
+ * story that is gone, or a body the schema rejects, is thrown.
  */
-export async function postRevert(storyId: string, commitIds: readonly string[]): Promise<CommitOutcome> {
+export async function postRevert(storyId: string, body: RevertRequest): Promise<CommitOutcome> {
   const response = await fetch(`/api/stories/${encodeURIComponent(storyId)}/revert`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ commit_ids: commitIds }),
+    body: JSON.stringify(body),
   })
   if (response.status === 200) {
     return { status: 'committed', result: (await response.json()) as Committed }
