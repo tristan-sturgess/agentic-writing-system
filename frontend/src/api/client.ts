@@ -219,3 +219,114 @@ export async function postRevert(storyId: string, commitIds: readonly string[]):
   }
   throw new ApiError(response.status, await errorMessage(response))
 }
+
+export type KeyState = Schemas['KeyState']
+export type ConfigView = Schemas['ConfigView']
+export type ConfigInput = Schemas['ConfigInput']
+export type NodeView = Schemas['NodeView']
+export type ModelCatalogView = Schemas['ModelCatalogView']
+export type CatalogModelView = Schemas['CatalogModelView']
+export type SchemaError = Schemas['SchemaError']
+
+async function putJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response))
+  }
+  return (await response.json()) as T
+}
+
+async function deleteJson<T>(path: string): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response))
+  }
+  return (await response.json()) as T
+}
+
+export function getKeyState(): Promise<KeyState> {
+  return get('/key')
+}
+
+export function putKey(key: string): Promise<KeyState> {
+  return putJson('/key', { key })
+}
+
+export function deleteKey(): Promise<KeyState> {
+  return deleteJson('/key')
+}
+
+export async function listConfigs(): Promise<ConfigView[]> {
+  const body = await get<Schemas['ConfigList']>('/configs')
+  return body.configs
+}
+
+export async function saveConfig(configId: string, body: ConfigInput): Promise<ConfigView> {
+  return putJson(`/configs/${encodeURIComponent(configId)}`, body)
+}
+
+/**
+ * A save the schema rejects. The caller puts each message on the field its
+ * `loc` names.
+ */
+export async function saveConfigChecked(
+  configId: string,
+  body: ConfigInput,
+): Promise<{ status: 'ok'; config: ConfigView } | { status: 'schema'; detail: SchemaError[] }> {
+  const response = await fetch(`/api/configs/${encodeURIComponent(configId)}`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (response.status === 200) {
+    return { status: 'ok', config: (await response.json()) as ConfigView }
+  }
+  if (response.status === 400) {
+    try {
+      const payload: unknown = await response.json()
+      if (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'detail' in payload &&
+        Array.isArray((payload as { detail: unknown }).detail)
+      ) {
+        return { status: 'schema', detail: (payload as { detail: SchemaError[] }).detail }
+      }
+    } catch {
+      // Fall through to the generic error.
+    }
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+export async function deleteConfig(configId: string): Promise<void> {
+  const response = await fetch(`/api/configs/${encodeURIComponent(configId)}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 204) return
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response))
+  }
+}
+
+export async function listNodes(): Promise<NodeView[]> {
+  const body = await get<Schemas['NodeList']>('/configs/nodes')
+  return body.nodes
+}
+
+export async function selectNode(nodeId: string, configId: string): Promise<NodeView> {
+  return putJson(`/configs/nodes/${encodeURIComponent(nodeId)}`, { config_id: configId })
+}
+
+export function getModels(refresh = false): Promise<ModelCatalogView> {
+  const suffix = refresh ? '?refresh=true' : ''
+  return get(`/models${suffix}`)
+}

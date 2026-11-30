@@ -7,6 +7,7 @@ import { HistoryView } from './history/HistoryView'
 import { RecordsView } from './pages/RecordsView'
 import { StoryListPage } from './pages/StoryListPage'
 import { OpenRecords, StoryLayout } from './pages/StoryLayout'
+import { SettingsPage } from './pages/SettingsPage'
 import { TimelineView } from './timeline/TimelineView'
 
 const router = createBrowserRouter([
@@ -14,6 +15,7 @@ const router = createBrowserRouter([
     element: <Shell />,
     children: [
       { index: true, element: <StoryListPage /> },
+      { path: 'settings', element: <SettingsPage /> },
       {
         path: 'stories/:storyId',
         element: <StoryLayout />,
@@ -39,9 +41,12 @@ function Shell() {
   return (
     <AppShell header={{ height: 52 }} padding="md">
       <AppShell.Header>
-        <Group h="100%" px="md">
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
             Agentic Writing System
+          </Anchor>
+          <Anchor component={Link} to="/settings" fw={500} c="inherit" underline="hover">
+            Settings
           </Anchor>
         </Group>
       </AppShell.Header>
