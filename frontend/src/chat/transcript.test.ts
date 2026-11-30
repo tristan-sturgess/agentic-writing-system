@@ -4,9 +4,12 @@ import {
   applyStreamEvent,
   buildTranscript,
   cutTranscriptAfterLastUser,
+  sentByService,
   shouldApplyStreamEvent,
   turnEndMessage,
   turnEndFromEvent,
+  turnEndFromRow,
+  turnIsLive,
 } from './transcript'
 import type { components } from '../api/schema'
 
@@ -143,5 +146,31 @@ describe('turnEndMessage', () => {
   it('describes a stop and a failure', () => {
     expect(turnEndMessage(turnEndFromEvent('cancelled', { ended_by: 'stop' }))).toBe('The turn was stopped.')
     expect(turnEndMessage(turnEndFromEvent('error', { message: 'boom' }))).toBe('boom')
+  })
+})
+
+describe('sentByService', () => {
+  it('tells the error event the service sent from a dropped connection', () => {
+    // EventSource gives a dropped connection to the same `error` listeners, as a plain Event.
+    expect(sentByService(new Event('error'))).toBe(false)
+    expect(sentByService(new MessageEvent('error', { data: '{"message":"boom"}', lastEventId: '7' }))).toBe(true)
+  })
+})
+
+describe('an interrupted turn', () => {
+  it('is stored as running and is not live', () => {
+    expect(turnIsLive('running', false)).toBe(true)
+    expect(turnIsLive('running', true)).toBe(false)
+    expect(turnIsLive('success', false)).toBe(false)
+    expect(turnIsLive(null, false)).toBe(false)
+  })
+
+  it('ends with the sentence the stream gives, and a live turn has no end', () => {
+    expect(turnEndFromRow('running', null, null, true)).toEqual({
+      kind: 'error',
+      message: 'The turn was interrupted.',
+    })
+    expect(turnEndFromRow('running', null, null, false)).toBeNull()
+    expect(turnEndFromRow('error', null, 'boom', false)).toEqual({ kind: 'error', message: 'boom' })
   })
 })

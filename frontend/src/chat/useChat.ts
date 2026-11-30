@@ -15,10 +15,12 @@ import { createCoalescedRunner } from './reloadCoalesce'
 import {
   applyStreamEvent,
   buildTranscript,
+  sentByService,
   cutTranscriptAfterLastUser,
   shouldApplyStreamEvent,
   turnEndFromEvent,
   turnEndFromRow,
+  turnIsLive,
   type StreamEventType,
   type TranscriptLine,
   type TurnEnd,
@@ -104,7 +106,7 @@ export function useChat(
 
   const applyDetail = useCallback((detail: ConversationDetail, joinRunning: boolean) => {
     conversationIdRef.current = detail.conversation_id
-    const running = detail.turn_status === 'running'
+    const running = turnIsLive(detail.turn_status, detail.interrupted)
     let lines = buildTranscript(detail.transcript, { forLiveTurn: joinRunning && running })
     if (joinRunning && running) {
       lines = cutTranscriptAfterLastUser(lines)
@@ -132,7 +134,7 @@ export function useChat(
         )
       } else if (turnId && detail.turn_status && detail.turn_status !== 'success' && !running) {
         const row = await getTurn(turnId)
-        const end = turnEndFromRow(row.status, row.ended_by, row.error)
+        const end = turnEndFromRow(row.status, row.ended_by, row.error, row.interrupted)
         if (end) {
           setLoad((current) => (current.status === 'ready' ? { ...current, turnEnd: end } : current))
         }
@@ -149,7 +151,7 @@ export function useChat(
       if (!id) return
       const detail = await getConversation(id)
       conversationIdRef.current = detail.conversation_id
-      const running = detail.turn_status === 'running'
+      const running = turnIsLive(detail.turn_status, detail.interrupted)
       setLoad((current) => ({
         status: 'ready',
         conversationId: detail.conversation_id,
@@ -167,7 +169,7 @@ export function useChat(
       }))
       if (turnEndFromTerminal === undefined && detail.turn_id && detail.turn_status && !running && detail.turn_status !== 'success') {
         const row = await getTurn(detail.turn_id)
-        const end = turnEndFromRow(row.status, row.ended_by, row.error)
+        const end = turnEndFromRow(row.status, row.ended_by, row.error, row.interrupted)
         if (end) {
           setLoad((current) => (current.status === 'ready' ? { ...current, turnEnd: end } : current))
         }
@@ -231,8 +233,8 @@ export function useChat(
           if (!id) return
           try {
             const row = await getTurn(id)
-            if (row.status === 'running') return
-            const end = turnEndFromRow(row.status, row.ended_by, row.error) ?? { kind: 'success' }
+            if (turnIsLive(row.status, row.interrupted)) return
+            const end = turnEndFromRow(row.status, row.ended_by, row.error, row.interrupted) ?? { kind: 'success' }
             await handleTerminalRef.current(end)
           } catch {
             // EventSource will retry.
@@ -240,7 +242,9 @@ export function useChat(
         })()
       }
 
-      const onStreamEvent = (type: StreamEventType) => (event: MessageEvent<string>) => {
+      const onStreamEvent = (type: StreamEventType) => (event: Event) => {
+        // A dropped connection is `onerror`'s: EventSource connects again and the service replays.
+        if (!sentByService(event)) return
         const seq = Number.parseInt(event.lastEventId, 10)
         if (!Number.isFinite(seq) && !TERMINAL_EVENTS.has(type)) return
         const sequence = Number.isFinite(seq) ? seq : 1

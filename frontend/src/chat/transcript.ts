@@ -36,6 +36,14 @@ export type StreamEventType =
 
 const TERMINAL: ReadonlySet<StreamEventType> = new Set(['done', 'cancelled', 'error'])
 
+/**
+ * Whether the service sent this event. EventSource also gives a dropped connection to the
+ * listeners for `error`, as a plain Event with no data, and that is not the turn failing.
+ */
+export function sentByService(event: Event): event is MessageEvent<string> {
+  return typeof (event as MessageEvent<unknown>).data === 'string'
+}
+
 /** Whether a stream event with this sequence should change the transcript. */
 export function shouldApplyStreamEvent(sequence: number, highest: number, type: StreamEventType): boolean {
   if (TERMINAL.has(type)) return true
@@ -191,11 +199,23 @@ export function turnEndFromEvent(type: 'done' | 'cancelled' | 'error', data: unk
   return { kind: 'error', message: (data as { message?: string }).message ?? 'The turn failed.' }
 }
 
+/** A turn the API still counts as running. An interrupted one is stored as running and is not. */
+export function turnIsLive(
+  status: components['schemas']['TurnStatus'] | null | undefined,
+  interrupted: boolean,
+): boolean {
+  return status === 'running' && !interrupted
+}
+
+export const TURN_INTERRUPTED = 'The turn was interrupted.'
+
 export function turnEndFromRow(
   status: components['schemas']['TurnStatus'],
   endedBy: EndedBy | null,
   error: string | null,
+  interrupted: boolean,
 ): TurnEnd | null {
+  if (status === 'running' && interrupted) return { kind: 'error', message: TURN_INTERRUPTED }
   if (status === 'success') return { kind: 'success' }
   if (status === 'cancelled') return { kind: 'cancelled', endedBy: endedBy ?? 'stop' }
   if (status === 'error') return { kind: 'error', message: error ?? 'The turn failed.' }
