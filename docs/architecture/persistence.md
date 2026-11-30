@@ -212,7 +212,7 @@ This checkpointer is conversation memory. It gives the chat agent its history be
 
 ## Call-log store
 
-The call-log store implements the interface in [llm-debug-logging.md](llm-debug-logging.md): `start`, `finish`, `get`, and `list`, each in sync and async form. `start` inserts a row keyed by `call_id`. `finish` updates that row. A `finish` for an unknown `call_id` still inserts the outcome. The caller never loads the log to write one record. Two writes of two keys both land, and a row is never torn.
+The call-log store implements the interface in [llm-debug-logging.md](llm-debug-logging.md): `start`, `finish`, `add`, `get`, and `list`, each in sync and async form. `start` inserts a row keyed by `call_id`. `finish` updates that row. `add` inserts a row that is already finished. A `finish` for an unknown `call_id` still inserts the outcome. The caller never loads the log to write one record. Two writes of two keys both land, and a row is never torn.
 
 Every read and every list is scoped by `user_id`.
 
