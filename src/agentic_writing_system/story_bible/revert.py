@@ -130,11 +130,19 @@ async def revert(
     story_id: str,
     commit_ids: Sequence[str],
     run_id: str | None = None,
+    *,
+    thread_id: str | None = None,
+    tool_call_id: str | None = None,
 ) -> Committed | Refusal | Conflict:
     """Undo the named commits and save that as one revert commit.
 
     A commit id that is not in this story is a refusal, and nothing is written.
     The store's own conflict check is the race guard around the save.
+
+    ``thread_id`` and ``tool_call_id`` are set when the app's agent reverts
+    through its tool, so that commit is tied to the turn the way a tool commit
+    is. A revert from the screens or from another client leaves them empty and
+    passes ``run_id`` only when that client sent one.
     """
     stored = await store.load(user_id, story_id)
     history = await store.history(user_id, story_id)
@@ -161,7 +169,13 @@ async def revert(
         user_id,
         story_id,
         plan.changeset,
-        CommitSource(source="revert", reverts=undone, run_id=run_id),
+        CommitSource(
+            source="revert",
+            reverts=undone,
+            run_id=run_id,
+            thread_id=thread_id,
+            tool_call_id=tool_call_id,
+        ),
     )
     if isinstance(outcome, Conflict):
         return outcome
