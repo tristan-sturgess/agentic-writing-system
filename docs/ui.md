@@ -128,9 +128,13 @@ Commits are listed newest first. Each shows its time, its source, and one line p
 
 **Revert** asks for confirmation first. On success, the story and the history are loaded again. A refusal shows its referring records as links. A conflict lists the rows in the way with their current fields. There is no "anyway" option, because the revert does not force the story back. Busy shows **Retry**.
 
-Grouping an agent's commits by turn, and reverting a whole turn, arrive with the arc-planning agent. Until then the view lists every commit.
+A commit from a client of the API that is not these screens has source `api` and a `run_id`, as [architecture/application.md](architecture/application.md) says. A revert or an import that client made keeps its source and carries the `run_id`. The view names the `api` source, and marks a revert or an import that carries a client's `run_id` as that client's.
 
-A commit from a client of the API that is not these screens has source `api` and a `run_id`, as [architecture/application.md](architecture/application.md) says. A revert or an import that client made keeps its source and carries the `run_id`. The view names the `api` source, and marks a revert or an import that carries a client's `run_id` as that client's. It groups a client's commits by `run_id`, and reverts a group, when it groups an agent's commits by turn.
+The commits of one turn of the app's agent are shown together, as one group at the place of the turn's newest commit. The group's heading says it is the agent's turn, when it ended, and how many commits it made, and the commits are listed under it, each as a commit is shown anywhere. The commits a client made with one `run_id` are a group in the same way, and the heading names the client's `run_id`. [architecture/application.md](architecture/application.md) defines a group. A commit that belongs to no group is listed on its own.
+
+A group has **Revert turn**, which undoes the commits of the group that no later revert has undone already, as one revert. It asks first, and shows the same outcomes as reverting one commit. It is not offered once every commit in the group is undone. Each commit in a group keeps its own Revert.
+
+The view does not offer the history's filters. They are for a client of the API.
 
 The app's agent can revert too, when the writer asks it to, as [architecture/agents.md](architecture/agents.md) says. That revert is listed with the turn that made it, and the writer can revert it like any other commit.
 
