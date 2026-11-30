@@ -21,9 +21,11 @@ from langchain_openrouter import ChatOpenRouter
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Checkpointer
 
+from agentic_writing_system.agents.call_logging import CallLogMiddleware
 from agentic_writing_system.agents.context import AgentContext
 from agentic_writing_system.agents.prefix import PrefixMiddleware
 from agentic_writing_system.agents.retry import model_retry_middleware
+from agentic_writing_system.call_log.store import CallLogStore
 from agentic_writing_system.model_configuration.configs import ModelConfig
 from agentic_writing_system.stores.config_store import ConfigStore
 from agentic_writing_system.stores.secrets_store import SecretsStore
@@ -116,6 +118,8 @@ class ModelBinding:
     user_id: str
     node_id: str
     _model: BaseChatModel = field(repr=False)
+    _call_log: CallLogStore = field(repr=False)
+    _instance_id: str = field(repr=False)
     _retry_initial_delay: float = field(repr=False)
 
     def __repr__(self) -> str:
@@ -154,10 +158,11 @@ class ModelBinding:
         response_format: ResponseSchema = None,
         checkpointer: Checkpointer | None = None,
     ) -> CompiledStateGraph[Any, AgentContext, Any, Any]:
-        """The agent for this node: base prompt, tools, prefix, and retry.
+        """The agent for this node: base prompt, tools, prefix, retry, and log.
 
         Every agent in this codebase is built here. The prefix middleware is
-        first and the retry middleware is second.
+        first, the retry middleware is second, and the call log is last, so
+        each attempt is its own record.
         """
         # `create_agent` overloads on `response_format`, and the middleware
         # list is generic over the context type. The values are what the
@@ -165,6 +170,7 @@ class ModelBinding:
         middleware: Any = [
             PrefixMiddleware(self.config.system_prompt_prefix),
             model_retry_middleware(initial_delay=self._retry_initial_delay),
+            CallLogMiddleware(self._call_log, self._instance_id, self.config),
         ]
         return cast(
             "CompiledStateGraph[Any, AgentContext, Any, Any]",
@@ -191,12 +197,16 @@ class ModelBindings:
         self,
         config_store: ConfigStore,
         secrets_store: SecretsStore,
+        call_log: CallLogStore,
+        instance_id: str,
         *,
         chat_model_factory: ChatModelFactory = openrouter_chat_model,
         retry_initial_delay: float = 1.0,
     ) -> None:
         self._config_store = config_store
         self._secrets_store = secrets_store
+        self._call_log = call_log
+        self._instance_id = instance_id
         self._chat_model_factory = chat_model_factory
         self._retry_initial_delay = retry_initial_delay
 
@@ -216,5 +226,7 @@ class ModelBindings:
             user_id=user_id,
             node_id=node_id,
             _model=model,
+            _call_log=self._call_log,
+            _instance_id=self._instance_id,
             _retry_initial_delay=self._retry_initial_delay,
         )

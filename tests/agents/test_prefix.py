@@ -13,6 +13,7 @@ from agentic_writing_system.agents.context import AgentContext
 from agentic_writing_system.agents.prefix import PrefixMiddleware
 from agentic_writing_system.stores.config_store import ConfigStore
 from agentic_writing_system.stores.secrets_store import SecretsStore
+from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from tests.agents.fakes import ScriptedChatModel
 from tests.agents.support import scripted_binding, state_messages, streamed_messages
 
@@ -67,11 +68,14 @@ async def _drive(agent: Any, context: AgentContext, model: ScriptedChatModel) ->
 
 
 async def test_prefix_is_a_block_in_front_of_the_base_prompt(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     model = ScriptedChatModel(_answers(4))
     binding = await scripted_binding(
-        config_store, secrets_store, user_id, model, prefix=_PREFIX
+        config_store, secrets_store, user_id, model, call_log_store, prefix=_PREFIX
     )
     agent = binding.build_agent(base_prompt=_BASE)
     await _drive(agent, binding.context(), model)
@@ -85,11 +89,14 @@ async def test_prefix_is_a_block_in_front_of_the_base_prompt(
 
 
 async def test_empty_prefix_leaves_the_base_prompt_unchanged(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     model = ScriptedChatModel(_answers(4))
     binding = await scripted_binding(
-        config_store, secrets_store, user_id, model, prefix=""
+        config_store, secrets_store, user_id, model, call_log_store, prefix=""
     )
     agent = binding.build_agent(base_prompt=_BASE)
     await _drive(agent, binding.context(), model)
@@ -165,7 +172,10 @@ async def test_empty_prefix_passes_the_request_through_async() -> None:
 
 
 async def test_a_retried_call_carries_the_prefix_once_per_attempt(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     model = ScriptedChatModel(
         [
@@ -176,7 +186,7 @@ async def test_a_retried_call_carries_the_prefix_once_per_attempt(
         ]
     )
     binding = await scripted_binding(
-        config_store, secrets_store, user_id, model, prefix=_PREFIX
+        config_store, secrets_store, user_id, model, call_log_store, prefix=_PREFIX
     )
     agent = binding.build_agent(base_prompt=_BASE)
     context = binding.context()

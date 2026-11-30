@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.engine import create_app_engine, create_sqlite_engine
 from agentic_writing_system.stores.migrate import run_migrations
+from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_config_store import SqlConfigStore
 from agentic_writing_system.stores.sql_secrets_store import SqlSecretsStore
 from agentic_writing_system.stores.sql_story_store import SqlStoryStore
@@ -71,3 +72,10 @@ async def secrets_engine(
 @pytest.fixture
 async def secrets_store(secrets_engine: AsyncEngine) -> SqlSecretsStore:
     return SqlSecretsStore(secrets_engine)
+
+
+@pytest.fixture
+def call_log_store(settings: Settings, engine: AsyncEngine) -> SqlCallLogStore:
+    """The call log. Depends on `engine` so migrations have run."""
+    del engine
+    return SqlCallLogStore(settings.call_log_db_path)

@@ -17,6 +17,7 @@ _APP_TABLES = {
     "config_documents",
 }
 _SECRETS_TABLES = {"alembic_version", "api_keys"}
+_CALL_LOG_TABLES = {"alembic_version", "calls"}
 
 
 def _tables(path: Path) -> set[str]:
@@ -40,6 +41,14 @@ def test_each_database_file_has_only_its_own_tables(settings: Settings) -> None:
     assert _versions(settings.app_db_path) == {"0002_config_documents"}
     assert _tables(settings.secrets_db_path) == _SECRETS_TABLES
     assert _versions(settings.secrets_db_path) == {"secrets_0001_api_keys"}
+    assert _tables(settings.call_log_db_path) == _CALL_LOG_TABLES
+    assert _versions(settings.call_log_db_path) == {"call_log_0001_calls"}
+    with sqlite3.connect(settings.call_log_db_path) as conn:
+        indexes = conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'index' AND name NOT LIKE 'sqlite_%'"
+        ).fetchall()
+    assert {str(row[0]) for row in indexes} == {"ix_calls_user_started"}
 
 
 def test_an_app_database_stamped_at_0001_upgrades(settings: Settings) -> None:
@@ -63,3 +72,4 @@ def test_an_app_database_stamped_at_0001_upgrades(settings: Settings) -> None:
         row = conn.execute("SELECT user_id FROM users").fetchone()
     assert row == ("local",)
     assert _tables(settings.secrets_db_path) == _SECRETS_TABLES
+    assert _tables(settings.call_log_db_path) == _CALL_LOG_TABLES

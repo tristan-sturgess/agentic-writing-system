@@ -113,6 +113,7 @@ from openrouter.errors.unprocessableentityresponse_error import (
 from agentic_writing_system.agents.retry import is_transient
 from agentic_writing_system.stores.config_store import ConfigStore
 from agentic_writing_system.stores.secrets_store import SecretsStore
+from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from tests.agents.fakes import ScriptedChatModel
 from tests.agents.support import scripted_binding, state_messages
 
@@ -331,12 +332,17 @@ def _assert_synthetic(result: list[BaseMessage]) -> None:
 
 
 async def test_a_transient_failure_ends_as_the_synthetic_reply(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     # Sync and async are separate hooks. LangChain does not fall back from one
     # to the other, so both have to return the synthetic reply.
     model = ScriptedChatModel([_server_error() for _ in range(6)])
-    binding = await scripted_binding(config_store, secrets_store, user_id, model)
+    binding = await scripted_binding(
+        config_store, secrets_store, user_id, model, call_log_store
+    )
     agent = binding.build_agent(base_prompt="Be brief.")
     context = binding.context()
     payload = {"messages": [HumanMessage(content="hello")]}
@@ -346,12 +352,17 @@ async def test_a_transient_failure_ends_as_the_synthetic_reply(
 
 
 async def test_a_transient_failure_then_success_returns_the_success(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     model = ScriptedChatModel(
         [httpx.ConnectTimeout("timed out"), AIMessage(content="recovered")]
     )
-    binding = await scripted_binding(config_store, secrets_store, user_id, model)
+    binding = await scripted_binding(
+        config_store, secrets_store, user_id, model, call_log_store
+    )
     agent = binding.build_agent(base_prompt="Be brief.")
     result = state_messages(
         await agent.ainvoke(
@@ -364,12 +375,17 @@ async def test_a_transient_failure_then_success_returns_the_success(
 
 
 async def test_a_rejected_key_propagates_after_one_attempt(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     model = ScriptedChatModel(
         [_unauthorized(), _unauthorized(), AIMessage(content="should not run")]
     )
-    binding = await scripted_binding(config_store, secrets_store, user_id, model)
+    binding = await scripted_binding(
+        config_store, secrets_store, user_id, model, call_log_store
+    )
     agent = binding.build_agent(base_prompt="Be brief.")
     context = binding.context()
     payload = {"messages": [HumanMessage(content="hello")]}

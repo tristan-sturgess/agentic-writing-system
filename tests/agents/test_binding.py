@@ -19,6 +19,7 @@ from agentic_writing_system.model_configuration.configs import (
 )
 from agentic_writing_system.stores.config_store import ConfigStore
 from agentic_writing_system.stores.secrets_store import SecretsStore
+from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from tests.agents.fakes import ScriptedChatModel
 
 _SECRET = "sk-or-v1-do-not-leak-this-key"
@@ -76,7 +77,10 @@ def test_every_reasoning_effort_is_accepted() -> None:
 
 
 async def test_resolve_uses_the_nodes_selected_config(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     custom = _config(
         temperature=0.2,
@@ -94,7 +98,11 @@ async def test_resolve_uses_the_nodes_selected_config(
         return ScriptedChatModel([])
 
     binding = await ModelBindings(
-        config_store, secrets_store, chat_model_factory=factory
+        config_store,
+        secrets_store,
+        call_log_store,
+        "test-instance",
+        chat_model_factory=factory,
     ).resolve(user_id, "chat")
     assert seen == [custom]
     assert binding.config == custom
@@ -104,7 +112,10 @@ async def test_resolve_uses_the_nodes_selected_config(
 
 
 async def test_missing_key_does_not_build_a_model(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     calls: list[str] = []
 
@@ -115,7 +126,11 @@ async def test_missing_key_does_not_build_a_model(
 
     with pytest.raises(MissingApiKeyError, match="No OpenRouter API key") as caught:
         await ModelBindings(
-            config_store, secrets_store, chat_model_factory=factory
+            config_store,
+            secrets_store,
+            call_log_store,
+            "test-instance",
+            chat_model_factory=factory,
         ).resolve(user_id, "chat")
     assert calls == []
     assert _SECRET not in str(caught.value)
@@ -127,7 +142,10 @@ def test_agent_context_requires_a_user() -> None:
 
 
 async def test_context_carries_the_resolved_ids(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     custom = _config()
     await config_store.save(user_id, custom)
@@ -139,7 +157,11 @@ async def test_context_carries_the_resolved_ids(
         return ScriptedChatModel([])
 
     binding = await ModelBindings(
-        config_store, secrets_store, chat_model_factory=factory
+        config_store,
+        secrets_store,
+        call_log_store,
+        "test-instance",
+        chat_model_factory=factory,
     ).resolve(user_id, "chat")
     context = binding.context(
         story_id="story-1", workflow="chat", workflow_run_id="run-9"

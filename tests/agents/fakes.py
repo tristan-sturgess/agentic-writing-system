@@ -54,6 +54,11 @@ class ScriptedChatModel(BaseChatModel):
         return tuple(self._calls)
 
     @property
+    def model_name(self) -> str:
+        """The id a call record stores as `model`."""
+        return "scripted-model"
+
+    @property
     def _llm_type(self) -> str:
         return "scripted"
 

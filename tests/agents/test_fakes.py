@@ -16,6 +16,7 @@ from langchain_core.tools import BaseTool, tool
 
 from agentic_writing_system.stores.config_store import ConfigStore
 from agentic_writing_system.stores.secrets_store import SecretsStore
+from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from tests.agents.fakes import ScriptedChatModel
 from tests.agents.support import scripted_binding, state_messages, streamed_messages
 
@@ -59,7 +60,10 @@ def _final(text: str) -> AIMessage:
 
 
 async def test_scripted_model_drives_a_tool_call_then_an_answer(
-    config_store: ConfigStore, secrets_store: SecretsStore, user_id: str
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
 ) -> None:
     model = ScriptedChatModel(
         [
@@ -70,7 +74,7 @@ async def test_scripted_model_drives_a_tool_call_then_an_answer(
         ]
     )
     binding = await scripted_binding(
-        config_store, secrets_store, user_id, model, prefix=_PREFIX
+        config_store, secrets_store, user_id, model, call_log_store, prefix=_PREFIX
     )
     agent = binding.build_agent(base_prompt=_BASE, tools=[_echo_tool()])
     context = binding.context(story_id="story-1", workflow="chat")
