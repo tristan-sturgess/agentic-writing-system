@@ -184,7 +184,7 @@ When exploration is added, a candidate is not a Story Bible record. It stays off
 
 When a character query is added, it is a read. The input is a character and a story point. The answer uses only what that character could know there, from stored records, and it is not written into the bible. Persisting an answer would be a separate decision. The query does not decide the plot. The choices still to make for both additions, including how many candidates, how they are ranked, and the exact knowledge boundary, wait with them in [future-work.md](../future-work.md).
 
-The turn stream carries the assistant text and the tool calls and results as typed events, as [application.md](application.md) defines them. The reply the frontend renders is the assistant text. Whether it also shows the calls is a rendering choice made when the chat panel is designed in [ui.md](../ui.md).
+The turn stream carries the assistant text and the tool calls and results as typed events, as [application.md](application.md) defines them. The reply the frontend renders is the assistant text. The chat view also shows each call as one line that opens to its arguments and result, as [ui.md](../ui.md) says.
 
 ## What stays open
 

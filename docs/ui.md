@@ -27,6 +27,7 @@ The layout in a view doc is the first attempt at answering the questions. It can
 | `/stories/{story_id}/entities` | The entities view. |
 | `/stories/{story_id}/graph` | The graph. |
 | `/stories/{story_id}/history` | The history. |
+| `/stories/{story_id}/chat` | The chat with the arc-planning agent. Planned. |
 | `/settings` | The model configs, the node selections, and the API key. |
 
 A story's page shows the story's title and a link to each view that is built, in a row under the title. The view on screen is marked. A view is linked once it has a screen, so the page does not offer a view that is not built yet. Each view has its own address, so a view can be added, replaced, or dropped without touching the others, and the view on screen survives a reload. The links keep the query string, so `?record=` carries from one view to the next. An **Export** action sits beside the story title and downloads the story's export document as JSON.
@@ -133,6 +134,38 @@ A commit from a client of the API that is not these screens has source `api` and
 
 The app's agent can revert too, when the writer asks it to, as [architecture/agents.md](architecture/agents.md) says. That revert is listed with the turn that made it, and the writer can revert it like any other commit.
 
+## Chat
+
+Planned, and built with the arc-planning agent. The chat is a view of its own at `/stories/{story_id}/chat`, with a **Chat** link last in the row of views. The owner chose a view over a panel that stays beside the other views, because a view is the plainest form. [architecture/application.md](architecture/application.md) owns the conversation, the turn, and the stream this view draws from, and [architecture/agents.md](architecture/agents.md) owns what the agent does. The view answers:
+
+- What did I ask the agent in this story's latest conversation, and what did it say?
+- Is a turn running, and how did the last one end?
+- Which tools did a turn call, did each call succeed, and which records did it change?
+
+The view shows the story's latest conversation, oldest message first, and keeps the newest in sight while a turn runs.
+
+- **The writer's messages** and **the assistant's text** are shown as plain text with their line breaks. Nothing in them is rendered as markup.
+- **A tool call** is one line: the tool's name and whether the call is running, succeeded, or failed. The line opens to show the call's arguments and its result as they were sent and returned. The owner chose the compact line over hiding the calls or showing them in full.
+- **A commit** is shown on the line of the tool call that made it, as the records it changed. A record that still exists is a link by its primary text, and selecting it opens the detail panel beside the chat, as in every view. A record that is gone is shown by its id.
+
+Under the transcript are a text field and **Send**. While a turn runs, the field waits and **Stop** takes the place of Send. Stop requests the stop and the view says it is stopping until the turn ends, because a model call or a tool batch already running finishes first. A turn that was stopped, that reached the limit on its length, or that failed says so under its last message, a failed one with its reason. A message the API refuses is shown with its reason and stays in the field. With no API key set, that reason is the API's sentence and a link to the settings screen.
+
+**New conversation** starts a new conversation on the story and shows it, empty. It asks first, and says that the agent will no longer see the earlier messages and that the story keeps everything already written to it. The action waits while a turn runs. There is no list of earlier conversations; [future-work.md](future-work.md) holds it.
+
+### While a turn runs
+
+The turn belongs to the service and not to this view, as the application doc says. The story's page follows the running turn, whichever view is on screen:
+
+- Each commit the turn makes loads the story again, along with what the view on screen loaded about story time, so the records view, the timeline, the entities view, and the graph show the agent's writes as they land. The story is loaded whole, the way a save loads it. A load already under way is followed by one more and not by one for each commit.
+- The Chat link is marked while a turn is running, so the writer on another view can see that the agent is still at work.
+- Loading the story again does not touch an unsaved edit in the detail panel or on the Framing tab. If the agent changed that record, the writer's save is a conflict and is shown as one, as [Saving](#saving) says.
+
+When the view opens, or the page is loaded again, it shows the conversation's transcript, and when the latest turn is still running it joins that turn's stream.
+
+### What the writer has open
+
+A message carries the selected record, when there is one, so the agent knows what the writer is pointing at. The detail panel can be open beside the chat, and that record is the one named. The message does not name a view, because the view on screen when a message is sent is always the chat.
+
 ## Settings
 
 The settings screen is at `/settings`, behind a **Settings** link in the header of every screen. It belongs to the user and not to a story. [architecture/model-configuration.md](architecture/model-configuration.md) owns what a config, a role, and a node are. The screen answers:
@@ -157,7 +190,7 @@ These are required by other docs, and none is built. Each gets a section or a do
 
 | Screen | Required by | Built with |
 | --- | --- | --- |
-| The chat panel, on the story's latest conversation with an action that starts a new one, and the turn's status | [architecture/application.md](architecture/application.md), and [architecture/agents.md](architecture/agents.md) for which conversation is shown | The arc-planning agent |
+| The chat view, on the story's latest conversation with an action that starts a new one, and the turn's status. [Chat](#chat) says what it shows. | [architecture/application.md](architecture/application.md), and [architecture/agents.md](architecture/agents.md) for which conversation is shown | The arc-planning agent |
 | The call list | [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md) | The arc-planning agent |
 | Fixtures, runs, and the comparison | [architecture/evaluations.md](architecture/evaluations.md) | Evaluations |
 
@@ -194,6 +227,5 @@ Logic that does not render has Vitest tests: laying out resolved spans, assignin
 How a screen is drawn is design work recorded in this doc and the view docs. It is not a question in [open-questions.md](open-questions.md). The widget each view is drawn with is chosen in the view's doc. The timeline is drawn with a grid, plain marks, and Mantine. The entities view is selects and lists. The graph is Cytoscape.js with the fcose layout. The owner judged the built views good enough for now. A built view can change once it has been used, and the change is made in its doc.
 
 - What the planned screens look like. Each is designed here or in its own doc before it is built. What each must do is fixed by the doc that requires it, in [Screens that are planned](#screens-that-are-planned), and designing the screen does not change that.
-- Whether the chat transcript shows the tool calls and results the turn stream carries. It is decided when the chat panel is designed.
 - Whether the story list separates an evaluation run's story from the stories the writer started by hand. It is decided when the screen for runs is designed.
 - What each view doc lists under its own "What stays open".

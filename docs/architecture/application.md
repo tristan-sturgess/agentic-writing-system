@@ -247,8 +247,8 @@ The arc chat is the first endpoint that streams and the first that has to carry 
 
 | Method and path | What it does |
 | --- | --- |
-| `GET /stories/{story_id}/conversations` | The conversation rows for a story, newest first: id, created time, and the latest turn's id and status. The chat panel shows the first. |
-| `POST /stories/{story_id}/conversations` | A new conversation row on this story for the acting user. The thread is created when the first turn runs. This is the panel's "start a new conversation", and the new row is then the latest. |
+| `GET /stories/{story_id}/conversations` | The conversation rows for a story, newest first: id, created time, and the latest turn's id and status. The chat view shows the first. |
+| `POST /stories/{story_id}/conversations` | A new conversation row on this story for the acting user. The thread is created when the first turn runs. This is the chat view's "start a new conversation", and the new row is then the latest. |
 | `GET /conversations/{conversation_id}` | The row and the transcript: the thread's messages, projected to the same types the stream carries. User messages, assistant text, tool calls, tool results. There is no system message in the thread, and none is projected. |
 | `DELETE /conversations/{conversation_id}` | Removes the row and the thread. A conversation with a running turn is refused with `409`. |
 | `POST /conversations/{conversation_id}/turns` | Starts a turn. [A turn](#a-turn) below. |
@@ -329,7 +329,7 @@ The status records what happened, not what was asked. A stop request is visible 
 
 ### Starting a turn
 
-`POST /conversations/{conversation_id}/turns` carries the user's message and, when the frontend has one, the note about what the writer has open. That note becomes a content block on the user message, as the agents doc says; it travels on this request and not on the stream.
+`POST /conversations/{conversation_id}/turns` carries the user's message and, when the frontend has one, the note about what the writer has open. The request names the record the writer has selected, as [ui.md](../ui.md) says, and the service writes the note's sentence from it, so a client cannot put text of its own in the note. That note becomes a content block on the user message, as the agents doc says; it travels on this request and not on the stream.
 
 The handler, in order:
 
@@ -364,14 +364,14 @@ Version 2 stored `cancel_requested` on its job and nothing read it. The check is
 | `assistant_delta` | `text` | A chunk of the assistant's reply. The frontend appends it to the reply. |
 | `tool_call` | `tool_call_id`, `name`, `arguments` | The model requested a tool. Emitted when the model call that requested it completes. |
 | `tool_result` | `tool_call_id`, `status`, `result` or `error` | The tool returned. `status` is `success` or `error`, the same two the call log's `tool_call` record stores. |
-| `commit` | `commit_id`, `record_ids`, `tool_call_id` | A write tool's commit landed. Emitted after that tool's `tool_result`, from the commit id and record ids the tool returned. The frontend refreshes those records without reloading the story. |
+| `commit` | `commit_id`, `record_ids`, `tool_call_id` | A write tool's commit landed. Emitted after that tool's `tool_result`, from the commit id and record ids the tool returned. The frontend loads the story again, and the chat view lists those records on the tool call's line, as [ui.md](../ui.md) says. |
 | `cancelled` | `ended_by` | The turn ended by a stop or the recursion limit. Terminal. |
 | `error` | `message` | The invoke raised. Terminal. |
 | `done` | nothing | The turn finished. Terminal. |
 
 The service consumes LangGraph's stream and maps by message type: an assistant chunk is `assistant_delta`; a completed assistant message's `tool_calls` are `tool_call` events; a tool message is `tool_result`, and a `commit` when its result carries a commit. A system message has no event type, so it cannot reach the transcript. That is the prompt-assembly doc's rule enforced on the wire. The frontend never sees a LangGraph message, and the filter is not its job. Forwarding LangGraph's stream modes was set aside for that reason: it would have put the filter in the frontend, against LangGraph's shapes, which is how version 2 rendered a system prompt as assistant text.
 
-`tool_call` and `tool_result` carry the same fields as the call log's `tool_call` record, so the transcript and the debug view agree. The frontend renders `assistant_delta` as the reply. Whether it also shows `tool_call` and `tool_result` is a rendering choice, made when the chat panel is designed in [ui.md](../ui.md). Nothing in this contract turns on it, because the stream carries them either way. `commit` is why the events are typed and the stream is not assistant text alone: the writer edits the same bible while the agent runs, and the frontend learns which records moved without polling the story. The write tool already has the commit id when it returns, so the event costs nothing to produce.
+`tool_call` and `tool_result` carry the same fields as the call log's `tool_call` record, so the transcript and the debug view agree. The frontend renders `assistant_delta` as the reply. It also shows each `tool_call` and its `tool_result` as one line that opens, as [ui.md](../ui.md) says. That was a rendering choice, and nothing in this contract turned on it, because the stream carries them either way. `commit` is why the events are typed and the stream is not assistant text alone: the writer edits the same bible while the agent runs, and the frontend learns that records moved, and which, without polling the story. It loads the story whole when a `commit` arrives. Reading only the records the event names was set aside as more than the screens need: a story is small, the views already load it whole after a save, and what a view loaded about story time has to be loaded again either way. The write tool already has the commit id when it returns, so the event costs nothing to produce.
 
 The service keeps a turn's events in an in-process buffer while the turn runs. A subscriber that connects partway, or reconnects after a drop, sends the last sequence it saw as `Last-Event-ID` and receives the events after it, then the live ones. With no `Last-Event-ID`, it receives the buffer from the start. The buffer is kept for a short grace after the terminal event, long enough for a subscriber mid-reconnect, and is then dropped. A subscription to a turn whose buffer is gone receives one terminal event built from the row, `done`, `cancelled`, or `error`, and the connection closes; the transcript is in the thread at `GET /conversations/{conversation_id}`, and the frontend reads it from there. A subscription to an `interrupted` turn receives `error` with that reason.
 
