@@ -175,7 +175,7 @@ A message carries the selected record, when there is one, so the agent knows wha
 
 ## The call list
 
-Planned, and built with the arc-planning agent. The call list is at `/calls`, behind a **Calls** link in the header of every screen, beside Settings. The owner chose a page of its own over a view inside a story, because a call belongs to the user and not to a story: the `call` command logs calls that have no story. [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md) owns the record, and [architecture/application.md](architecture/application.md) owns the endpoints. The screen is read-only. It answers:
+Built. The call list is at `/calls`, behind a **Calls** link in the header of every screen, beside Settings. The owner chose a page of its own over a view inside a story, because a call belongs to the user and not to a story: the `call` command logs calls that have no story. [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md) owns the record, and [architecture/application.md](architecture/application.md) owns the endpoints. The screen is read-only. It answers:
 
 - Which model calls and tool calls were made, newest first, and which of them belong to one turn?
 - Did a call succeed, fail, or never finish, how long did it take, and how many tokens did it use?
