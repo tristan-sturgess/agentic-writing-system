@@ -283,7 +283,7 @@ A config on the wire has the fields that doc gives a config, and `is_role`, whic
 
 `GET /configs/export` returns the config document, the JSON that doc shows. `POST /configs/import` takes that document as its body, replaces the acting user's document under that doc's import rules, and returns the stored document. A body that is not that document is `400` in the schema-error shape.
 
-`GET /key` returns `{ "set": true }` or `{ "set": false }`. `PUT /key` takes `{ "key": "..." }`, a non-empty string, and returns `{ "set": true }`. `DELETE /key` returns `{ "set": false }`. No response carries the key.
+`GET /key` returns `{ "set": true }` or `{ "set": false }`. `PUT /key` takes `{ "key": "..." }` and returns `{ "set": true }`. Whitespace around the key is removed, because a pasted key often carries it, and a key that is then empty is `400`. `DELETE /key` returns `{ "set": false }`. No response carries the key.
 
 `GET /models` returns `{ "models": [...], "fetched_at": "..." }`, each model its `id` and `name`, sorted by name. The service fetches the catalog from OpenRouter, because the frontend never calls OpenRouter, and keeps the list in the process. A request with `refresh=true` fetches it again. A fetch that fails is `503` with one sentence, and a list fetched earlier is kept. The config editor then accepts a typed model id, as that doc says. The catalog needs no API key.
 

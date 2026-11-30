@@ -53,6 +53,18 @@ def test_openapi_lists_the_statuses_each_path_returns(client: TestClient) -> Non
             "503",
         ],
         ("POST", "/api/stories/import"): ["201", "400", "422", "503"],
+        ("GET", "/api/configs"): ["200", "503"],
+        ("GET", "/api/configs/nodes"): ["200", "503"],
+        ("PUT", "/api/configs/nodes/{node_id}"): ["200", "400", "422", "503"],
+        ("GET", "/api/configs/export"): ["200", "503"],
+        ("POST", "/api/configs/import"): ["200", "400", "503"],
+        ("GET", "/api/configs/{config_id}"): ["200", "400", "404", "503"],
+        ("PUT", "/api/configs/{config_id}"): ["200", "400", "503"],
+        ("DELETE", "/api/configs/{config_id}"): ["204", "400", "404", "503"],
+        ("GET", "/api/key"): ["200", "503"],
+        ("PUT", "/api/key"): ["200", "400", "503"],
+        ("DELETE", "/api/key"): ["200", "503"],
+        ("GET", "/api/models"): ["200", "400", "503"],
     }
     # The validation response FastAPI adds by itself is the one this API never sends.
     assert "HTTPValidationError" not in document["components"]["schemas"]

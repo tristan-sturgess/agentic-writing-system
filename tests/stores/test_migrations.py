@@ -1,0 +1,65 @@
+"""Each database file keeps only its own migration line."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+from agentic_writing_system.settings import Settings
+from agentic_writing_system.stores.migrate import run_migrations, upgrade_database
+
+_APP_TABLES = {
+    "alembic_version",
+    "users",
+    "stories",
+    "records",
+    "commits",
+    "config_documents",
+}
+_SECRETS_TABLES = {"alembic_version", "api_keys"}
+
+
+def _tables(path: Path) -> set[str]:
+    with sqlite3.connect(path) as conn:
+        rows = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    # sqlite_sequence is SQLite's own table for AUTOINCREMENT columns.
+    return {str(row[0]) for row in rows} - {"sqlite_sequence"}
+
+
+def _versions(path: Path) -> set[str]:
+    with sqlite3.connect(path) as conn:
+        rows = conn.execute("SELECT version_num FROM alembic_version").fetchall()
+    return {str(row[0]) for row in rows}
+
+
+def test_each_database_file_has_only_its_own_tables(settings: Settings) -> None:
+    run_migrations(settings)
+    assert _tables(settings.app_db_path) == _APP_TABLES
+    assert _versions(settings.app_db_path) == {"0002_config_documents"}
+    assert _tables(settings.secrets_db_path) == _SECRETS_TABLES
+    assert _versions(settings.secrets_db_path) == {"secrets_0001_api_keys"}
+
+
+def test_an_app_database_stamped_at_0001_upgrades(settings: Settings) -> None:
+    settings.data_dir.mkdir(parents=True)
+    upgrade_database(settings.app_db_path, "0001_story_store")
+    assert _versions(settings.app_db_path) == {"0001_story_store"}
+    assert "config_documents" not in _tables(settings.app_db_path)
+    with sqlite3.connect(settings.app_db_path) as conn:
+        conn.execute(
+            "INSERT INTO users (user_id, created_at) VALUES (?, ?)",
+            ("local", "2026-01-01 00:00:00"),
+        )
+        conn.commit()
+
+    run_migrations(settings)
+
+    assert _versions(settings.app_db_path) == {"0002_config_documents"}
+    assert "config_documents" in _tables(settings.app_db_path)
+    assert "api_keys" not in _tables(settings.app_db_path)
+    with sqlite3.connect(settings.app_db_path) as conn:
+        row = conn.execute("SELECT user_id FROM users").fetchone()
+    assert row == ("local",)
+    assert _tables(settings.secrets_db_path) == _SECRETS_TABLES

@@ -20,6 +20,10 @@ class Settings:
     def app_db_path(self) -> Path:
         return self.data_dir / "app.sqlite"
 
+    @property
+    def secrets_db_path(self) -> Path:
+        return self.data_dir / "secrets.sqlite"
+
     @classmethod
     def from_env(cls) -> Settings:
         data_dir = Path(os.environ.get("WRITING_DATA_DIR", "data"))

@@ -261,6 +261,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Configs */
+        get: operations["list_configs_api_configs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Nodes */
+        get: operations["list_nodes_api_configs_nodes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/nodes/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Select Node */
+        put: operations["select_node_api_configs_nodes__node_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Configs */
+        get: operations["export_configs_api_configs_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Configs */
+        post: operations["import_configs_api_configs_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/{config_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Config */
+        get: operations["get_config_api_configs__config_id__get"];
+        /** Save Config Route */
+        put: operations["save_config_route_api_configs__config_id__put"];
+        post?: never;
+        /** Delete Config Route */
+        delete: operations["delete_config_route_api_configs__config_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Key */
+        get: operations["get_key_api_key_get"];
+        /** Put Key */
+        put: operations["put_key_api_key_put"];
+        post?: never;
+        /** Delete Key */
+        delete: operations["delete_key_api_key_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Models */
+        get: operations["list_models_api_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -627,6 +767,22 @@ export interface components {
             before: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
         };
         /**
+         * CatalogModelView
+         * @description One model in the catalog.
+         */
+        CatalogModelView: {
+            /**
+             * Id
+             * @description The OpenRouter model id.
+             */
+            id: string;
+            /**
+             * Name
+             * @description The model's display name.
+             */
+            name: string;
+        };
+        /**
          * ChangeView
          * @description One change in a commit record. A create has no before; a delete has no after.
          */
@@ -752,6 +908,120 @@ export interface components {
              * @description Each create, in order: the kind, the minted id, and the ref the create carried.
              */
             created: components["schemas"]["CreatedRecord"][];
+        };
+        /**
+         * ConfigDocument
+         * @description One user's configs and node selections.
+         *
+         *     This is the export and import file: one JSON object, with no key in it.
+         */
+        ConfigDocument: {
+            /**
+             * Configs
+             * @description The user's configs. The four roles come first, in the order orchestration, writing, judgment, structure, then other configs by name.
+             */
+            configs: components["schemas"]["ModelConfig"][];
+            /**
+             * Selections
+             * @description Node id to the config id that node uses. A selection whose node is not registered, or whose config is not in configs, is dropped on load and save. A registered node with no selection is filled with that node's default.
+             */
+            selections: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * ConfigInput
+         * @description The fields of a config, without `id` or `is_role`. The path carries the id.
+         */
+        ConfigInput: {
+            /**
+             * Name
+             * @description Label shown to the user.
+             */
+            name: string;
+            /**
+             * Model
+             * @description OpenRouter model id, such as anthropic/claude-sonnet-5.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description Sampling temperature, from 0 to 2 inclusive. Null or omitted means the provider default.
+             */
+            temperature?: number | null;
+            /**
+             * Reasoning Effort
+             * @description OpenRouter reasoning effort: minimal, low, medium, high, xhigh, or max. Null or omitted means no reasoning parameter is sent.
+             */
+            reasoning_effort?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+            /**
+             * Max Tokens
+             * @description Cap on output tokens. Null or omitted means no cap. When set, it is at least 1.
+             */
+            max_tokens?: number | null;
+            /**
+             * System Prompt Prefix
+             * @description Standing text for every call that uses this config. Empty means no prefix.
+             * @default
+             */
+            system_prompt_prefix: string;
+        };
+        /**
+         * ConfigList
+         * @description `GET /configs`.
+         */
+        ConfigList: {
+            /**
+             * Configs
+             * @description The four roles in the order orchestration, writing, judgment, structure, then the other configs by name.
+             */
+            configs: components["schemas"]["ConfigView"][];
+        };
+        /**
+         * ConfigView
+         * @description A config as the config routes return it, including whether it is a role.
+         */
+        ConfigView: {
+            /**
+             * Id
+             * @description Stable id. Node selections store this, not the model name.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Label shown to the user.
+             */
+            name: string;
+            /**
+             * Model
+             * @description OpenRouter model id, such as anthropic/claude-sonnet-5.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description Sampling temperature, from 0 to 2 inclusive. Null means the provider default.
+             */
+            temperature: number | null;
+            /**
+             * Reasoning Effort
+             * @description OpenRouter reasoning effort: minimal, low, medium, high, xhigh, or max. Null means no reasoning parameter is sent.
+             */
+            reasoning_effort: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+            /**
+             * Max Tokens
+             * @description Cap on output tokens. Null means no cap. When set, it is at least 1.
+             */
+            max_tokens: number | null;
+            /**
+             * System Prompt Prefix
+             * @description Standing text for every call that uses this config. Empty means no prefix.
+             */
+            system_prompt_prefix: string;
+            /**
+             * Is Role
+             * @description True for the four roles. Deleting a role restores its seed; deleting any other config removes it.
+             */
+            is_role: boolean;
         };
         /** ConflictResponse */
         ConflictResponse: {
@@ -1489,6 +1759,28 @@ export interface components {
             stretches: components["schemas"]["InForceStretch"][];
         };
         /**
+         * KeyState
+         * @description Whether the acting user has an API key stored. Never the key.
+         */
+        KeyState: {
+            /**
+             * Set
+             * @description True when an API key is stored for the acting user. The key itself is never returned.
+             */
+            set: boolean;
+        };
+        /**
+         * KeyUpdate
+         * @description `PUT /key`. The key is stored and never echoed.
+         */
+        KeyUpdate: {
+            /**
+             * Key
+             * @description The acting user's OpenRouter API key. Whitespace around it is removed, and it must then be non-empty. It is stored and is never returned, logged, or repeated in an error.
+             */
+            key: string;
+        };
+        /**
          * KindCounts
          * @description How many records of each kind the story holds.
          */
@@ -1523,6 +1815,65 @@ export interface components {
              * @description How many Arcs the story holds.
              */
             arc: number;
+        };
+        /**
+         * ModelCatalogView
+         * @description `GET /models`.
+         */
+        ModelCatalogView: {
+            /**
+             * Models
+             * @description The catalog, each model's id and display name, sorted by name.
+             */
+            models: components["schemas"]["CatalogModelView"][];
+            /**
+             * Fetched At
+             * Format: date-time
+             * @description When the service fetched this list from OpenRouter, in UTC.
+             */
+            fetched_at: string;
+        };
+        /**
+         * ModelConfig
+         * @description One model config. Node selections store `id`, not the model name.
+         */
+        ModelConfig: {
+            /**
+             * Id
+             * @description Stable id. Node selections store this, not the model name. 1 to 64 characters: lowercase letters, digits, '-' and '_', starting with a letter or a digit. nodes, export, and import are reserved.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Label shown to the user.
+             */
+            name: string;
+            /**
+             * Model
+             * @description OpenRouter model id, such as anthropic/claude-sonnet-5.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description Sampling temperature, from 0 to 2 inclusive. Null or omitted means the provider default.
+             */
+            temperature?: number | null;
+            /**
+             * Reasoning Effort
+             * @description OpenRouter reasoning effort: minimal, low, medium, high, xhigh, or max. Null or omitted means no reasoning parameter is sent.
+             */
+            reasoning_effort?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+            /**
+             * Max Tokens
+             * @description Cap on output tokens. Null or omitted means no cap. When set, it is at least 1.
+             */
+            max_tokens?: number | null;
+            /**
+             * System Prompt Prefix
+             * @description Standing text for every call that uses this config. Empty means no prefix.
+             * @default
+             */
+            system_prompt_prefix: string;
         };
         /**
          * NamedBy
@@ -1745,6 +2096,59 @@ export interface components {
              * @description The revision the next update or delete of this record must carry.
              */
             revision: number;
+        };
+        /**
+         * NodeList
+         * @description `GET /configs/nodes`.
+         */
+        NodeList: {
+            /**
+             * Nodes
+             * @description The registered nodes, in registry order.
+             */
+            nodes: components["schemas"]["NodeView"][];
+        };
+        /**
+         * NodeSelection
+         * @description `PUT /configs/nodes/{node_id}`.
+         */
+        NodeSelection: {
+            /**
+             * Config Id
+             * @description The config this node should use.
+             */
+            config_id: string;
+        };
+        /**
+         * NodeView
+         * @description One registered node and the config the acting user resolves it to.
+         */
+        NodeView: {
+            /**
+             * Node Id
+             * @description Stable id stored in the selections map.
+             */
+            node_id: string;
+            /**
+             * Label
+             * @description Name shown to the user.
+             */
+            label: string;
+            /**
+             * Description
+             * @description One sentence on what the node does, shown with the selector.
+             */
+            description: string;
+            /**
+             * Default Config Id
+             * @description Role used when the user has no selection for this node.
+             */
+            default_config_id: string;
+            /**
+             * Config Id
+             * @description The config this node resolves to for the acting user.
+             */
+            config_id: string;
         };
         /**
          * OrderFromOther
@@ -3403,6 +3807,473 @@ export interface operations {
                 };
             };
             /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_configs_api_configs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigList"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_nodes_api_configs_nodes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeList"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    select_node_api_configs_nodes__node_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The registered node's id, such as chat or judge. */
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeSelection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeView"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The node is not registered, or the document has no config with that id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    export_configs_api_configs_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigDocument"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    import_configs_api_configs_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigDocument"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_config_api_configs__config_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The config's id. 1 to 64 characters: lowercase letters, digits, '-' and '_', starting with a letter or a digit. nodes, export, and import are reserved. */
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigView"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No config with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    save_config_route_api_configs__config_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The config's id. 1 to 64 characters: lowercase letters, digits, '-' and '_', starting with a letter or a digit. nodes, export, and import are reserved. */
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigView"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_config_route_api_configs__config_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The config's id. 1 to 64 characters: lowercase letters, digits, '-' and '_', starting with a letter or a digit. nodes, export, and import are reserved. */
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No config with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_key_api_key_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyState"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    put_key_api_key_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyState"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_key_api_key_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyState"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_models_api_models_get: {
+        parameters: {
+            query?: {
+                /** @description When true, fetch the catalog from OpenRouter again. When false or omitted, return the list kept in the process. */
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalogView"];
+                };
+            };
+            /** @description refresh is not a boolean */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The model catalog could not be fetched. A list fetched earlier is kept. */
             503: {
                 headers: {
                     [name: string]: unknown;

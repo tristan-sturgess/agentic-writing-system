@@ -1,6 +1,8 @@
-"""Async SQLAlchemy engine for the application database."""
+"""Async SQLAlchemy engines for the local SQLite files."""
 
 from __future__ import annotations
+
+from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.engine import Connection
@@ -11,8 +13,8 @@ from agentic_writing_system.settings import Settings
 _BEGIN_OPTION = "sqlite_begin"
 
 
-def create_app_engine(settings: Settings) -> AsyncEngine:
-    """Open `settings.app_db_path` in WAL mode with a busy timeout.
+def create_sqlite_engine(path: Path) -> AsyncEngine:
+    """Open a SQLite file in WAL mode with a busy timeout.
 
     A transaction on this engine starts with `BEGIN IMMEDIATE`, so a store that
     reads rows and then writes them holds the write lock from its first read. A
@@ -20,7 +22,7 @@ def create_app_engine(settings: Settings) -> AsyncEngine:
     when a second writer got in between. Reads that never write use
     `read_only(engine)` and do not take the write lock.
     """
-    url = f"sqlite+aiosqlite:///{settings.app_db_path.as_posix()}"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
     engine = create_async_engine(url)
 
     @event.listens_for(engine.sync_engine, "connect")
@@ -39,6 +41,11 @@ def create_app_engine(settings: Settings) -> AsyncEngine:
         conn.exec_driver_sql(f"BEGIN {mode}")
 
     return engine
+
+
+def create_app_engine(settings: Settings) -> AsyncEngine:
+    """Open the application database. See `create_sqlite_engine`."""
+    return create_sqlite_engine(settings.app_db_path)
 
 
 def read_only(engine: AsyncEngine) -> AsyncEngine:

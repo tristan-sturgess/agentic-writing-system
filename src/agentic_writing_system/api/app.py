@@ -7,15 +7,22 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
+import httpx
 from fastapi import FastAPI
 
+from agentic_writing_system.api.configs import router as configs_router
 from agentic_writing_system.api.errors import register_error_handlers
 from agentic_writing_system.api.frontend import frontend_route
+from agentic_writing_system.api.key import router as key_router
+from agentic_writing_system.api.models import router as models_router
 from agentic_writing_system.api.stories import router as stories_router
 from agentic_writing_system.api.users import LocalUserResolver
+from agentic_writing_system.model_configuration.catalog import ModelCatalog
 from agentic_writing_system.settings import Settings
-from agentic_writing_system.stores.engine import create_app_engine
+from agentic_writing_system.stores.engine import create_app_engine, create_sqlite_engine
 from agentic_writing_system.stores.migrate import run_migrations
+from agentic_writing_system.stores.sql_config_store import SqlConfigStore
+from agentic_writing_system.stores.sql_secrets_store import SqlSecretsStore
 from agentic_writing_system.stores.sql_story_store import SqlStoryStore
 from agentic_writing_system.stores.users import LOCAL_USER_ID, SqlUserStore
 
@@ -48,7 +55,11 @@ class _App(FastAPI):
         return document
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    catalog_transport: httpx.AsyncBaseTransport | None = None,
+) -> FastAPI:
     if settings is None:
         settings = Settings.from_env()
     if settings.install != "local":
@@ -64,14 +75,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_settings: Settings = app.state.settings
         await asyncio.to_thread(run_migrations, app_settings)
         engine = create_app_engine(app_settings)
-        await SqlUserStore(engine).ensure_user(LOCAL_USER_ID)
-        app.state.engine = engine
-        app.state.story_store = SqlStoryStore(engine)
-        app.state.user_resolver = LocalUserResolver()
+        secrets_engine = create_sqlite_engine(app_settings.secrets_db_path)
         try:
+            await SqlUserStore(engine).ensure_user(LOCAL_USER_ID)
+            app.state.engine = engine
+            app.state.secrets_engine = secrets_engine
+            app.state.story_store = SqlStoryStore(engine)
+            app.state.config_store = SqlConfigStore(engine)
+            app.state.secrets_store = SqlSecretsStore(secrets_engine)
+            app.state.catalog = ModelCatalog(transport=catalog_transport)
+            app.state.user_resolver = LocalUserResolver()
             yield
         finally:
             await engine.dispose()
+            await secrets_engine.dispose()
 
     app = _App(
         title="Agentic Writing System",
@@ -83,5 +100,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     register_error_handlers(app)
     app.include_router(stories_router, prefix="/api")
+    app.include_router(configs_router, prefix="/api")
+    app.include_router(key_router, prefix="/api")
+    app.include_router(models_router, prefix="/api")
     app.router.routes.append(frontend_route(settings.frontend_dir))
     return app

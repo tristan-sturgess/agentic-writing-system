@@ -59,6 +59,14 @@ records = Table(
     UniqueConstraint("story_id", "record_id", name="uq_records_story_record"),
 )
 
+config_documents = Table(
+    "config_documents",
+    metadata,
+    Column("user_id", Text, ForeignKey("users.user_id"), primary_key=True),
+    Column("document", JSON, nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
 commits = Table(
     "commits",
     metadata,
@@ -80,4 +88,11 @@ commits = Table(
     Column("changes", JSON, nullable=False),
 )
 
-__all__ = ["commits", "metadata", "records", "stories", "users"]
+__all__ = [
+    "commits",
+    "config_documents",
+    "metadata",
+    "records",
+    "stories",
+    "users",
+]
