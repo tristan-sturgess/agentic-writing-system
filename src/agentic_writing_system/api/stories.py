@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from agentic_writing_system.api.chat_schemas import RunningTurn
 from agentic_writing_system.api.errors import (
     BAD_REQUEST,
     NOT_FOUND,
@@ -411,14 +412,37 @@ def _reject(loc: str, message: str, value: object) -> NoReturn:
 
 
 @router.delete(
-    "/{story_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND
+    "/{story_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **NOT_FOUND,
+        status.HTTP_409_CONFLICT: {
+            "model": RunningTurn,
+            "description": "A turn is already running on a conversation of this story",
+        },
+    },
 )
 async def delete_story(
     story_id: StoryId,
+    request: Request,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> Response:
+    conversations = await request.app.state.conversation_store.list_for_story(
+        user_id, story_id
+    )
+    # The check and the delete are not one transaction. A turn can start
+    # between them, and this delete does not see it.
+    running = next((row for row in conversations if row.turn_status == "running"), None)
+    if running is not None and running.turn_id is not None:
+        body = RunningTurn(detail="A turn is already running.", turn_id=running.turn_id)
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT, content=body.model_dump(mode="json")
+        )
     await store.delete(user_id, story_id)
+    checkpointer = request.app.state.checkpointer
+    for conversation in conversations:
+        await checkpointer.adelete_thread(conversation.conversation_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

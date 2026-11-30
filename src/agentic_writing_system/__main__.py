@@ -38,6 +38,7 @@ from agentic_writing_system.agents.binding import (
     openrouter_chat_model,
 )
 from agentic_writing_system.agents.context import AgentContext
+from agentic_writing_system.agents.stop import TurnControl
 from agentic_writing_system.agents.story_tools.history import history_summary
 from agentic_writing_system.api.app import create_app
 from agentic_writing_system.call_log.instance import new_instance_id
@@ -74,7 +75,7 @@ def main(
 
     `chat_model_factory` is the test seam for `call` and `chat`.
     `recursion_limit` is the test seam for a chat turn that must hit the
-    limit quickly. The command itself uses 80.
+    limit quickly. The command itself uses ``RECURSION_LIMIT``.
     """
     parser = argparse.ArgumentParser(prog="agentic_writing_system")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -243,8 +244,11 @@ async def _run_chat(
         run_id = uuid4()
         failure: str | None = None
         limited = False
+        # The stop check closes the thread at the limit, so the stream returns.
+        # GraphRecursionError is only the case where that close did not run.
+        control = TurnControl(None, LOCAL_USER_ID)
         async with open_checkpointer(settings.checkpoints_db_path) as checkpointer:
-            agent = build_chat_agent(binding, story_store, checkpointer)
+            agent = build_chat_agent(binding, story_store, checkpointer, control)
             try:
                 await _stream_turn(
                     agent,
@@ -260,6 +264,8 @@ async def _run_chat(
                 limited = True
             except Exception as exc:  # noqa: BLE001 - a turn reports any failure as one line
                 failure = f"{type(exc).__name__}: {exc}"
+        if control.ended_by == "recursion_limit":
+            limited = True
         await _emit_closing(
             story_store,
             call_log,

@@ -6,8 +6,10 @@ not print and does not read the command line.
 """
 
 from agentic_writing_system.agents.arc_chat.agent import (
+    CHAT_ROUNDS,
     NODE_ID,
     RECURSION_LIMIT,
+    SUPERSTEPS_PER_ROUND,
     WORKFLOW,
     build_chat_agent,
     turn_config,
@@ -15,8 +17,10 @@ from agentic_writing_system.agents.arc_chat.agent import (
 )
 
 __all__ = [
+    "CHAT_ROUNDS",
     "NODE_ID",
     "RECURSION_LIMIT",
+    "SUPERSTEPS_PER_ROUND",
     "WORKFLOW",
     "build_chat_agent",
     "turn_config",

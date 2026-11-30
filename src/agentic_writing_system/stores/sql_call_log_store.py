@@ -211,6 +211,11 @@ class SqlCallLogStore:
         self._sync_reads = read_only(self._sync_engine)
         self._async_reads = read_only(self._async_engine)
 
+    async def aclose(self) -> None:
+        """Dispose both engines. The lifespan calls this on shutdown."""
+        await self._async_engine.dispose()
+        self._sync_engine.dispose()
+
     def start(self, record: ModelCallRecord) -> None:
         self._run(lambda conn: conn.execute(_INSERT, _values(record)))
 

@@ -120,7 +120,7 @@ class CallLogMiddleware(AgentMiddleware[Any, Any, Any]):
                 clock,
                 status="error",
                 result=None,
-                error=_exception_text(exc),
+                error=exception_text(exc),
             )
             raise
         status, value, error = _tool_outcome(result)
@@ -145,7 +145,7 @@ class CallLogMiddleware(AgentMiddleware[Any, Any, Any]):
                 clock,
                 status="error",
                 result=None,
-                error=_exception_text(exc),
+                error=exception_text(exc),
             )
             raise
         status, value, error = _tool_outcome(result)
@@ -202,7 +202,7 @@ class CallLogMiddleware(AgentMiddleware[Any, Any, Any]):
                 "structured_response": None,
                 "usage": None,
                 "response_metadata": None,
-                "error": _exception_text(exc),
+                "error": exception_text(exc),
             }
         )
 
@@ -336,7 +336,7 @@ def _role(kind: str) -> str:
     return _ROLES.get(kind, kind)
 
 
-def _exception_text(exc: BaseException) -> str:
+def exception_text(exc: BaseException) -> str:
     """`Type: text`, or just the type when the exception has no text."""
     text = str(exc)
     name = type(exc).__name__

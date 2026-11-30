@@ -7,7 +7,13 @@ from pathlib import Path
 
 import pytest
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 
 from agentic_writing_system.__main__ import main
 from agentic_writing_system.agents.arc_chat.prompt import ARC_CHAT_PROMPT
@@ -19,6 +25,7 @@ from agentic_writing_system.call_log.records import (
 )
 from agentic_writing_system.model_configuration.configs import ModelConfig, seed_for
 from agentic_writing_system.settings import Settings
+from agentic_writing_system.stores.checkpointer import open_checkpointer
 from agentic_writing_system.stores.engine import create_app_engine, create_sqlite_engine
 from agentic_writing_system.stores.migrate import run_migrations
 from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
@@ -272,14 +279,45 @@ def test_the_recursion_limit_ends_a_turn_that_never_stops(
         main(
             ["chat", story_id, "Keep reading."],
             chat_model_factory=_factory(model),
-            recursion_limit=6,
+            recursion_limit=8,
         )
     assert caught.value.code == 1
     captured = capsys.readouterr()
     assert "Traceback" not in captured.out
     assert "Traceback" not in captured.err
+    assert "GraphRecursionError" not in captured.out
+    assert "GraphRecursionError" not in captured.err
     assert "The recursion limit ended the turn." in captured.out.splitlines()
     assert "create entity entity_mara Mara" in captured.out
+    messages = asyncio.run(_thread(data, _labeled(captured.out, "conversation")))
+    assert _unanswered(messages) == []
+
+
+def _unanswered(messages: list[BaseMessage]) -> list[str]:
+    pending: list[str] = []
+    for message in messages:
+        if isinstance(message, AIMessage):
+            pending.extend(
+                call_id
+                for call in message.tool_calls
+                if isinstance(call_id := call.get("id"), str)
+            )
+        elif isinstance(message, ToolMessage) and message.tool_call_id in pending:
+            pending.remove(message.tool_call_id)
+    return pending
+
+
+async def _thread(data: Path, conversation_id: str) -> list[BaseMessage]:
+    settings = Settings(data_dir=data, frontend_dir=data / "frontend", install="local")
+    async with open_checkpointer(settings.checkpoints_db_path) as checkpointer:
+        saved = await checkpointer.aget_tuple(
+            {"configurable": {"thread_id": conversation_id}}
+        )
+    assert saved is not None
+    values = saved.checkpoint.get("channel_values", {})
+    messages = values.get("messages") if isinstance(values, dict) else None
+    assert isinstance(messages, list)
+    return [message for message in messages if isinstance(message, BaseMessage)]
 
 
 def _labeled(output: str, label: str) -> str:

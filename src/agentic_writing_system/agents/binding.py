@@ -14,6 +14,7 @@ from typing import Any, cast
 import httpx
 import openrouter
 from langchain.agents import create_agent
+from langchain.agents.middleware.types import AgentMiddleware
 from langchain.agents.structured_output import ResponseFormat
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import BaseTool
@@ -157,21 +158,29 @@ class ModelBinding:
         tools: Sequence[BaseTool] = (),
         response_format: ResponseSchema = None,
         checkpointer: Checkpointer | None = None,
+        stop_check: AgentMiddleware[Any, Any, Any] | None = None,
     ) -> CompiledStateGraph[Any, AgentContext, Any, Any]:
         """The agent for this node: base prompt, tools, prefix, retry, and log.
 
         Every agent in this codebase is built here. The prefix middleware is
-        first, the retry middleware is second, and the call log is last, so
-        each attempt is its own record.
+        first and the call log is last, so each attempt is its own record.
+        When a caller supplies a stop check, it sits between the prefix and
+        the retry. The chat graph always supplies one. The `call` command has
+        no tools and passes none, and its list is the prefix, the retry, and
+        the call log.
         """
         # `create_agent` overloads on `response_format`, and the middleware
         # list is generic over the context type. The values are what the
         # overloads describe; the casts keep that one call type-checkable.
-        middleware: Any = [
-            PrefixMiddleware(self.config.system_prompt_prefix),
-            model_retry_middleware(initial_delay=self._retry_initial_delay),
-            CallLogMiddleware(self._call_log, self._instance_id, self.config),
-        ]
+        middleware: list[Any] = [PrefixMiddleware(self.config.system_prompt_prefix)]
+        if stop_check is not None:
+            middleware.append(stop_check)
+        middleware.append(
+            model_retry_middleware(initial_delay=self._retry_initial_delay)
+        )
+        middleware.append(
+            CallLogMiddleware(self._call_log, self._instance_id, self.config)
+        )
         return cast(
             "CompiledStateGraph[Any, AgentContext, Any, Any]",
             create_agent(

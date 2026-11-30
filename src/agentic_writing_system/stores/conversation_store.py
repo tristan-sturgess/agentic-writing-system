@@ -2,15 +2,36 @@
 
 A conversation row is the scope the checkpointer does not have: who owns the
 thread, and which story it belongs to. The conversation id is the LangGraph
-``thread_id``. Deleting a thread, and listing every conversation, are not
-this store's.
+``thread_id``. Deleting the thread is the caller's: this store deletes the row,
+and the turns go with it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Literal, Protocol
+
+type ConversationTurnStatus = Literal["running", "success", "error", "cancelled"]
+
+
+class ConversationBusyError(Exception):
+    """The conversation has a turn at `running`, so it cannot be deleted.
+
+    `turn_id` is that turn.
+    """
+
+    def __init__(self, turn_id: str) -> None:
+        self.turn_id = turn_id
+        super().__init__(f"Turn {turn_id} is running.")
+
+
+class ConversationNotFoundError(Exception):
+    """No conversation row for this user with this id."""
+
+    def __init__(self, conversation_id: str) -> None:
+        self.conversation_id = conversation_id
+        super().__init__(f"Conversation {conversation_id} was not found.")
 
 
 @dataclass(frozen=True)
@@ -23,12 +44,25 @@ class Conversation:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class ConversationSummary:
+    """A conversation and the latest turn on it, if it has one."""
+
+    conversation_id: str
+    user_id: str
+    story_id: str
+    created_at: datetime
+    turn_id: str | None
+    turn_status: ConversationTurnStatus | None
+
+
 class ConversationStore(Protocol):
-    """Three operations. Every one takes the acting user's id.
+    """Every operation takes the acting user's id.
 
     `create` raises `StoryNotFoundError` for a story the acting user does not
     own, the same signal as a missing story. `get` and `latest` return none
-    when this user has no such row. Any operation may raise `StoreBusyError`.
+    when this user has no such row. `delete` raises `ConversationBusyError`
+    when a turn is `running`. Any operation may raise `StoreBusyError`.
     """
 
     async def create(self, user_id: str, story_id: str) -> Conversation:
@@ -40,5 +74,28 @@ class ConversationStore(Protocol):
         ...
 
     async def latest(self, user_id: str, story_id: str) -> Conversation | None:
-        """The newest conversation this user has on the story, or none."""
+        """The newest conversation this user has on the story, or none.
+
+        Equal `created_at` breaks by `conversation_id`, descending, so the
+        choice does not depend on row order.
+        """
+        ...
+
+    async def list_for_story(
+        self, user_id: str, story_id: str
+    ) -> list[ConversationSummary]:
+        """This user's conversations on the story, newest first.
+
+        The order matches `latest`. Each row carries the latest turn's id and
+        status, or none when the conversation has no turn. The latest turn
+        breaks equal `started_at` by `turn_id`, descending.
+        """
+        ...
+
+    async def delete(self, user_id: str, conversation_id: str) -> bool:
+        """Delete the row. Its turns cascade. False when it is not theirs.
+
+        A `running` turn raises `ConversationBusyError` and deletes nothing.
+        The check and the delete are one transaction.
+        """
         ...

@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 from fastapi import FastAPI
 
+from agentic_writing_system.agents.binding import ChatModelFactory, ModelBindings
 from agentic_writing_system.api.configs import router as configs_router
 from agentic_writing_system.api.errors import register_error_handlers
 from agentic_writing_system.api.frontend import frontend_route
@@ -17,14 +18,20 @@ from agentic_writing_system.api.key import router as key_router
 from agentic_writing_system.api.models import router as models_router
 from agentic_writing_system.api.stories import router as stories_router
 from agentic_writing_system.api.users import LocalUserResolver
+from agentic_writing_system.call_log.instance import new_instance_id
 from agentic_writing_system.model_configuration.catalog import ModelCatalog
 from agentic_writing_system.settings import Settings
+from agentic_writing_system.stores.checkpointer import open_checkpointer
 from agentic_writing_system.stores.engine import create_app_engine, create_sqlite_engine
 from agentic_writing_system.stores.migrate import run_migrations
+from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_config_store import SqlConfigStore
+from agentic_writing_system.stores.sql_conversation_store import SqlConversationStore
 from agentic_writing_system.stores.sql_secrets_store import SqlSecretsStore
 from agentic_writing_system.stores.sql_story_store import SqlStoryStore
+from agentic_writing_system.stores.sql_turn_store import SqlTurnStore
 from agentic_writing_system.stores.users import LOCAL_USER_ID, SqlUserStore
+from agentic_writing_system.turns.buffer import TurnBuffers
 
 _AUTOMATIC_422 = "#/components/schemas/HTTPValidationError"
 
@@ -55,10 +62,41 @@ class _App(FastAPI):
         return document
 
 
+def _bindings(
+    app: FastAPI,
+    call_log: SqlCallLogStore,
+    *,
+    chat_model_factory: ChatModelFactory | None,
+    retry_initial_delay: float,
+) -> ModelBindings:
+    kwargs: dict[str, Any] = {"retry_initial_delay": retry_initial_delay}
+    if chat_model_factory is not None:
+        kwargs["chat_model_factory"] = chat_model_factory
+    return ModelBindings(
+        app.state.config_store,
+        app.state.secrets_store,
+        call_log,
+        app.state.instance_id,
+        **kwargs,
+    )
+
+
+async def _stop_turns(tasks: set[asyncio.Task[None]]) -> None:
+    """Cancel turns still running. The stores are still open. There is no grace yet."""
+    pending = [task for task in list(tasks) if not task.done()]
+    for task in pending:
+        task.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     catalog_transport: httpx.AsyncBaseTransport | None = None,
+    chat_model_factory: ChatModelFactory | None = None,
+    retry_initial_delay: float = 1.0,
+    buffer_grace_seconds: float = 30.0,
 ) -> FastAPI:
     if settings is None:
         settings = Settings.from_env()
@@ -76,6 +114,7 @@ def create_app(
         await asyncio.to_thread(run_migrations, app_settings)
         engine = create_app_engine(app_settings)
         secrets_engine = create_sqlite_engine(app_settings.secrets_db_path)
+        call_log = SqlCallLogStore(app_settings.call_log_db_path)
         try:
             await SqlUserStore(engine).ensure_user(LOCAL_USER_ID)
             app.state.engine = engine
@@ -83,10 +122,32 @@ def create_app(
             app.state.story_store = SqlStoryStore(engine)
             app.state.config_store = SqlConfigStore(engine)
             app.state.secrets_store = SqlSecretsStore(secrets_engine)
+            app.state.conversation_store = SqlConversationStore(engine)
+            app.state.turn_store = SqlTurnStore(engine)
+            app.state.call_log = call_log
+            app.state.instance_id = new_instance_id()
+            app.state.bindings = _bindings(
+                app,
+                call_log,
+                chat_model_factory=chat_model_factory,
+                retry_initial_delay=retry_initial_delay,
+            )
             app.state.catalog = ModelCatalog(transport=catalog_transport)
             app.state.user_resolver = LocalUserResolver()
-            yield
+            app.state.turn_tasks = set()
+            app.state.turn_buffers = TurnBuffers(buffer_grace_seconds)
+            async with open_checkpointer(app_settings.checkpoints_db_path) as saver:
+                app.state.checkpointer = saver
+                try:
+                    yield
+                finally:
+                    await _stop_turns(app.state.turn_tasks)
+                    await app.state.turn_buffers.aclose()
         finally:
+            await call_log.aclose()
+            turn_store = getattr(app.state, "turn_store", None)
+            if turn_store is not None:
+                turn_store.close()
             await engine.dispose()
             await secrets_engine.dispose()
 
@@ -99,7 +160,12 @@ def create_app(
     )
     app.state.settings = settings
     register_error_handlers(app)
+    # Imported here so loading the API package does not cycle through the
+    # story tools, which import the API schemas.
+    from agentic_writing_system.api.chat import router as chat_router
+
     app.include_router(stories_router, prefix="/api")
+    app.include_router(chat_router, prefix="/api")
     app.include_router(configs_router, prefix="/api")
     app.include_router(key_router, prefix="/api")
     app.include_router(models_router, prefix="/api")
