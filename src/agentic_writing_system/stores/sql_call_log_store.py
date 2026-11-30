@@ -14,7 +14,7 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -24,8 +24,12 @@ from sqlalchemy import (
     MetaData,
     Table,
     Text,
+    and_,
     bindparam,
+    delete,
+    func,
     insert,
+    or_,
     select,
     update,
 )
@@ -41,6 +45,7 @@ from agentic_writing_system.call_log.records import (
     CallOutcome,
     CallRecord,
     CallRecords,
+    ListCursor,
     ModelCallRecord,
     ToolCallRecord,
     apply_outcome,
@@ -239,7 +244,10 @@ def _read_document(raw: object) -> CallRecord | None:
 
 
 def _list_statement(
-    user_id: str, filters: CallLogFilters | None, limit: int | None
+    user_id: str,
+    filters: CallLogFilters | None,
+    limit: int | None,
+    before: ListCursor | None,
 ) -> Select[Any]:
     statement = select(calls.c.record).where(calls.c.user_id == user_id)
     if filters is not None:
@@ -247,10 +255,69 @@ def _list_statement(
             value = getattr(filters, name)
             if value is not None:
                 statement = statement.where(column == value)
+    if before is not None:
+        # Strictly older than the last row of the previous page. `call_id`
+        # descending matches the order, so a tie in `started_at` continues.
+        statement = statement.where(
+            or_(
+                calls.c.started_at < before.started_at,
+                and_(
+                    calls.c.started_at == before.started_at,
+                    calls.c.call_id < before.call_id,
+                ),
+            )
+        )
     statement = statement.order_by(calls.c.started_at.desc(), calls.c.call_id.desc())
     if limit is not None:
         statement = statement.limit(limit)
     return statement
+
+
+def _delete_calls(
+    user_id: str | None,
+    excluding: Collection[str],
+    live_instance_ids: Collection[str],
+    older_than: datetime | None,
+) -> Any:
+    """Rows the retention routine removes.
+
+    `instance_id` is not a column. It lives in the record document, which is
+    why a live running call is recognized with `json_extract`. An empty
+    exclusion set is not a `NOT IN ()`: that would keep every row.
+    """
+    conditions: list[Any] = []
+    if user_id is not None:
+        conditions.append(calls.c.user_id == user_id)
+    if excluding:
+        kept = list(excluding)
+        conditions.append(calls.c.call_id.not_in(kept))
+        conditions.append(calls.c.parent_call_id.not_in(kept))
+    if live_instance_ids:
+        instance = func.json_extract(calls.c.record, "$.instance_id")
+        conditions.append(
+            or_(
+                calls.c.status != "running",
+                instance.is_(None),
+                instance.not_in(list(live_instance_ids)),
+            )
+        )
+    if older_than is not None:
+        conditions.append(calls.c.started_at < _iso(older_than))
+    statement = delete(calls)
+    if conditions:
+        statement = statement.where(*conditions)
+    return statement
+
+
+def _delete_heartbeats(older_than: datetime) -> Any:
+    return delete(heartbeats).where(heartbeats.c.beat_at < _iso(older_than))
+
+
+def _removed(result: Any) -> int:
+    count = result.rowcount
+    if isinstance(count, int) and count >= 0:
+        return count
+    return 0
 
 
 def _merged(raw: object, call_id: str, outcome: CallOutcome) -> CallRecord:
@@ -354,8 +421,9 @@ class SqlCallLogStore:
         filters: CallLogFilters | None = None,
         *,
         limit: int | None = None,
+        before: ListCursor | None = None,
     ) -> CallRecords:
-        statement = _list_statement(user_id, filters, limit)
+        statement = _list_statement(user_id, filters, limit, before)
 
         def op(conn: Connection) -> list[object]:
             return list(conn.execute(statement).scalars())
@@ -368,13 +436,62 @@ class SqlCallLogStore:
         filters: CallLogFilters | None = None,
         *,
         limit: int | None = None,
+        before: ListCursor | None = None,
     ) -> CallRecords:
-        statement = _list_statement(user_id, filters, limit)
+        statement = _list_statement(user_id, filters, limit, before)
 
         async def op(conn: Any) -> list[object]:
             return list((await conn.execute(statement)).scalars())
 
         return _records(await self._arun(op, reads=True))
+
+    def delete(
+        self,
+        user_id: str | None,
+        excluding: Collection[str],
+        live_instance_ids: Collection[str],
+        older_than: datetime | None = None,
+    ) -> int:
+        """Remove records and return how many were removed."""
+        statement = _delete_calls(user_id, excluding, live_instance_ids, older_than)
+
+        def op(conn: Connection) -> int:
+            return _removed(conn.execute(statement))
+
+        return int(self._run(op))
+
+    async def adelete(
+        self,
+        user_id: str | None,
+        excluding: Collection[str],
+        live_instance_ids: Collection[str],
+        older_than: datetime | None = None,
+    ) -> int:
+        """Remove records and return how many were removed."""
+        statement = _delete_calls(user_id, excluding, live_instance_ids, older_than)
+
+        async def op(conn: Any) -> int:
+            return _removed(await conn.execute(statement))
+
+        return int(await self._arun(op))
+
+    def delete_heartbeats(self, *, older_than: datetime) -> int:
+        """Remove heartbeat rows whose beat is strictly older than `older_than`."""
+        statement = _delete_heartbeats(older_than)
+
+        def op(conn: Connection) -> int:
+            return _removed(conn.execute(statement))
+
+        return int(self._run(op))
+
+    async def adelete_heartbeats(self, *, older_than: datetime) -> int:
+        """Remove heartbeat rows whose beat is strictly older than `older_than`."""
+        statement = _delete_heartbeats(older_than)
+
+        async def op(conn: Any) -> int:
+            return _removed(await conn.execute(statement))
+
+        return int(await self._arun(op))
 
     def beat(
         self, instance_id: str, *, started_at: datetime, beat_at: datetime

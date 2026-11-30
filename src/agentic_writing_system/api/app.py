@@ -12,6 +12,7 @@ import httpx
 from fastapi import FastAPI
 
 from agentic_writing_system.agents.binding import ChatModelFactory, ModelBindings
+from agentic_writing_system.api.calls import router as calls_router
 from agentic_writing_system.api.configs import router as configs_router
 from agentic_writing_system.api.errors import register_error_handlers
 from agentic_writing_system.api.frontend import frontend_route
@@ -21,6 +22,7 @@ from agentic_writing_system.api.stories import router as stories_router
 from agentic_writing_system.api.users import LocalUserResolver
 from agentic_writing_system.call_log.heartbeat import Heartbeat
 from agentic_writing_system.call_log.instance import new_instance_id
+from agentic_writing_system.call_log.retention import Retention
 from agentic_writing_system.model_configuration.catalog import ModelCatalog
 from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.checkpointer import open_checkpointer
@@ -43,6 +45,7 @@ _AUTOMATIC_422 = "#/components/schemas/HTTPValidationError"
 # `running`, which reads as interrupted once the heartbeat goes stale.
 _SHUTDOWN_GRACE_SECONDS = 3.0
 _HEARTBEAT_INTERVAL_SECONDS = 30.0
+_RETENTION_INTERVAL_SECONDS = 86_400.0
 
 
 class _App(FastAPI):
@@ -123,6 +126,7 @@ def create_app(
     retry_initial_delay: float = 1.0,
     buffer_grace_seconds: float = 30.0,
     heartbeat_interval_seconds: float = _HEARTBEAT_INTERVAL_SECONDS,
+    retention_interval_seconds: float = _RETENTION_INTERVAL_SECONDS,
     shutdown_grace_seconds: float = _SHUTDOWN_GRACE_SECONDS,
 ) -> FastAPI:
     if settings is None:
@@ -172,6 +176,13 @@ def create_app(
             heartbeat_task = asyncio.create_task(heartbeat.run(), name="heartbeat")
             app.state.heartbeat_task = heartbeat_task
             await heartbeat.started.wait()
+            # After the first beat, so this process's heartbeat exists before
+            # the pass deletes rows older than a day.
+            retention = Retention(call_log, interval=retention_interval_seconds)
+            app.state.retention = retention
+            retention_task = asyncio.create_task(retention.run(), name="retention")
+            app.state.retention_task = retention_task
+            await retention.started.wait()
             async with open_checkpointer(app_settings.checkpoints_db_path) as saver:
                 app.state.checkpointer = saver
                 try:
@@ -179,7 +190,10 @@ def create_app(
                 finally:
                     await _shutdown_turns(app, shutdown_grace_seconds)
                     heartbeat_task.cancel()
-                    await asyncio.gather(heartbeat_task, return_exceptions=True)
+                    retention_task.cancel()
+                    await asyncio.gather(
+                        heartbeat_task, retention_task, return_exceptions=True
+                    )
                     await app.state.turn_buffers.aclose()
         finally:
             await call_log.aclose()
@@ -207,5 +221,6 @@ def create_app(
     app.include_router(configs_router, prefix="/api")
     app.include_router(key_router, prefix="/api")
     app.include_router(models_router, prefix="/api")
+    app.include_router(calls_router, prefix="/api")
     app.router.routes.append(frontend_route(settings.frontend_dir))
     return app

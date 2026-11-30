@@ -85,6 +85,9 @@ def test_openapi_lists_the_statuses_each_path_returns(client: TestClient) -> Non
         ("PUT", "/api/key"): ["200", "400", "503"],
         ("DELETE", "/api/key"): ["200", "503"],
         ("GET", "/api/models"): ["200", "400", "503"],
+        ("GET", "/api/calls"): ["200", "400", "503"],
+        ("GET", "/api/calls/{call_id}"): ["200", "404", "503"],
+        ("DELETE", "/api/calls"): ["200", "503"],
     }
     # The validation response FastAPI adds by itself is the one this API never sends.
     assert "HTTPValidationError" not in document["components"]["schemas"]
@@ -124,6 +127,15 @@ def test_a_story_response_requires_every_field_the_service_sends(
         "EventTimeBefore",
         "EventTimePoint",
         "UnresolvedTime",
+        "CallPage",
+        "ModelCallSummary",
+        "ToolCallSummary",
+        "ModelCallView",
+        "ToolCallView",
+        "Tokens",
+        "PromptMessageView",
+        "LoggedToolCallView",
+        "CallsDeleted",
     ):
         schema = schemas[name]
         assert sorted(schema["required"]) == sorted(schema["properties"]), name

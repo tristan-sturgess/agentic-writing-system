@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Collection
+from datetime import datetime
 from typing import Any, cast
 
 import httpx
@@ -20,6 +22,7 @@ from agentic_writing_system.call_log.records import (
     CallOutcome,
     CallRecord,
     CallRecords,
+    ListCursor,
     ModelCallRecord,
     ToolCallRecord,
 )
@@ -537,8 +540,9 @@ class _Faulty:
         filters: CallLogFilters | None = None,
         *,
         limit: int | None = None,
+        before: ListCursor | None = None,
     ) -> CallRecords:
-        return self._inner.list(user_id, filters, limit=limit)
+        return self._inner.list(user_id, filters, limit=limit, before=before)
 
     async def alist(
         self,
@@ -546,8 +550,29 @@ class _Faulty:
         filters: CallLogFilters | None = None,
         *,
         limit: int | None = None,
+        before: ListCursor | None = None,
     ) -> CallRecords:
-        return await self._inner.alist(user_id, filters, limit=limit)
+        return await self._inner.alist(user_id, filters, limit=limit, before=before)
+
+    def delete(
+        self,
+        user_id: str | None,
+        excluding: Collection[str],
+        live_instance_ids: Collection[str],
+        older_than: datetime | None = None,
+    ) -> int:
+        return self._inner.delete(user_id, excluding, live_instance_ids, older_than)
+
+    async def adelete(
+        self,
+        user_id: str | None,
+        excluding: Collection[str],
+        live_instance_ids: Collection[str],
+        older_than: datetime | None = None,
+    ) -> int:
+        return await self._inner.adelete(
+            user_id, excluding, live_instance_ids, older_than
+        )
 
 
 async def _faulty_binding(

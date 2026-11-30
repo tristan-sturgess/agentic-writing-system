@@ -7,6 +7,8 @@ has both hooks. Reads are scoped by `user_id`.
 
 from __future__ import annotations
 
+from collections.abc import Collection
+from datetime import datetime
 from typing import Protocol
 
 from agentic_writing_system.call_log.records import (
@@ -14,17 +16,19 @@ from agentic_writing_system.call_log.records import (
     CallOutcome,
     CallRecord,
     CallRecords,
+    ListCursor,
     ModelCallRecord,
     ToolCallRecord,
 )
 
 
 class CallLogStore(Protocol):
-    """`start`, `finish`, `add`, `get`, and `list`, each sync and async.
+    """`start`, `finish`, `add`, `get`, `list`, and `delete`, each sync and async.
 
     `start` inserts a running model call. `finish` updates it, and inserts the
     outcome when the id is unknown. `add` inserts a record that is already
-    finished. `get` and `list` return nothing from another user.
+    finished. `get` and `list` return nothing from another user. `delete` is
+    the persistence doc's routine; nothing else removes a record.
     """
 
     def start(self, record: ModelCallRecord) -> None:
@@ -65,8 +69,14 @@ class CallLogStore(Protocol):
         filters: CallLogFilters | None = None,
         *,
         limit: int | None = None,
+        before: ListCursor | None = None,
     ) -> CallRecords:
-        """The user's records, newest `started_at` first. A filter narrows them."""
+        """The user's records, newest `started_at` first.
+
+        A filter narrows them. `before` is the last row of the previous page,
+        and the result is strictly older than that row. `call_id` breaks ties
+        in `started_at`, descending, so the order is total.
+        """
         ...
 
     async def alist(
@@ -75,6 +85,44 @@ class CallLogStore(Protocol):
         filters: CallLogFilters | None = None,
         *,
         limit: int | None = None,
+        before: ListCursor | None = None,
     ) -> CallRecords:
-        """The user's records, newest `started_at` first. A filter narrows them."""
+        """The user's records, newest `started_at` first.
+
+        A filter narrows them. `before` is the last row of the previous page,
+        and the result is strictly older than that row. `call_id` breaks ties
+        in `started_at`, descending, so the order is total.
+        """
+        ...
+
+    def delete(
+        self,
+        user_id: str | None,
+        excluding: Collection[str],
+        live_instance_ids: Collection[str],
+        older_than: datetime | None = None,
+    ) -> int:
+        """Remove records and return how many were removed.
+
+        `user_id` none means every user. The excluded ids are kept, as is a
+        tool record whose parent is excluded, and a `running` record of a
+        live instance. `older_than` limits the delete to records that started
+        before that time.
+        """
+        ...
+
+    async def adelete(
+        self,
+        user_id: str | None,
+        excluding: Collection[str],
+        live_instance_ids: Collection[str],
+        older_than: datetime | None = None,
+    ) -> int:
+        """Remove records and return how many were removed.
+
+        `user_id` none means every user. The excluded ids are kept, as is a
+        tool record whose parent is excluded, and a `running` record of a
+        live instance. `older_than` limits the delete to records that started
+        before that time.
+        """
         ...

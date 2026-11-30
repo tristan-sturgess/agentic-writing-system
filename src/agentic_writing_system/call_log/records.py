@@ -8,6 +8,7 @@ tool error whose content is not a string is stored as JSON text.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -136,6 +137,19 @@ class CallOutcome(BaseModel):
     usage: dict[str, Any] | None = None
     response_metadata: dict[str, Any] | None = None
     error: str = ""
+
+
+@dataclass(frozen=True)
+class ListCursor:
+    """The last row of the previous page.
+
+    The next page is strictly older: an earlier `started_at`, or the same
+    `started_at` and a lesser `call_id`. The list orders both descending, so
+    this pair is a total position.
+    """
+
+    started_at: str
+    call_id: str
 
 
 class CallLogFilters(BaseModel):

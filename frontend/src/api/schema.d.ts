@@ -531,6 +531,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Calls */
+        get: operations["list_calls_api_calls_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Calls
+         * @description The acting user's uncited records. A live running call is kept.
+         */
+        delete: operations["delete_calls_api_calls_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calls/{call_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Call */
+        get: operations["get_call_api_calls__call_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -922,6 +960,35 @@ export interface components {
              * @description The point the Event does not end after. With no edge, a point that names an Event means that Event's start.
              */
             before: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
+        };
+        /**
+         * CallPage
+         * @description One page of the call list, newest first.
+         */
+        CallPage: {
+            /**
+             * Calls
+             * @description Summaries, newest started_at first. A summary has no prompt, response, arguments, or result.
+             */
+            calls: components["schemas"]["CallSummary"][];
+            /**
+             * Next Before
+             * @description Pass this back as before, with the same filters, to read the next older page. Null when no older call matches. Opaque to the client.
+             */
+            next_before: string | null;
+        };
+        CallRecordView: components["schemas"]["ModelCallView"] | components["schemas"]["ToolCallView"];
+        CallSummary: components["schemas"]["ModelCallSummary"] | components["schemas"]["ToolCallSummary"];
+        /**
+         * CallsDeleted
+         * @description How many call records the clear-log removed.
+         */
+        CallsDeleted: {
+            /**
+             * Deleted
+             * @description How many call records were removed. A cited record, a tool record whose parent is cited, and a running record of a live instance are kept.
+             */
+            deleted: number;
         };
         /**
          * CancelledData
@@ -2155,6 +2222,295 @@ export interface components {
             arc: number;
         };
         /**
+         * LoggedToolCallView
+         * @description One tool call on a message or a model response: name, arguments, and id.
+         */
+        LoggedToolCallView: {
+            /**
+             * Name
+             * @description The tool's name.
+             */
+            name: string;
+            /**
+             * Args
+             * @description The arguments the model gave this tool call.
+             */
+            args: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * @description The id the model gave this tool call.
+             */
+            id: string;
+        };
+        /**
+         * ModelCallSummary
+         * @description A model call, without its prompt or response.
+         */
+        ModelCallSummary: {
+            /**
+             * Call Id
+             * @description This record's id.
+             */
+            call_id: string;
+            /**
+             * @description This summary is a model call. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "model_call";
+            /** @description running, then success or error. The stored status. Interrupted is derived and does not change it. */
+            status: components["schemas"]["ModelStatus"];
+            /**
+             * Interrupted
+             * @description True when status is running and this call's process has no heartbeat in the last 90 seconds, or no heartbeat row. False for every other record.
+             */
+            interrupted: boolean;
+            /**
+             * Started At
+             * @description When the call started, as an ISO timestamp. The list orders by this, newest first.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the call finished, as an ISO timestamp. Empty while it is running.
+             */
+            finished_at: string;
+            /**
+             * Duration Ms
+             * @description Milliseconds from the start of the call to its finish. Null while it is running.
+             */
+            duration_ms: number | null;
+            /**
+             * Run Id
+             * @description The id of the invoke. A turn's model calls and tool calls share it.
+             */
+            run_id: string;
+            /**
+             * Thread Id
+             * @description The conversation thread. Empty when the call had none.
+             */
+            thread_id: string;
+            /**
+             * Workflow Run Id
+             * @description The workflow run. Empty for a chat turn, which is the run.
+             */
+            workflow_run_id: string;
+            /**
+             * Story Id
+             * @description The story the call was made for. Empty when it had none.
+             */
+            story_id: string;
+            /**
+             * Workflow
+             * @description The workflow, or chat for the arc-planning conversation. Empty when it had none.
+             */
+            workflow: string;
+            /**
+             * Node Id
+             * @description The registry id of the node that made the call. Empty when it had none.
+             */
+            node_id: string;
+            /**
+             * Config Id
+             * @description The model config resolved for that node. Empty when it had none.
+             */
+            config_id: string;
+            /**
+             * Instance Id
+             * @description The process that made the call. Interrupted is derived from this id's heartbeat.
+             */
+            instance_id: string;
+            /**
+             * Error
+             * @description The exception type and text, as Type: text, when the call failed. Empty on success. It never contains an API key.
+             */
+            error: string;
+            /**
+             * Config Model
+             * @description The model id on the resolved config.
+             */
+            config_model: string;
+            /**
+             * Model
+             * @description The model id the request names. Equal to config_model unless a fallback swapped the model.
+             */
+            model: string;
+            /** @description Input, output, reasoning, cached input, and total. Taken from usage, or from the provider usage in response metadata when usage is empty. Null when the record has neither. */
+            tokens: components["schemas"]["Tokens"] | null;
+            /**
+             * Requested Tools
+             * @description Names of the tool calls the model asked for, in order. Empty when it asked for none.
+             */
+            requested_tools: string[];
+        };
+        /**
+         * ModelCallView
+         * @description One model call, as stored, plus interrupted and tokens.
+         */
+        ModelCallView: {
+            /**
+             * Call Id
+             * @description This record's id.
+             */
+            call_id: string;
+            /**
+             * Run Id
+             * @description The id of the invoke. A turn's model calls and tool calls share it.
+             */
+            run_id: string;
+            /**
+             * Thread Id
+             * @description The conversation thread. Empty when the call had none.
+             */
+            thread_id: string;
+            /**
+             * Workflow Run Id
+             * @description The workflow run. Empty for a chat turn, which is the run.
+             */
+            workflow_run_id: string;
+            /**
+             * @description This record is a model call. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "model_call";
+            /** @description running, then success or error. The stored status. Interrupted is derived and does not change it. */
+            status: components["schemas"]["ModelStatus"];
+            /**
+             * Started At
+             * @description When the call started, as an ISO timestamp.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the call finished, as an ISO timestamp. Empty while it is running.
+             */
+            finished_at: string;
+            /**
+             * Duration Ms
+             * @description Milliseconds from the start of the call to its finish. Null while it is running.
+             */
+            duration_ms: number | null;
+            /**
+             * Instance Id
+             * @description The process that made the call. Interrupted is derived from this id's heartbeat.
+             */
+            instance_id: string;
+            /**
+             * User Id
+             * @description The user who made the call.
+             */
+            user_id: string;
+            /**
+             * Story Id
+             * @description The story the call was made for. Empty when it had none.
+             */
+            story_id: string;
+            /**
+             * Workflow
+             * @description The workflow, or chat for the arc-planning conversation. Empty when it had none.
+             */
+            workflow: string;
+            /**
+             * Node Id
+             * @description The registry id of the node that made the call. Empty when it had none.
+             */
+            node_id: string;
+            /**
+             * Config Id
+             * @description The model config resolved for that node. Empty when it had none.
+             */
+            config_id: string;
+            /**
+             * Config Model
+             * @description The model id on the resolved config.
+             */
+            config_model: string;
+            /**
+             * Model
+             * @description The model id the request names. Equal to config_model unless a fallback swapped the model.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description The config's temperature. Null when the config omits it.
+             */
+            temperature: number | null;
+            /**
+             * Max Tokens
+             * @description The config's max tokens. Null when the config omits it.
+             */
+            max_tokens: number | null;
+            /**
+             * Reasoning Effort
+             * @description The config's reasoning effort. Empty when the config omits it.
+             */
+            reasoning_effort: string;
+            /**
+             * Model Settings
+             * @description The request's model settings, after secret scrubbing. Null when the request had none. It never contains an API key.
+             */
+            model_settings: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Tools
+             * @description Names of the tools offered on this call. Empty when none were offered.
+             */
+            tools: string[];
+            /**
+             * Response Schema
+             * @description Name of the schema when a response format was set. Empty otherwise.
+             */
+            response_schema: string;
+            /**
+             * Prompt Messages
+             * @description The request as structured messages: the system message, then each message.
+             */
+            prompt_messages: components["schemas"]["PromptMessageView"][];
+            /**
+             * Response Text
+             * @description The text of the assistant message. Empty on error.
+             */
+            response_text: string;
+            /**
+             * Response Tool Calls
+             * @description Tool calls the model requested, each with its name, arguments, and id. Kept when the tool later fails.
+             */
+            response_tool_calls: components["schemas"]["LoggedToolCallView"][];
+            /**
+             * Structured Response
+             * @description The parsed object for a structured call. Null when there is none.
+             */
+            structured_response: unknown;
+            /**
+             * Usage
+             * @description The assistant message's usage metadata. Null when the message had none.
+             */
+            usage: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Response Metadata
+             * @description Provider metadata, after secret scrubbing. It never contains an API key.
+             */
+            response_metadata: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Error
+             * @description The exception type and text, as Type: text, when the call failed. Empty on success. It never contains an API key.
+             */
+            error: string;
+            /**
+             * Interrupted
+             * @description True when status is running and this call's process has no heartbeat in the last 90 seconds, or no heartbeat row. False for every other record.
+             */
+            interrupted: boolean;
+            /** @description Input, output, reasoning, cached input, and total. Taken from usage, or from the provider usage in response metadata when usage is empty. Null when the record has neither. */
+            tokens: components["schemas"]["Tokens"] | null;
+        };
+        /**
          * ModelCatalogView
          * @description `GET /models`.
          */
@@ -2213,6 +2569,8 @@ export interface components {
              */
             system_prompt_prefix: string;
         };
+        /** @enum {string} */
+        ModelStatus: "running" | "success" | "error";
         /**
          * NamedBy
          * @description The records that name one record.
@@ -2564,6 +2922,40 @@ export interface components {
              * @description The records that still name a record a delete would remove. The story is included as story when unit_ids names it.
              */
             referring?: string[];
+        };
+        /**
+         * PromptMessageView
+         * @description One message of the request the model was given.
+         *
+         *     Plain text is a string. Block content is the blocks. The system message
+         *     is included.
+         */
+        PromptMessageView: {
+            /**
+             * Role
+             * @description system, user, assistant, or tool.
+             */
+            role: string;
+            /**
+             * Content
+             * @description The message text, or the content blocks when the message is blocks.
+             */
+            content: string | unknown[];
+            /**
+             * Tool Calls
+             * @description Tool calls on this message. Null when the message has none.
+             */
+            tool_calls: components["schemas"]["LoggedToolCallView"][] | null;
+            /**
+             * Name
+             * @description The message name, when it has one. Null otherwise.
+             */
+            name: string | null;
+            /**
+             * Tool Call Id
+             * @description The tool call this message answers, when the role is tool. Null otherwise.
+             */
+            tool_call_id: string | null;
         };
         /** Property */
         Property: {
@@ -3221,6 +3613,40 @@ export interface components {
             timestamp: string;
         };
         /**
+         * Tokens
+         * @description Input, output, reasoning, cached input, and total.
+         *
+         *     Each number is null when the source does not give it. The object itself
+         *     is null when the record has neither `usage` nor provider usage.
+         */
+        Tokens: {
+            /**
+             * Input
+             * @description Input tokens. Null when this source does not give a count.
+             */
+            input: number | null;
+            /**
+             * Output
+             * @description Output tokens. Null when this source does not give a count.
+             */
+            output: number | null;
+            /**
+             * Reasoning
+             * @description Reasoning tokens, when the source counts them separately. Null when it does not.
+             */
+            reasoning: number | null;
+            /**
+             * Cached Input
+             * @description Cached input tokens, when the source counts them separately. Null when it does not.
+             */
+            cached_input: number | null;
+            /**
+             * Total
+             * @description Total tokens. Null when this source does not give a count.
+             */
+            total: number | null;
+        };
+        /**
          * ToolCallData
          * @description One tool call the assistant requested.
          */
@@ -3270,6 +3696,217 @@ export interface components {
             arguments: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * ToolCallSummary
+         * @description A tool call, without its arguments or result.
+         */
+        ToolCallSummary: {
+            /**
+             * Call Id
+             * @description This record's id.
+             */
+            call_id: string;
+            /**
+             * @description This summary is a tool call. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "tool_call";
+            /** @description success or error. A tool record is written finished. */
+            status: components["schemas"]["ToolStatus"];
+            /**
+             * Interrupted
+             * @description True when status is running and this call's process has no heartbeat in the last 90 seconds, or no heartbeat row. False for every other record. A tool record is written finished, so it is never interrupted.
+             */
+            interrupted: boolean;
+            /**
+             * Started At
+             * @description When the call started, as an ISO timestamp. The list orders by this, newest first.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the call finished, as an ISO timestamp. Empty while it is running.
+             */
+            finished_at: string;
+            /**
+             * Duration Ms
+             * @description Milliseconds from the start of the call to its finish. Null while it is running.
+             */
+            duration_ms: number | null;
+            /**
+             * Run Id
+             * @description The id of the invoke. A turn's model calls and tool calls share it.
+             */
+            run_id: string;
+            /**
+             * Thread Id
+             * @description The conversation thread. Empty when the call had none.
+             */
+            thread_id: string;
+            /**
+             * Workflow Run Id
+             * @description The workflow run. Empty for a chat turn, which is the run.
+             */
+            workflow_run_id: string;
+            /**
+             * Story Id
+             * @description The story the call was made for. Empty when it had none.
+             */
+            story_id: string;
+            /**
+             * Workflow
+             * @description The workflow, or chat for the arc-planning conversation. Empty when it had none.
+             */
+            workflow: string;
+            /**
+             * Node Id
+             * @description The registry id of the node that made the call. Empty when it had none.
+             */
+            node_id: string;
+            /**
+             * Config Id
+             * @description The model config resolved for that node. Empty when it had none.
+             */
+            config_id: string;
+            /**
+             * Instance Id
+             * @description The process that made the call. Interrupted is derived from this id's heartbeat.
+             */
+            instance_id: string;
+            /**
+             * Error
+             * @description The error content. Empty on success. For a Story Bible tool it is the refusal or the conflict. It never contains an API key.
+             */
+            error: string;
+            /**
+             * Parent Call Id
+             * @description The model call that requested this tool.
+             */
+            parent_call_id: string;
+            /**
+             * Tool Call Id
+             * @description The id the model gave this tool call.
+             */
+            tool_call_id: string;
+            /**
+             * Tool Name
+             * @description The tool that ran.
+             */
+            tool_name: string;
+        };
+        /**
+         * ToolCallView
+         * @description One tool call, as stored, plus interrupted. Tokens are a model call's.
+         */
+        ToolCallView: {
+            /**
+             * Call Id
+             * @description This record's id.
+             */
+            call_id: string;
+            /**
+             * @description This record is a tool call. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "tool_call";
+            /**
+             * Parent Call Id
+             * @description The model call that requested this tool.
+             */
+            parent_call_id: string;
+            /**
+             * Tool Call Id
+             * @description The id the model gave this tool call.
+             */
+            tool_call_id: string;
+            /**
+             * User Id
+             * @description The user who made the call.
+             */
+            user_id: string;
+            /**
+             * Run Id
+             * @description The id of the invoke. A turn's model calls and tool calls share it.
+             */
+            run_id: string;
+            /**
+             * Thread Id
+             * @description The conversation thread. Empty when the call had none.
+             */
+            thread_id: string;
+            /**
+             * Workflow Run Id
+             * @description The workflow run. Empty for a chat turn, which is the run.
+             */
+            workflow_run_id: string;
+            /**
+             * Story Id
+             * @description The story the call was made for. Empty when it had none.
+             */
+            story_id: string;
+            /**
+             * Workflow
+             * @description The workflow, or chat for the arc-planning conversation. Empty when it had none.
+             */
+            workflow: string;
+            /**
+             * Node Id
+             * @description The registry id of the node that made the call. Empty when it had none.
+             */
+            node_id: string;
+            /**
+             * Config Id
+             * @description The model config resolved for that node. Empty when it had none.
+             */
+            config_id: string;
+            /**
+             * Instance Id
+             * @description The process that made the call. Interrupted is derived from this id's heartbeat.
+             */
+            instance_id: string;
+            /**
+             * Started At
+             * @description When the call started, as an ISO timestamp.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the call finished, as an ISO timestamp. Empty while it is running.
+             */
+            finished_at: string;
+            /** @description success or error. A tool record is written finished. */
+            status: components["schemas"]["ToolStatus"];
+            /**
+             * Tool Name
+             * @description The tool that ran.
+             */
+            tool_name: string;
+            /**
+             * Arguments
+             * @description The arguments the tool received. Null when it had none.
+             */
+            arguments: unknown;
+            /**
+             * Result
+             * @description The tool's result. Null on error.
+             */
+            result: unknown;
+            /**
+             * Error
+             * @description The error content. Empty on success. For a Story Bible tool it is the refusal or the conflict. It never contains an API key.
+             */
+            error: string;
+            /**
+             * Duration Ms
+             * @description Milliseconds the tool invocation took. Null when it was not recorded.
+             */
+            duration_ms: number | null;
+            /**
+             * Interrupted
+             * @description True when status is running and this call's process has no heartbeat in the last 90 seconds, or no heartbeat row. False for every other record. A tool record is written finished, so it is never interrupted.
+             */
+            interrupted: boolean;
         };
         /**
          * ToolResultData
@@ -3330,6 +3967,8 @@ export interface components {
              */
             error: string | null;
         };
+        /** @enum {string} */
+        ToolStatus: "success" | "error";
         TranscriptItem: components["schemas"]["UserItem"] | components["schemas"]["AssistantItem"] | components["schemas"]["ToolCallItem"] | components["schemas"]["ToolResultItem"] | components["schemas"]["CommitItem"];
         /**
          * TurnStarted
@@ -5299,6 +5938,137 @@ export interface operations {
                 };
             };
             /** @description The model catalog could not be fetched. A list fetched earlier is kept. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_calls_api_calls_get: {
+        parameters: {
+            query?: {
+                /** @description Keep calls with this run id. Omit it to leave the run unconstrained. */
+                run_id?: string | null;
+                /** @description Keep calls on this conversation thread. Omit it to leave the thread unconstrained. */
+                thread_id?: string | null;
+                /** @description Keep calls from this workflow run. Omit it to leave the workflow run unconstrained. */
+                workflow_run_id?: string | null;
+                /** @description Keep calls for this story. Omit it to leave the story unconstrained. */
+                story_id?: string | null;
+                /** @description Keep calls from this workflow. Omit it to leave the workflow unconstrained. */
+                workflow?: string | null;
+                /** @description Keep calls from this node. Omit it to leave the node unconstrained. */
+                node_id?: string | null;
+                /** @description Keep calls that used this config. Omit it to leave the config unconstrained. */
+                config_id?: string | null;
+                /** @description model_call or tool_call. Omit it to return both. Any other value is rejected. */
+                kind?: ("model_call" | "tool_call") | null;
+                /** @description Keep tool calls requested by this model call. Omit it to leave the parent unconstrained. */
+                parent_call_id?: string | null;
+                /** @description How many summaries to return. 100 when omitted. At least 1 and at most 500. */
+                limit?: number;
+                /** @description The next_before value from the previous page. Omit it to read the newest page. A value this service cannot read is rejected. */
+                before?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallPage"];
+                };
+            };
+            /** @description The before value cannot be read. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_calls_api_calls_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallsDeleted"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_call_api_calls__call_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The call's id. */
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallRecordView"];
+                };
+            };
+            /** @description No such call for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
             503: {
                 headers: {
                     [name: string]: unknown;

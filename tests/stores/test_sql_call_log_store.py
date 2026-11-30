@@ -13,6 +13,7 @@ import pytest
 from agentic_writing_system.call_log.records import (
     CallLogFilters,
     CallOutcome,
+    ListCursor,
     ModelCallRecord,
     ToolCallRecord,
 )
@@ -362,6 +363,28 @@ def _ids(
     return [record.call_id for record in store.list("local", filters, limit=limit)]
 
 
+def _cursor(call_id: str) -> ListCursor:
+    started = {
+        "a": "2026-01-02T00:00:00+00:00",
+        "b": "2026-01-02T00:00:00+00:00",
+        "c": "2026-01-03T00:00:00+00:00",
+    }
+    return ListCursor(started_at=started[call_id], call_id=call_id)
+
+
+def _page(
+    store: SqlCallLogStore,
+    filters: CallLogFilters | None = None,
+    *,
+    limit: int | None = None,
+    before: ListCursor | None = None,
+) -> list[str]:
+    return [
+        record.call_id
+        for record in store.list("local", filters, limit=limit, before=before)
+    ]
+
+
 def _insert_raw(path: Path, call_id: str, document: str) -> None:
     placeholders = ", ".join("?" for _ in _COLUMNS)
     names = ", ".join(_COLUMNS)
@@ -401,6 +424,151 @@ def test_a_heartbeat_is_one_row_and_a_later_beat_keeps_the_start(
     assert rows["inst-a"].beat_at == second
     assert rows["inst-b"].beat_at == first
     assert len(rows) == 2
+
+
+def test_a_page_returns_every_record_once_newest_first(settings: Settings) -> None:
+    store = _open(settings)
+    same = "2026-01-02T00:00:00+00:00"
+    store.add(_model("a", started_at=same, status="success", run_id="keep"))
+    store.add(_model("b", started_at=same, status="success", run_id="keep"))
+    store.add(
+        _model(
+            "c",
+            started_at="2026-01-03T00:00:00+00:00",
+            status="success",
+            run_id="keep",
+        )
+    )
+    store.add(
+        _model(
+            "z",
+            started_at="2026-01-04T00:00:00+00:00",
+            status="success",
+            run_id="drop",
+        )
+    )
+    # Newest first. `b` sorts before `a` when `started_at` ties, because
+    # `call_id` descends too.
+    assert _page(store, limit=2) == ["z", "c"]
+    assert _page(store, limit=2, before=_cursor("c")) == ["b", "a"]
+    assert _page(store, limit=2, before=_cursor("a")) == []
+    assert _page(store, CallLogFilters(run_id="keep"), limit=1) == ["c"]
+    assert _page(
+        store, CallLogFilters(run_id="keep"), limit=2, before=_cursor("c")
+    ) == ["b", "a"]
+
+
+async def test_the_async_list_pages_the_same_way(settings: Settings) -> None:
+    store = _open(settings)
+    same = "2026-01-02T00:00:00+00:00"
+    store.add(_model("a", started_at=same, status="success"))
+    store.add(_model("b", started_at=same, status="success"))
+    first = await store.alist("local", limit=1)
+    assert [record.call_id for record in first] == ["b"]
+    second = await store.alist("local", limit=1, before=_cursor("b"))
+    assert [record.call_id for record in second] == ["a"]
+
+
+def test_delete_keeps_excluded_ids_a_cited_child_and_a_live_running_call(
+    settings: Settings,
+) -> None:
+    store = _open(settings)
+    early = "2026-01-01T00:00:00+00:00"
+    middle = "2026-01-02T00:00:00+00:00"
+    later = "2026-01-03T00:00:00+00:00"
+    store.add(_model("cited", started_at=early, status="success"))
+    store.add(
+        ToolCallRecord(
+            call_id="child",
+            user_id="local",
+            parent_call_id="cited",
+            started_at=middle,
+            finished_at=middle,
+            status="success",
+            tool_name="echo",
+        )
+    )
+    store.add(
+        _model("live", started_at=early, status="running", instance_id="inst-live")
+    )
+    store.add(
+        _model("dead", started_at=later, status="running", instance_id="inst-dead")
+    )
+    store.add(
+        _model(
+            "done-live",
+            started_at=later,
+            status="success",
+            instance_id="inst-live",
+        )
+    )
+    store.add(_model("finished", started_at=middle, status="success"))
+    store.add(
+        ToolCallRecord(
+            call_id="orphan",
+            user_id="local",
+            parent_call_id="finished",
+            started_at=later,
+            finished_at=later,
+            status="success",
+            tool_name="echo",
+        )
+    )
+    store.add(_model("other", user_id="other", started_at=early, status="success"))
+
+    removed = store.delete("local", {"cited"}, {"inst-live"})
+    assert removed == 4
+    # child is newer than the two kept model calls. live sorts before cited.
+    assert [record.call_id for record in store.list("local")] == [
+        "child",
+        "live",
+        "cited",
+    ]
+    assert store.get("other", "other") is not None
+
+    # No user means every user. Nothing cited and nothing live, so the rest go.
+    cleared = store.delete(None, set(), set())
+    assert cleared == 4
+    assert store.list("local") == []
+    assert store.get("other", "other") is None
+
+
+def test_delete_respects_older_than_and_keeps_a_live_running_call(
+    settings: Settings,
+) -> None:
+    store = _open(settings)
+    early = "2026-01-01T00:00:00+00:00"
+    later = "2026-01-04T00:00:00+00:00"
+    store.add(_model("old", started_at=early, status="success"))
+    store.add(_model("new", started_at=later, status="success"))
+    store.add(
+        _model(
+            "live-old",
+            started_at=early,
+            status="running",
+            instance_id="inst-live",
+        )
+    )
+    removed = store.delete(
+        "local",
+        set(),
+        {"inst-live"},
+        datetime(2026, 1, 2, tzinfo=UTC),
+    )
+    assert removed == 1
+    assert [record.call_id for record in store.list("local")] == ["new", "live-old"]
+
+
+def test_heartbeats_older_than_the_cut_are_deleted(settings: Settings) -> None:
+    store = _open(settings)
+    old = datetime(2026, 1, 1, tzinfo=UTC)
+    cut = datetime(2026, 1, 2, tzinfo=UTC)
+    fresh = datetime(2026, 1, 3, tzinfo=UTC)
+    store.beat("old", started_at=old, beat_at=old)
+    store.beat("edge", started_at=cut, beat_at=cut)
+    store.beat("fresh", started_at=fresh, beat_at=fresh)
+    assert store.delete_heartbeats(older_than=cut) == 1
+    assert [row.instance_id for row in store.heartbeats()] == ["edge", "fresh"]
 
 
 def test_an_unreadable_heartbeat_row_is_skipped(settings: Settings) -> None:
