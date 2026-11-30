@@ -1,0 +1,24 @@
+"""The arc-planning chat agent.
+
+One agent, built by the shared builder, on the registry node ``chat``. The
+command and, later, the service call the functions here. This package does
+not print and does not read the command line.
+"""
+
+from agentic_writing_system.agents.arc_chat.agent import (
+    NODE_ID,
+    RECURSION_LIMIT,
+    WORKFLOW,
+    build_chat_agent,
+    turn_config,
+    turn_context,
+)
+
+__all__ = [
+    "NODE_ID",
+    "RECURSION_LIMIT",
+    "WORKFLOW",
+    "build_chat_agent",
+    "turn_config",
+    "turn_context",
+]

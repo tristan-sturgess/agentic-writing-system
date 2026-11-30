@@ -67,6 +67,20 @@ config_documents = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False),
 )
 
+conversations = Table(
+    "conversations",
+    metadata,
+    Column("conversation_id", Text, primary_key=True),
+    Column("user_id", Text, ForeignKey("users.user_id"), nullable=False),
+    Column(
+        "story_id",
+        Text,
+        ForeignKey("stories.story_id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
 commits = Table(
     "commits",
     metadata,
@@ -91,6 +105,7 @@ commits = Table(
 __all__ = [
     "commits",
     "config_documents",
+    "conversations",
     "metadata",
     "records",
     "stories",

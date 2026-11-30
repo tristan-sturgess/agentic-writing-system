@@ -1,0 +1,117 @@
+"""SQLite adapter for the conversation store.
+
+Rows live in ``conversations`` on the application database. The story is a
+foreign key, so deleting the story deletes its conversations. The checkpointer's
+thread is a different file and is not touched here.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import desc, insert, select
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from agentic_writing_system.stores.conversation_store import Conversation
+from agentic_writing_system.stores.engine import read_only
+from agentic_writing_system.stores.story_store import StoreBusyError, StoryNotFoundError
+from agentic_writing_system.stores.tables import conversations, stories
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _busy(exc: OperationalError) -> bool:
+    return "database is locked" in str(exc.orig).lower()
+
+
+def _conversation(row: Any) -> Conversation:
+    return Conversation(
+        conversation_id=row["conversation_id"],
+        user_id=row["user_id"],
+        story_id=row["story_id"],
+        created_at=_as_utc(row["created_at"]),
+    )
+
+
+class SqlConversationStore:
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+        self._reads = read_only(engine)
+
+    async def create(self, user_id: str, story_id: str) -> Conversation:
+        conversation_id = uuid.uuid4().hex
+        now = _utc_now()
+        try:
+            async with self._engine.begin() as conn:
+                owned = await conn.execute(
+                    select(stories.c.story_id).where(
+                        stories.c.story_id == story_id,
+                        stories.c.owner_id == user_id,
+                    )
+                )
+                if owned.first() is None:
+                    raise StoryNotFoundError(story_id)
+                await conn.execute(
+                    insert(conversations).values(
+                        conversation_id=conversation_id,
+                        user_id=user_id,
+                        story_id=story_id,
+                        created_at=now,
+                    )
+                )
+        except OperationalError as exc:
+            if _busy(exc):
+                raise StoreBusyError from exc
+            raise
+        except IntegrityError as exc:
+            # The story row disappeared between the check and the insert.
+            raise StoryNotFoundError(story_id) from exc
+        return Conversation(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            story_id=story_id,
+            created_at=now,
+        )
+
+    async def get(self, user_id: str, conversation_id: str) -> Conversation | None:
+        return await self._one(
+            select(conversations).where(
+                conversations.c.conversation_id == conversation_id,
+                conversations.c.user_id == user_id,
+            )
+        )
+
+    async def latest(self, user_id: str, story_id: str) -> Conversation | None:
+        return await self._one(
+            select(conversations)
+            .where(
+                conversations.c.user_id == user_id,
+                conversations.c.story_id == story_id,
+            )
+            .order_by(desc(conversations.c.created_at))
+            .limit(1)
+        )
+
+    async def _one(self, statement: Any) -> Conversation | None:
+        try:
+            async with self._reads.connect() as conn:
+                result = await conn.execute(statement)
+                row = result.mappings().one_or_none()
+        except OperationalError as exc:
+            if _busy(exc):
+                raise StoreBusyError from exc
+            raise
+        if row is None:
+            return None
+        return _conversation(row)
