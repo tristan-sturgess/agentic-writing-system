@@ -6,7 +6,7 @@ from agentic_writing_system.model_configuration.configs import (
     ConfigDocument,
     ModelConfig,
 )
-from agentic_writing_system.model_configuration.registry import resolve
+from agentic_writing_system.model_configuration.resolution import resolve
 
 _ORCHESTRATION = ModelConfig(
     id="orchestration",

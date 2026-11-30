@@ -33,12 +33,8 @@ from agentic_writing_system.model_configuration.configs import (
     UnknownConfigError,
     UnknownNodeError,
 )
-from agentic_writing_system.model_configuration.registry import (
-    NODES,
-    Node,
-    node_by_id,
-    resolve,
-)
+from agentic_writing_system.model_configuration.registry import NODES, Node, node_by_id
+from agentic_writing_system.model_configuration.resolution import resolve
 from agentic_writing_system.stores.config_store import ConfigStore
 
 router = APIRouter(prefix="/configs", tags=["configs"], responses=STORE_BUSY)

@@ -1,18 +1,12 @@
-"""The node registry and config resolution.
+"""The node registry.
 
 A node selects a config through this registry. The UI offers a selector only
-for a node that is registered. Resolution does not touch storage.
+for a node that is registered. Which config a node then uses is resolution.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-
-from agentic_writing_system.model_configuration.configs import (
-    ConfigDocument,
-    ModelConfig,
-    seed_for,
-)
 
 
 @dataclass(frozen=True)
@@ -43,34 +37,10 @@ NODES: tuple[Node, ...] = (
     ),
 )
 
-_BY_ID: dict[str, Node] = {node.node_id: node for node in NODES}
-
 
 def node_by_id(node_id: str) -> Node | None:
     """The registered node, or None when the id is not in the registry."""
     return _BY_ID.get(node_id)
 
 
-def resolve(document: ConfigDocument, node_id: str) -> ModelConfig:
-    """The config a node uses.
-
-    1. The user's saved selection for that node, when that config still exists.
-    2. The registry default for that node, when that config still exists.
-    3. The orchestration config.
-
-    An unknown node id has no registry default, so it resolves to orchestration.
-    A selection stored for an unknown node is not used.
-    """
-    by_id = {config.id: config for config in document.configs}
-    node = _BY_ID.get(node_id)
-    if node is not None:
-        selected = document.selections.get(node_id)
-        if selected is not None and selected in by_id:
-            return by_id[selected]
-        if node.default_config_id in by_id:
-            return by_id[node.default_config_id]
-    if "orchestration" in by_id:
-        return by_id["orchestration"]
-    # A document that skipped normalize can omit the role. Resolution still
-    # has to return a config, and the seed is the one the role would have.
-    return seed_for("orchestration")
+_BY_ID: dict[str, Node] = {node.node_id: node for node in NODES}

@@ -26,7 +26,7 @@ from agentic_writing_system.model_configuration.configs import (
     seeded_document,
     select_config,
 )
-from agentic_writing_system.model_configuration.registry import resolve
+from agentic_writing_system.model_configuration.resolution import resolve
 from agentic_writing_system.stores.engine import read_only
 from agentic_writing_system.stores.story_store import StoreBusyError
 from agentic_writing_system.stores.tables import config_documents

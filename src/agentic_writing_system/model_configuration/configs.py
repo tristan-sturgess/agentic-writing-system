@@ -8,13 +8,12 @@ and writes the result.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Annotated, Literal, Self
-
-if TYPE_CHECKING:
-    from agentic_writing_system.model_configuration.registry import Node
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.functional_validators import AfterValidator
+
+from agentic_writing_system.model_configuration.registry import NODES, node_by_id
 
 ReasoningEffort = Literal["minimal", "low", "medium", "high", "xhigh", "max"]
 
@@ -207,13 +206,6 @@ def is_role(config_id: str) -> bool:
     return config_id in ROLE_IDS
 
 
-def _nodes() -> tuple[Node, ...]:
-    # Imported lazily: the registry imports this module for the document types.
-    from agentic_writing_system.model_configuration.registry import NODES
-
-    return NODES
-
-
 def normalize(document: ConfigDocument) -> ConfigDocument:
     """Put the four roles back, order configs, and fill default selections.
 
@@ -233,7 +225,7 @@ def normalize(document: ConfigDocument) -> ConfigDocument:
     existing = {config.id for config in configs}
 
     selections: dict[str, str] = {}
-    for node in _nodes():
+    for node in NODES:
         chosen = document.selections.get(node.node_id)
         if chosen is not None and chosen in existing:
             selections[node.node_id] = chosen
@@ -293,8 +285,6 @@ def select_config(
     document: ConfigDocument, node_id: str, config_id: str
 ) -> ConfigDocument:
     """Point a registered node at a config that is in the document."""
-    from agentic_writing_system.model_configuration.registry import node_by_id
-
     current = _with_roles(document)
     if node_by_id(node_id) is None:
         raise UnknownNodeError(node_id)
