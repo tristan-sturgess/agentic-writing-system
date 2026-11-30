@@ -201,10 +201,11 @@ async def _set_notes(
 
 
 class _MoveOnSecondLoad:
-    """The real store, except the second load of a turn edits the entity first.
+    """The real store, except the tool's first read is followed by an edit.
 
-    The tool loads once to stamp a revision, and the commit loads again. The
-    edit lands through the inner store, so the tool's revision is already stale.
+    The snapshot returned is the one just read. The edit lands through the
+    inner store before that snapshot is returned, so the tool plans against
+    what it read and the save finds the edit.
     """
 
     def __init__(self, inner: SqlStoryStore, entity_id: str, notes: str) -> None:
@@ -217,12 +218,13 @@ class _MoveOnSecondLoad:
         return await self._inner.create(user_id)
 
     async def load(self, user_id: str, story_id: str) -> StoredStory:
+        loaded = await self._inner.load(user_id, story_id)
         self._loads += 1
-        if self._loads == 2:
+        if self._loads == 1:
             await _set_notes(
                 self._inner, user_id, story_id, self._entity_id, self._notes
             )
-        return await self._inner.load(user_id, story_id)
+        return loaded
 
     async def save(
         self,

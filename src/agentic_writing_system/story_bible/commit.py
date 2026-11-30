@@ -13,6 +13,7 @@ from agentic_writing_system.stores.story_store import (
     ConflictRow,
     CreateRow,
     DeleteRow,
+    GuardRow,
     RowOp,
     Saved,
     StoredStory,
@@ -29,16 +30,24 @@ from agentic_writing_system.story_bible.document import (
 from agentic_writing_system.story_bible.records import (
     DOCUMENT_LISTS,
     SCHEMA_VERSION,
+    Assertion,
+    Event,
+    Property,
     Record,
     RecordKind,
+    Span,
     StoryDocument,
 )
 from agentic_writing_system.story_bible.rules import (
     Problem,
     Refusal,
     check_document,
+    event_ids_in_spans,
+    events_on_order_chain,
+    events_reached_by_time_points,
     named_ids,
     story_named_ids,
+    unit_and_units_below,
 )
 from agentic_writing_system.story_bible.writes import (
     Applied,
@@ -215,7 +224,128 @@ def build_changeset(
                     )
                 )
 
+    # An update or a delete is already the guard for that row. A second
+    # operation on the same row is a caller bug, so a row already in the
+    # changeset is not guarded again. A create has no snapshot row to pin.
+    written = {op.record_id for op in changeset}
+    for record_id in _records_to_guard(snapshot_doc, result_doc):
+        if record_id in written:
+            continue
+        snap_row = snapshot_by_id.get(record_id)
+        if snap_row is None:
+            continue
+        changeset.append(
+            GuardRow(record_id=record_id, expected_revision=snap_row.revision)
+        )
+
     return changeset, deleted
+
+
+def _placements(document: StoryDocument) -> dict[str, tuple[str, ...]]:
+    """Where each unit sits, as a sorted multiset of list owners.
+
+    ``story`` is the story's ``unit_ids``. Anything else is the parent unit.
+    Order inside one list is not placement: a reorder does not move a unit
+    into or out of a list.
+    """
+    found: dict[str, list[str]] = {}
+    for unit_id in document.unit_ids:
+        found.setdefault(unit_id, []).append("story")
+    for unit in document.units:
+        for child_id in unit.child_ids:
+            found.setdefault(child_id, []).append(unit.id)
+    return {unit_id: tuple(sorted(owners)) for unit_id, owners in found.items()}
+
+
+def _units_whose_placement_changed(
+    snapshot: StoryDocument, result: StoryDocument
+) -> list[str]:
+    before = _placements(snapshot)
+    after = _placements(result)
+    present = {unit.id for unit in snapshot.units}
+    changed: list[str] = []
+    for unit_id in [*before, *after]:
+        if unit_id in changed or unit_id not in present:
+            continue
+        if before.get(unit_id) != after.get(unit_id):
+            changed.append(unit_id)
+    return changed
+
+
+def _whens(document: StoryDocument) -> dict[str, list[Span]]:
+    found: dict[str, list[Span]] = {}
+    timed: Sequence[Property | Assertion | Event] = [
+        *document.properties,
+        *document.assertions,
+        *document.events,
+    ]
+    for record in timed:
+        found[record.id] = list(record.when)
+    return found
+
+
+def _events_named_by_added_spans(
+    snapshot: StoryDocument, result: StoryDocument
+) -> list[str]:
+    """Events a span in the result names that the same record did not name before.
+
+    A span that was already on the record is not added, including one that
+    only moved within the list. A new record's spans are all added.
+    """
+    before = _whens(snapshot)
+    named: list[str] = []
+    seen: set[str] = set()
+    for record_id, spans in _whens(result).items():
+        remaining = list(before.get(record_id, []))
+        for span in spans:
+            if span in remaining:
+                remaining.remove(span)
+                continue
+            for event_id in event_ids_in_spans([span]):
+                if event_id not in seen:
+                    seen.add(event_id)
+                    named.append(event_id)
+    return named
+
+
+def _events_whose_when_changed(
+    snapshot: StoryDocument, result: StoryDocument
+) -> list[str]:
+    before = {event.id: event.when for event in snapshot.events}
+    return [
+        event.id
+        for event in result.events
+        if event.id in before and before[event.id] != event.when
+    ]
+
+
+def _records_to_guard(snapshot: StoryDocument, result: StoryDocument) -> list[str]:
+    """Records a rule reads that this commit did not itself write.
+
+    The three sets from the persistence doc, in that order, without duplicates.
+    """
+    ordered: list[str] = []
+    seen: set[str] = set()
+
+    def add(record_id: str) -> None:
+        if record_id not in seen:
+            seen.add(record_id)
+            ordered.append(record_id)
+
+    for unit_id in _units_whose_placement_changed(snapshot, result):
+        for below in unit_and_units_below(snapshot, unit_id):
+            add(below)
+    for event_id in _events_named_by_added_spans(snapshot, result):
+        for reached in events_reached_by_time_points(snapshot, event_id):
+            add(reached)
+    # The chain as the snapshot has it and as this commit leaves it. The spans
+    # the write adds can be the first order span on a chain of time spans.
+    for event_id in _events_whose_when_changed(snapshot, result):
+        for connected in events_on_order_chain(snapshot, event_id):
+            add(connected)
+        for connected in events_on_order_chain(result, event_id):
+            add(connected)
+    return ordered
 
 
 def plan_commit(
@@ -235,14 +365,47 @@ def plan_commit(
     return CommitPlan(changeset=changeset, created=applied.created, deleted=deleted)
 
 
-async def commit(
+def _committed(plan: CommitPlan, saved: Saved) -> Committed:
+    """The commit result the caller sees.
+
+    The store's revisions include every guarded row, because the guard moved
+    that row's revision. The result reports a record the commit created or
+    updated, and the story's revision when the commit changed the story's own
+    fields. A guard is not one of those.
+    """
+    wrote_story = False
+    written: set[str] = set()
+    for op in plan.changeset:
+        if isinstance(op, UpdateRow) and op.record_id is None:
+            wrote_story = True
+        elif isinstance(op, CreateRow | UpdateRow) and op.record_id is not None:
+            written.add(op.record_id)
+    return Committed(
+        commit_id=saved.commit_id,
+        story_revision=saved.story_revision if wrote_story else None,
+        revisions={
+            record_id: revision
+            for record_id, revision in saved.revisions.items()
+            if record_id in written
+        },
+        deleted=plan.deleted,
+        created=plan.created,
+    )
+
+
+async def commit_stored(
     store: StoryStore,
     user_id: str,
     story_id: str,
     writes: Sequence[Write],
     source: CommitSource,
+    stored: StoredStory,
 ) -> Committed | Refusal | Conflict:
-    stored = await store.load(user_id, story_id)
+    """Plan and save against a snapshot the caller already loaded.
+
+    ``commit`` loads its own snapshot. A tool that loaded in order to stamp
+    revisions uses this, so the plan and the save are that same snapshot.
+    """
     plan = plan_commit(stored, writes)
     if isinstance(plan, Refusal | Conflict):
         return plan
@@ -258,13 +421,18 @@ async def commit(
     if isinstance(outcome, Conflict):
         return outcome
     assert isinstance(outcome, Saved)
-    return Committed(
-        commit_id=outcome.commit_id,
-        story_revision=outcome.story_revision,
-        revisions=dict(outcome.revisions),
-        deleted=plan.deleted,
-        created=plan.created,
-    )
+    return _committed(plan, outcome)
+
+
+async def commit(
+    store: StoryStore,
+    user_id: str,
+    story_id: str,
+    writes: Sequence[Write],
+    source: CommitSource,
+) -> Committed | Refusal | Conflict:
+    stored = await store.load(user_id, story_id)
+    return await commit_stored(store, user_id, story_id, writes, source, stored)
 
 
 def check_import(document: StoryDocument) -> Refusal | None:
