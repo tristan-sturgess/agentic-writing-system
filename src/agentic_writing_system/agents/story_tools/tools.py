@@ -522,7 +522,7 @@ def story_tools(story_store: StoryStore) -> list[BaseTool]:
                 "committed_at, source (user, tool, api, import, draft, revert, "
                 "or eval), by_this_conversation (true when this conversation "
                 "made it), reverts (the commit ids it undid), and reverted "
-                "(true when a later commit undid it). Each change has "
+                "(true when a later revert still in effect undid it). Each change has "
                 "operation (create, update, or delete), kind, id, text, and "
                 "fields, the names that differ, not the values. Use "
                 "read_commit for one commit in full."

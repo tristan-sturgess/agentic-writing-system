@@ -8,7 +8,7 @@ from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -25,6 +25,7 @@ from agentic_writing_system.stores.story_store import (
     RecordRow,
     RowOp,
     Saved,
+    SourceKind,
     StoreBusyError,
     StoredStory,
     StoryNotFoundError,
@@ -43,6 +44,17 @@ def _as_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
+
+
+def _matches_id(column: Any, value: str) -> Any:
+    """Match a stored id. Empty matches null or an empty string.
+
+    A hand edit and a client's commit store no thread id, as null. The
+    history filter's empty string is that same absence.
+    """
+    if value == "":
+        return or_(column.is_(None), column == "")
+    return column == value
 
 
 def _row_target(op: RowOp) -> str | None:
@@ -496,16 +508,36 @@ class SqlStoryStore:
             revisions=new_revisions,
         )
 
-    async def history(self, user_id: str, story_id: str) -> list[CommitRecord]:
+    async def history(
+        self,
+        user_id: str,
+        story_id: str,
+        *,
+        sources: Sequence[SourceKind] | None = None,
+        thread_id: str | None = None,
+        run_id: str | None = None,
+        committed_from: datetime | None = None,
+        committed_to: datetime | None = None,
+    ) -> list[CommitRecord]:
         try:
             async with self._reads.connect() as conn:
                 if not await self._story_owned(conn, user_id, story_id):
                     raise StoryNotFoundError(story_id)
-                result = await conn.execute(
-                    select(commits)
-                    .where(commits.c.story_id == story_id)
-                    .order_by(commits.c.seq.desc())
-                )
+                # SQLite keeps the UTC wall clock and drops the zone. Compare
+                # instants as UTC so an offset bound matches the stored row.
+                stmt = select(commits).where(commits.c.story_id == story_id)
+                if sources:
+                    stmt = stmt.where(commits.c.source.in_(tuple(sources)))
+                if thread_id is not None:
+                    stmt = stmt.where(_matches_id(commits.c.thread_id, thread_id))
+                if run_id is not None:
+                    stmt = stmt.where(_matches_id(commits.c.run_id, run_id))
+                if committed_from is not None:
+                    stmt = stmt.where(commits.c.committed_at >= _as_utc(committed_from))
+                if committed_to is not None:
+                    stmt = stmt.where(commits.c.committed_at < _as_utc(committed_to))
+                stmt = stmt.order_by(commits.c.seq.desc())
+                result = await conn.execute(stmt)
                 return [self._commit_from_row(r) for r in result]
         except OperationalError as exc:
             if _busy(exc):

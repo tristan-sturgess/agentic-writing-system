@@ -24,7 +24,7 @@ def test_openapi_lists_the_statuses_each_path_returns(client: TestClient) -> Non
             "404",
             "503",
         ],
-        ("GET", "/api/stories/{story_id}/history"): ["200", "404", "503"],
+        ("GET", "/api/stories/{story_id}/history"): ["200", "400", "404", "503"],
         ("GET", "/api/stories/{story_id}/export"): ["200", "404", "503"],
         ("GET", "/api/stories/{story_id}/event-times"): ["200", "404", "503"],
         ("GET", "/api/stories/{story_id}/in-force"): ["200", "400", "404", "503"],

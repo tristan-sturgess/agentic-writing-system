@@ -233,8 +233,10 @@ class _MoveOnSecondLoad:
     ) -> Saved | Conflict:
         return await self._inner.save(user_id, story_id, changeset, source)
 
-    async def history(self, user_id: str, story_id: str) -> list[CommitRecord]:
-        return await self._inner.history(user_id, story_id)
+    async def history(
+        self, user_id: str, story_id: str, **kwargs: Any
+    ) -> list[CommitRecord]:
+        return await self._inner.history(user_id, story_id, **kwargs)
 
     async def list_stories(self, user_id: str) -> list[StoryRow]:
         return await self._inner.list_stories(user_id)
@@ -272,8 +274,10 @@ class _MoveBeforeRevertSave:
             )
         return await self._inner.save(user_id, story_id, changeset, source)
 
-    async def history(self, user_id: str, story_id: str) -> list[CommitRecord]:
-        return await self._inner.history(user_id, story_id)
+    async def history(
+        self, user_id: str, story_id: str, **kwargs: Any
+    ) -> list[CommitRecord]:
+        return await self._inner.history(user_id, story_id, **kwargs)
 
     async def list_stories(self, user_id: str) -> list[StoryRow]:
         return await self._inner.list_stories(user_id)

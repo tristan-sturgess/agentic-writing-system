@@ -2516,7 +2516,7 @@ export interface components {
              * Code
              * @description Which rule refused the save, so a caller can branch on it.
              */
-            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle" | "order_contradicted") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit");
+            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle" | "order_contradicted") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit" | "unknown_turn" | "nothing_to_revert");
             /**
              * Message
              * @description What is wrong, and what to correct.
@@ -2793,17 +2793,19 @@ export interface components {
         };
         /**
          * RevertRequest
-         * @description The commits to undo. An empty list is a schema error.
+         * @description The commits to undo, or one turn. Exactly one of those.
          */
         RevertRequest: {
             /**
              * Commit Ids
-             * @description The commits to undo. At least one. They are undone newest first, whatever order the ids are given in.
+             * @description The commits to undo. At least one. They are undone newest first, whatever order the ids are given in. Omit this when the body names a turn.
              */
-            commit_ids: string[];
+            commit_ids?: string[] | null;
+            /** @description Undo the commits of this turn that are still in effect, as one revert. Omit this when the body names commit_ids. */
+            turn?: components["schemas"]["TurnTarget"] | null;
             /**
              * Run Id
-             * @description The id a client that is not the app's screens gives this revert. The source stays revert. An empty id is rejected.
+             * @description The id a client that is not the app's screens gives this revert. It marks the revert itself and does not choose what is undone. The source stays revert. An empty id is rejected.
              */
             run_id?: string | null;
         };
@@ -3331,6 +3333,23 @@ export interface components {
         /** @enum {string} */
         TurnStatus: "running" | "success" | "error" | "cancelled";
         /**
+         * TurnTarget
+         * @description One group to undo: a turn, or one piece of a client's work.
+         */
+        TurnTarget: {
+            /**
+             * Thread Id
+             * @description The conversation the turn belongs to. Empty, or left out, for one piece of a client's work, which has no thread.
+             * @default
+             */
+            thread_id: string;
+            /**
+             * Run Id
+             * @description The turn's run, or the id the client gave that piece of work. Required, and not empty. This is not the run_id that marks the revert itself.
+             */
+            run_id: string;
+        };
+        /**
          * TurnView
          * @description One turn row. `interrupted` is not derived yet, so it is not here.
          */
@@ -3677,7 +3696,18 @@ export interface operations {
     };
     get_history_api_stories__story_id__history_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Keep commits from these sources. Repeat the parameter for more than one. A value that is not a source is rejected. */
+                source?: ("user" | "tool" | "import" | "draft" | "revert" | "eval" | "api")[] | null;
+                /** @description Keep commits from this conversation. An empty value keeps commits with no thread, such as a hand edit or a client's. */
+                thread_id?: string | null;
+                /** @description Keep commits with this run id: one turn, or one piece of a client's work. An empty value keeps commits with no run id. */
+                run_id?: string | null;
+                /** @description Keep commits at or after this time. A timestamp with a time zone. A value with no zone, or that is not a timestamp, is rejected. */
+                from?: string | null;
+                /** @description Keep commits before this time. A timestamp with a time zone. A value with no zone, or that is not a timestamp, is rejected. */
+                to?: string | null;
+            };
             header?: never;
             path: {
                 /** @description The story's id. The store assigns it, and it may be opaque. */
@@ -3694,6 +3724,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommitView"][];
+                };
+            };
+            /** @description A source is not a source, or a bound is not a timestamp */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
                 };
             };
             /** @description No such story for the acting user */
@@ -4344,7 +4383,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConflictResponse"];
                 };
             };
-            /** @description A rule refused the revert, or a commit id is not in this story */
+            /** @description A rule refused the revert, a commit id is not in this story, or the turn names nothing left to undo */
             422: {
                 headers: {
                     [name: string]: unknown;

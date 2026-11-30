@@ -59,7 +59,13 @@ ApplyProblemCode = Literal[
 ]
 
 # Found by the commit, the import, and the revert, which read more than one document.
-CommitProblemCode = Literal["schema_version", "kind_changed", "unknown_commit"]
+CommitProblemCode = Literal[
+    "schema_version",
+    "kind_changed",
+    "unknown_commit",
+    "unknown_turn",
+    "nothing_to_revert",
+]
 
 ProblemCode = RuleProblemCode | ApplyProblemCode | CommitProblemCode
 

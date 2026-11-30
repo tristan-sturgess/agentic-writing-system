@@ -235,8 +235,25 @@ class StoryStore(Protocol):
         """
         ...
 
-    async def history(self, user_id: str, story_id: str) -> list[CommitRecord]:
-        """The story's commit records, newest first."""
+    async def history(
+        self,
+        user_id: str,
+        story_id: str,
+        *,
+        sources: Sequence[SourceKind] | None = None,
+        thread_id: str | None = None,
+        run_id: str | None = None,
+        committed_from: datetime | None = None,
+        committed_to: datetime | None = None,
+    ) -> list[CommitRecord]:
+        """The story's commit records, newest first.
+
+        Each argument that is given narrows the list. ``sources`` keeps those
+        sources. ``thread_id`` and ``run_id`` match that id, and an empty
+        string matches a null or empty one. ``committed_from`` is inclusive
+        and ``committed_to`` is exclusive. An unknown story raises
+        ``StoryNotFoundError``.
+        """
         ...
 
     async def list_stories(self, user_id: str) -> list[StoryRow]:

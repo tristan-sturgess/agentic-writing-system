@@ -163,16 +163,47 @@ def story_summary(row: StoryRow) -> StorySummary:
     )
 
 
-class RevertRequest(BaseModel):
-    """The commits to undo. An empty list is a schema error."""
+class TurnTarget(BaseModel):
+    """One group to undo: a turn, or one piece of a client's work."""
 
     model_config = _FORBID
 
-    commit_ids: list[str] = Field(
+    thread_id: str = Field(
+        default="",
+        description=(
+            "The conversation the turn belongs to. Empty, or left out, for "
+            "one piece of a client's work, which has no thread."
+        ),
+    )
+    run_id: str = Field(
+        min_length=1,
+        description=(
+            "The turn's run, or the id the client gave that piece of work. "
+            "Required, and not empty. This is not the run_id that marks the "
+            "revert itself."
+        ),
+    )
+
+
+class RevertRequest(BaseModel):
+    """The commits to undo, or one turn. Exactly one of those."""
+
+    model_config = _FORBID
+
+    commit_ids: list[str] | None = Field(
+        default=None,
         min_length=1,
         description=(
             "The commits to undo. At least one. They are undone newest first, "
-            "whatever order the ids are given in."
+            "whatever order the ids are given in. Omit this when the body "
+            "names a turn."
+        ),
+    )
+    turn: TurnTarget | None = Field(
+        default=None,
+        description=(
+            "Undo the commits of this turn that are still in effect, as one "
+            "revert. Omit this when the body names commit_ids."
         ),
     )
     run_id: str | None = Field(
@@ -180,9 +211,24 @@ class RevertRequest(BaseModel):
         min_length=1,
         description=(
             "The id a client that is not the app's screens gives this revert. "
+            "It marks the revert itself and does not choose what is undone. "
             "The source stays revert. An empty id is rejected."
         ),
     )
+
+    @model_validator(mode="after")
+    def one_target(self) -> Self:
+        if self.commit_ids is not None and self.turn is not None:
+            raise PydanticCustomError(
+                "revert_target",
+                "Give commit_ids or turn, not both",
+            )
+        if self.commit_ids is None and self.turn is None:
+            raise PydanticCustomError(
+                "revert_target",
+                "Give commit_ids or turn",
+            )
+        return self
 
 
 class CommitRequest(BaseModel):

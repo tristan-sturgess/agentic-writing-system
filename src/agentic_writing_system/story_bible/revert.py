@@ -8,7 +8,7 @@ it stands now.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from typing import Any
 
 from pydantic import BaseModel
@@ -224,6 +224,120 @@ def _unknown_commits(ids: list[str]) -> Refusal:
             Problem(code="unknown_commit", message=message, ids=list(ids)),
         ],
     )
+
+
+def undone_ids(
+    commits: Sequence[CommitRecord], *, taken_back: Collection[str] = ()
+) -> set[str]:
+    """Commit ids a later revert has undone.
+
+    ``commits`` is newest first, the order ``history`` returns. Walk that
+    order. A revert whose id is already in the set was undone by a
+    still-later revert, so it is skipped and no longer undoes anything.
+    The commits it named are in effect again.
+
+    ``taken_back`` names commits that are about to be undone themselves. A
+    revert among them is skipped the same way, so the answer is what would
+    stay undone once they are gone.
+    """
+    undone: set[str] = set()
+    for commit in commits:
+        if commit.commit_id in undone or commit.commit_id in taken_back:
+            continue
+        undone.update(commit.reverts)
+    return undone
+
+
+def _thread_matches(stored: str | None, wanted: str) -> bool:
+    """An empty thread is a client's piece of work, stored as null."""
+    if wanted == "":
+        return stored is None or stored == ""
+    return stored == wanted
+
+
+def _turn_label(thread_id: str, run_id: str) -> str:
+    if thread_id == "":
+        return f"run {run_id} with no thread"
+    return f"thread {thread_id} and run {run_id}"
+
+
+def _unknown_turn(thread_id: str, run_id: str) -> Refusal:
+    message = f"No commits for {_turn_label(thread_id, run_id)} in this story."
+    return Refusal(
+        message=message,
+        problems=[Problem(code="unknown_turn", message=message)],
+    )
+
+
+def _nothing_to_revert(thread_id: str, run_id: str, commit_ids: list[str]) -> Refusal:
+    message = f"Nothing is left to undo for {_turn_label(thread_id, run_id)}."
+    return Refusal(
+        message=message,
+        problems=[
+            Problem(code="nothing_to_revert", message=message, ids=list(commit_ids)),
+        ],
+    )
+
+
+def turn_commit_ids(
+    commits: Sequence[CommitRecord], *, thread_id: str, run_id: str
+) -> list[str] | Refusal:
+    """The turn's commits a revert of the turn undoes, or why there are none.
+
+    ``commits`` is the story's whole history, newest first. The match is
+    that ``thread_id`` and ``run_id``. Undoing every commit of the turn,
+    newest first, is the turn's exact inverse, and that holds when one of
+    them is a revert: it is undone, and so is what it undid. Only a commit
+    that a revert from outside the turn undid is left out, because its
+    inverse is in the story already. The ids are newest first. A blank
+    ``run_id`` matches nothing.
+    """
+    if run_id == "":
+        return _unknown_turn(thread_id, run_id)
+    matched = [
+        commit
+        for commit in commits
+        if _thread_matches(commit.thread_id, thread_id) and commit.run_id == run_id
+    ]
+    if not matched:
+        return _unknown_turn(thread_id, run_id)
+    turn_ids = [commit.commit_id for commit in matched]
+    undone = undone_ids(commits, taken_back=set(turn_ids))
+    still = [commit_id for commit_id in turn_ids if commit_id not in undone]
+    if not still:
+        return _nothing_to_revert(thread_id, run_id, turn_ids)
+    return still
+
+
+async def revert_turn(
+    store: StoryStore,
+    user_id: str,
+    story_id: str,
+    *,
+    thread_id: str,
+    run_id: str,
+    client_run_id: str | None = None,
+) -> Committed | Refusal | Conflict:
+    """Undo one turn as one revert, as far as no later revert already has.
+
+    ``client_run_id`` marks the revert itself. It does not choose the turn.
+    A turn with no commit in this story is a refusal. So is a turn with
+    nothing left to undo: its commits are undone already, or they undid each
+    other and their inverse changes nothing. Nothing is written in either case.
+    """
+    history = await store.history(user_id, story_id)
+    chosen = turn_commit_ids(history, thread_id=thread_id, run_id=run_id)
+    if isinstance(chosen, Refusal):
+        return chosen
+    outcome = await revert(store, user_id, story_id, chosen, client_run_id)
+    if isinstance(outcome, Committed) and outcome.commit_id is None:
+        turn_ids = [
+            commit.commit_id
+            for commit in history
+            if _thread_matches(commit.thread_id, thread_id) and commit.run_id == run_id
+        ]
+        return _nothing_to_revert(thread_id, run_id, turn_ids)
+    return outcome
 
 
 def _invert(

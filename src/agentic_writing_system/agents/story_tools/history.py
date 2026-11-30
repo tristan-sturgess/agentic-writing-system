@@ -12,6 +12,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_writing_system.stores.story_store import Change, CommitRecord, SourceKind
+from agentic_writing_system.story_bible.revert import undone_ids
 
 _FORBID = ConfigDict(extra="forbid")
 
@@ -73,8 +74,9 @@ class HistoryCommit(BaseModel):
     )
     reverted: bool = Field(
         description=(
-            "True when a later commit lists this one in its reverts. The later "
-            "commit stays in the history too."
+            "True when a later revert that is still in effect undid this "
+            "commit. A revert that a still-later revert undid no longer "
+            "undoes anything, so the commits it named are in effect again."
         )
     )
     changes: list[HistoryChange] = Field(
@@ -123,19 +125,6 @@ def _change(change: Change) -> HistoryChange:
     )
 
 
-def _reverted(commits: list[CommitRecord]) -> set[str]:
-    """Commit ids some commit lists in ``reverts``.
-
-    A revert names commits that already exist, so a listing is a later revert.
-    Undoing that revert does not clear the mark: the original id is still in
-    the first revert's list.
-    """
-    undone: set[str] = set()
-    for commit in commits:
-        undone.update(commit.reverts)
-    return undone
-
-
 def history_summary(
     commits: list[CommitRecord],
     *,
@@ -149,7 +138,7 @@ def history_summary(
     commits that changed that record. A thread id matches this conversation
     only when it is non-empty: a hand edit has none.
     """
-    undone = _reverted(commits)
+    undone = undone_ids(commits)
     matched = commits
     if record_id is not None:
         matched = [
