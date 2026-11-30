@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -18,6 +19,7 @@ from agentic_writing_system.api.key import router as key_router
 from agentic_writing_system.api.models import router as models_router
 from agentic_writing_system.api.stories import router as stories_router
 from agentic_writing_system.api.users import LocalUserResolver
+from agentic_writing_system.call_log.heartbeat import Heartbeat
 from agentic_writing_system.call_log.instance import new_instance_id
 from agentic_writing_system.model_configuration.catalog import ModelCatalog
 from agentic_writing_system.settings import Settings
@@ -33,7 +35,14 @@ from agentic_writing_system.stores.sql_turn_store import SqlTurnStore
 from agentic_writing_system.stores.users import LOCAL_USER_ID, SqlUserStore
 from agentic_writing_system.turns.buffer import TurnBuffers
 
+logger = logging.getLogger(__name__)
+
 _AUTOMATIC_422 = "#/components/schemas/HTTPValidationError"
+# Long enough for a turn blocked in a model call to notice a stop at the
+# next boundary. What is still running after this is cancelled and left
+# `running`, which reads as interrupted once the heartbeat goes stale.
+_SHUTDOWN_GRACE_SECONDS = 3.0
+_HEARTBEAT_INTERVAL_SECONDS = 30.0
 
 
 class _App(FastAPI):
@@ -81,13 +90,29 @@ def _bindings(
     )
 
 
-async def _stop_turns(tasks: set[asyncio.Task[None]]) -> None:
-    """Cancel turns still running. The stores are still open. There is no grace yet."""
+async def _shutdown_turns(app: FastAPI, grace_seconds: float) -> None:
+    """Stop this instance's turns, then cancel whatever is still running.
+
+    The heartbeat task is still beating. A turn that reaches a boundary
+    writes `cancelled` with `ended_by` `stop`. A task cancelled after the
+    grace does not write `error` or `success`: the row stays `running`.
+    """
+    turn_store = getattr(app.state, "turn_store", None)
+    instance_id = getattr(app.state, "instance_id", None)
+    if turn_store is not None and isinstance(instance_id, str):
+        try:
+            await turn_store.request_stop_for_instance(instance_id)
+        except Exception:
+            logger.exception("could not mark this instance's turns to stop")
+    tasks: set[asyncio.Task[None]] = app.state.turn_tasks
     pending = [task for task in list(tasks) if not task.done()]
-    for task in pending:
+    if pending and grace_seconds > 0:
+        await asyncio.wait(pending, timeout=grace_seconds)
+    leftover = [task for task in list(tasks) if not task.done()]
+    for task in leftover:
         task.cancel()
-    if pending:
-        await asyncio.gather(*pending, return_exceptions=True)
+    if leftover:
+        await asyncio.gather(*leftover, return_exceptions=True)
 
 
 def create_app(
@@ -97,6 +122,8 @@ def create_app(
     chat_model_factory: ChatModelFactory | None = None,
     retry_initial_delay: float = 1.0,
     buffer_grace_seconds: float = 30.0,
+    heartbeat_interval_seconds: float = _HEARTBEAT_INTERVAL_SECONDS,
+    shutdown_grace_seconds: float = _SHUTDOWN_GRACE_SECONDS,
 ) -> FastAPI:
     if settings is None:
         settings = Settings.from_env()
@@ -136,12 +163,23 @@ def create_app(
             app.state.user_resolver = LocalUserResolver()
             app.state.turn_tasks = set()
             app.state.turn_buffers = TurnBuffers(buffer_grace_seconds)
+            heartbeat = Heartbeat(
+                call_log,
+                app.state.instance_id,
+                interval=heartbeat_interval_seconds,
+            )
+            app.state.heartbeat = heartbeat
+            heartbeat_task = asyncio.create_task(heartbeat.run(), name="heartbeat")
+            app.state.heartbeat_task = heartbeat_task
+            await heartbeat.started.wait()
             async with open_checkpointer(app_settings.checkpoints_db_path) as saver:
                 app.state.checkpointer = saver
                 try:
                     yield
                 finally:
-                    await _stop_turns(app.state.turn_tasks)
+                    await _shutdown_turns(app, shutdown_grace_seconds)
+                    heartbeat_task.cancel()
+                    await asyncio.gather(heartbeat_task, return_exceptions=True)
                     await app.state.turn_buffers.aclose()
         finally:
             await call_log.aclose()

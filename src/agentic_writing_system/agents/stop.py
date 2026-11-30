@@ -44,6 +44,12 @@ MIN_REMAINING_FOR_TOOLS = 5
 
 CANCELLED_BEFORE_TOOL = "The turn was cancelled before this tool ran."
 RECURSION_BEFORE_TOOL = "The recursion limit ended the turn before this tool ran."
+# The next turn writes this onto tool calls an earlier turn left unanswered.
+# A tool can commit and the process die before the thread records its result.
+RESULT_NOT_RECORDED = (
+    "The turn was interrupted before this tool's result was recorded. "
+    "The tool may have run. Read the story before writing again."
+)
 
 
 class StopState(AgentState[Any]):

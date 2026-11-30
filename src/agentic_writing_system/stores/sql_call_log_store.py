@@ -9,11 +9,13 @@ and a new log is migrated to head; a locked database is not renamed.
 from __future__ import annotations
 
 import asyncio
+import builtins
 import json
 import logging
 import threading
 import time
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,11 +29,13 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql.dml import Insert, Update
 from sqlalchemy.sql.selectable import Select
 
+from agentic_writing_system.call_log.heartbeat import HeartbeatRow
 from agentic_writing_system.call_log.records import (
     CallLogFilters,
     CallOutcome,
@@ -87,6 +91,14 @@ calls = Table(
     Column("record", Text, nullable=False),
 )
 
+heartbeats = Table(
+    "heartbeats",
+    metadata,
+    Column("instance_id", Text, primary_key=True),
+    Column("started_at", Text, nullable=False),
+    Column("beat_at", Text, nullable=False),
+)
+
 # Built once. Sync and async connections both execute these.
 _INSERT: Insert = insert(calls)
 _UPDATE: Update = (
@@ -115,6 +127,66 @@ _SELECT_SCOPED: Select[Any] = select(calls.c.record).where(
     calls.c.call_id == bindparam("b_call_id"),
     calls.c.user_id == bindparam("b_user_id"),
 )
+
+_SELECT_HEARTBEATS: Select[Any] = select(
+    heartbeats.c.instance_id,
+    heartbeats.c.started_at,
+    heartbeats.c.beat_at,
+).order_by(heartbeats.c.instance_id)
+
+
+def _iso(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    else:
+        value = value.astimezone(UTC)
+    return value.isoformat()
+
+
+def _parse_time(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise TypeError
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def _beat_statement(instance_id: str, started_at: datetime, beat_at: datetime) -> Any:
+    """Insert the row, or move `beat_at` forward. `started_at` stays."""
+    statement = sqlite_insert(heartbeats).values(
+        instance_id=instance_id,
+        started_at=_iso(started_at),
+        beat_at=_iso(beat_at),
+    )
+    return statement.on_conflict_do_update(
+        index_elements=[heartbeats.c.instance_id],
+        set_={"beat_at": statement.excluded.beat_at},
+    )
+
+
+def _heartbeat_row(row: Any) -> HeartbeatRow | None:
+    try:
+        return HeartbeatRow(
+            instance_id=str(row["instance_id"]),
+            started_at=_parse_time(row["started_at"]),
+            beat_at=_parse_time(row["beat_at"]),
+        )
+    except TypeError, ValueError, KeyError:
+        logger.error(
+            "skipping unreadable heartbeat row for %s", row.get("instance_id", "?")
+        )
+        return None
+
+
+def _heartbeat_rows(rows: list[Any]) -> list[HeartbeatRow]:
+    found: list[HeartbeatRow] = []
+    for row in rows:
+        parsed = _heartbeat_row(row)
+        if parsed is not None:
+            found.append(parsed)
+    return found
+
 
 _FILTER_COLUMNS = {
     "run_id": calls.c.run_id,
@@ -303,6 +375,38 @@ class SqlCallLogStore:
             return list((await conn.execute(statement)).scalars())
 
         return _records(await self._arun(op, reads=True))
+
+    def beat(
+        self, instance_id: str, *, started_at: datetime, beat_at: datetime
+    ) -> None:
+        """Insert this instance's heartbeat, or move its beat time forward."""
+        statement = _beat_statement(instance_id, started_at, beat_at)
+        self._run(lambda conn: conn.execute(statement))
+
+    async def abeat(
+        self, instance_id: str, *, started_at: datetime, beat_at: datetime
+    ) -> None:
+        """Insert this instance's heartbeat, or move its beat time forward."""
+        statement = _beat_statement(instance_id, started_at, beat_at)
+        await self._arun(lambda conn: conn.execute(statement))
+
+    # `list` in this class is the call-listing method, so the annotation
+    # names the builtin. Otherwise mypy reads `list` as that method.
+    def heartbeats(self) -> builtins.list[HeartbeatRow]:
+        """Every heartbeat row. A row that cannot be parsed is skipped."""
+
+        def op(conn: Connection) -> list[Any]:
+            return list(conn.execute(_SELECT_HEARTBEATS).mappings())
+
+        return _heartbeat_rows(self._run(op, reads=True))
+
+    async def aheartbeats(self) -> builtins.list[HeartbeatRow]:
+        """Every heartbeat row. A row that cannot be parsed is skipped."""
+
+        async def op(conn: Any) -> list[Any]:
+            return list((await conn.execute(_SELECT_HEARTBEATS)).mappings())
+
+        return _heartbeat_rows(await self._arun(op, reads=True))
 
     def _run(self, op: Callable[[Connection], Any], *, reads: bool = False) -> Any:
         try:

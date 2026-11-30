@@ -8,10 +8,11 @@ thread is a different file and is not touched here.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from sqlalchemy import and_, delete, desc, func, insert, select
+from sqlalchemy import and_, delete, desc, false, func, insert, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -40,12 +41,25 @@ def _busy(exc: OperationalError) -> bool:
     return "database is locked" in str(exc.orig).lower()
 
 
+def _blocks(live_instance_ids: Collection[str] | None) -> Any:
+    """Which running turns refuse a delete. None means every running turn."""
+    if live_instance_ids is None:
+        return turns.c.status == "running"
+    if not live_instance_ids:
+        return false()
+    return and_(
+        turns.c.status == "running",
+        turns.c.instance_id.in_(list(live_instance_ids)),
+    )
+
+
 def _summary(row: Any) -> ConversationSummary:
     status = row["latest_turn_status"]
     turn_status: ConversationTurnStatus | None = None
     if status in ("running", "success", "error", "cancelled"):
         turn_status = cast(ConversationTurnStatus, status)
     turn_id = row["latest_turn_id"]
+    instance_id = row["latest_turn_instance_id"]
     return ConversationSummary(
         conversation_id=row["conversation_id"],
         user_id=row["user_id"],
@@ -53,6 +67,7 @@ def _summary(row: Any) -> ConversationSummary:
         created_at=_as_utc(row["created_at"]),
         turn_id=turn_id if isinstance(turn_id, str) else None,
         turn_status=turn_status,
+        turn_instance_id=instance_id if isinstance(instance_id, str) else None,
     )
 
 
@@ -135,6 +150,7 @@ class SqlConversationStore:
                 turns.c.conversation_id.label("turn_conversation_id"),
                 turns.c.turn_id.label("latest_turn_id"),
                 turns.c.status.label("latest_turn_status"),
+                turns.c.instance_id.label("latest_turn_instance_id"),
                 func.row_number()
                 .over(
                     partition_by=turns.c.conversation_id,
@@ -150,6 +166,7 @@ class SqlConversationStore:
                 conversations,
                 ranked.c.latest_turn_id,
                 ranked.c.latest_turn_status,
+                ranked.c.latest_turn_instance_id,
             )
             .outerjoin(
                 ranked,
@@ -177,7 +194,13 @@ class SqlConversationStore:
             raise
         return [_summary(row) for row in rows]
 
-    async def delete(self, user_id: str, conversation_id: str) -> bool:
+    async def delete(
+        self,
+        user_id: str,
+        conversation_id: str,
+        *,
+        live_instance_ids: Collection[str] | None = None,
+    ) -> bool:
         try:
             async with self._engine.begin() as conn:
                 owned = await conn.execute(
@@ -191,11 +214,14 @@ class SqlConversationStore:
                 if owned.first() is None:
                     return False
                 running = await conn.execute(
-                    select(turns.c.turn_id).where(
+                    select(turns.c.turn_id)
+                    .where(
                         turns.c.conversation_id == conversation_id,
                         turns.c.user_id == user_id,
-                        turns.c.status == "running",
+                        _blocks(live_instance_ids),
                     )
+                    .order_by(desc(turns.c.started_at), desc(turns.c.turn_id))
+                    .limit(1)
                 )
                 turn_id = running.scalar_one_or_none()
                 if turn_id is not None:

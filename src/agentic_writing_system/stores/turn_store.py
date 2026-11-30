@@ -7,6 +7,7 @@ theirs is absent.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol
@@ -63,11 +64,25 @@ class TurnStore(Protocol):
         run_id: str,
         workflow_run_id: str,
         instance_id: str,
+        live_instance_ids: Collection[str] | None = None,
     ) -> Turn:
         """Insert a `running` turn, or raise `TurnAlreadyRunningError`.
 
-        The check and the insert are one transaction. A conversation the user
-        does not own raises `ConversationNotFoundError`.
+        The check and the insert are one transaction. A running turn blocks
+        only when its instance is in `live_instance_ids`. None means every
+        running turn blocks, which is what a caller passes when it has not
+        read the heartbeats. An empty collection means none of them are
+        alive. A conversation the user does not own raises
+        `ConversationNotFoundError`.
+        """
+        ...
+
+    async def request_stop_for_instance(self, instance_id: str) -> int:
+        """Set `stop_requested_at` on this instance's running turns.
+
+        Shutdown calls this. It is not scoped by user: the process owns the
+        turns it started. A turn that already has a stop time is unchanged.
+        Returns how many rows were updated.
         """
         ...
 

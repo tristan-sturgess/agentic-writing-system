@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -383,6 +384,37 @@ def _insert_raw(path: Path, call_id: str, document: str) -> None:
     with sqlite3.connect(path) as conn:
         conn.execute(f"INSERT INTO calls ({names}) VALUES ({placeholders})", values)
         conn.commit()
+
+
+def test_a_heartbeat_is_one_row_and_a_later_beat_keeps_the_start(
+    settings: Settings,
+) -> None:
+    store = _open(settings)
+    started = datetime(2026, 1, 1, tzinfo=UTC)
+    first = datetime(2026, 1, 1, 0, 0, 30, tzinfo=UTC)
+    second = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
+    store.beat("inst-a", started_at=started, beat_at=first)
+    store.beat("inst-a", started_at=datetime(2026, 6, 1, tzinfo=UTC), beat_at=second)
+    store.beat("inst-b", started_at=started, beat_at=first)
+    rows = {row.instance_id: row for row in store.heartbeats()}
+    assert rows["inst-a"].started_at == started
+    assert rows["inst-a"].beat_at == second
+    assert rows["inst-b"].beat_at == first
+    assert len(rows) == 2
+
+
+def test_an_unreadable_heartbeat_row_is_skipped(settings: Settings) -> None:
+    store = _open(settings)
+    when = datetime(2026, 1, 1, tzinfo=UTC)
+    store.beat("good", started_at=when, beat_at=when)
+    with sqlite3.connect(settings.call_log_db_path) as conn:
+        conn.execute(
+            "INSERT INTO heartbeats (instance_id, started_at, beat_at) "
+            "VALUES (?, ?, ?)",
+            ("bad", "not-a-time", "also-not"),
+        )
+        conn.commit()
+    assert [row.instance_id for row in store.heartbeats()] == ["good"]
 
 
 def _trash(path: Path) -> None:

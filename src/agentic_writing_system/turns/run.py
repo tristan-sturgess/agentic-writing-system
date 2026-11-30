@@ -4,6 +4,10 @@ The task writes nothing to the story. A stop or the recursion limit is the
 stop check's `ended_by`, and the task records it after the stream returns.
 An exception is an error event, and any tool call the last assistant message
 left unanswered gets a result first, so the next prompt is a valid list.
+Cancellation does not finish the row: the status stays `running`. Every turn
+looks for tool calls an earlier one left open, and closes them with the same
+checkpoint update, before its message is sent: a process that died leaves
+them, and a conversation that takes no prompt is the failure to avoid.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from agentic_writing_system.agents.arc_chat.agent import (
 )
 from agentic_writing_system.agents.binding import ModelBinding
 from agentic_writing_system.agents.call_logging import exception_text
-from agentic_writing_system.agents.stop import TurnControl
+from agentic_writing_system.agents.stop import RESULT_NOT_RECORDED, TurnControl
 from agentic_writing_system.stores.secrets_store import SecretsStore
 from agentic_writing_system.stores.turn_store import TurnStore
 from agentic_writing_system.turns.buffer import TurnBuffer, TurnBuffers
@@ -63,9 +67,14 @@ class TurnRun:
     recursion_limit: int = RECURSION_LIMIT
 
     async def run(self) -> None:
-        """Stream the agent and finish the row. Cancellation is re-raised."""
+        """Stream the agent and finish the row. Cancellation is re-raised.
+
+        A cancelled task closes the buffer and leaves the row `running`. It
+        does not write `error` or `success`.
+        """
         await self.buffer.append("started", StartedData(turn_id=self.turn_id))
         try:
+            await self._close_open_tool_calls(RESULT_NOT_RECORDED, emit=False)
             await self._stream()
         except asyncio.CancelledError:
             try:
@@ -108,7 +117,7 @@ class TurnRun:
         self.buffers.schedule_drop(self.turn_id)
 
     async def _fail(self, exc: Exception) -> None:
-        await self._close_open_tool_calls()
+        await self._close_open_tool_calls(_UNFINISHED_TOOL, emit=True)
         message = await self._public_error(exc)
         await self.turns.finish_turn(
             self.user_id, self.turn_id, status="error", error=message
@@ -116,14 +125,18 @@ class TurnRun:
         await self.buffer.append("error", ErrorData(message=message))
         self.buffers.schedule_drop(self.turn_id)
 
-    async def _close_open_tool_calls(self) -> None:
-        """Give every unanswered tool call on the last assistant message a result."""
+    async def _close_open_tool_calls(self, sentence: str, *, emit: bool) -> None:
+        """Give every unanswered tool call on the last assistant message a result.
+
+        `emit` puts those results on this turn's stream. The look at the
+        start of a turn does not: they belong to the turn that left them.
+        """
         missing: list[ToolMessage] = []
         try:
             config = self._config()
             snapshot = await self.agent.aget_state(config)
             values = snapshot.values if snapshot is not None else {}
-            missing = _unanswered(_messages(values))
+            missing = _unanswered(_messages(values), sentence)
             if not missing:
                 return
             await self.agent.aupdate_state(
@@ -133,6 +146,8 @@ class TurnRun:
             logger.exception(
                 "turn %s could not close its open tool calls", self.turn_id
             )
+            return
+        if not emit:
             return
         for message in missing:
             call_id = message.tool_call_id
@@ -177,7 +192,7 @@ def _messages(values: object) -> list[BaseMessage]:
     return [message for message in messages if isinstance(message, BaseMessage)]
 
 
-def _unanswered(messages: list[BaseMessage]) -> list[ToolMessage]:
+def _unanswered(messages: list[BaseMessage], sentence: str) -> list[ToolMessage]:
     last_index = -1
     for index, message in enumerate(messages):
         if isinstance(message, AIMessage) and not isinstance(message, AIMessageChunk):
@@ -201,7 +216,7 @@ def _unanswered(messages: list[BaseMessage]) -> list[ToolMessage]:
         name = call.get("name")
         missing.append(
             ToolMessage(
-                content=_UNFINISHED_TOOL,
+                content=sentence,
                 tool_call_id=call_id,
                 name=name if isinstance(name, str) else None,
                 status="error",

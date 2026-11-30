@@ -32,6 +32,7 @@ TERMINAL: frozenset[EventName] = frozenset({"cancelled", "error", "done"})
 
 STREAM_GONE = "The turn's stream is no longer available."
 TURN_FAILED = "The turn failed."
+INTERRUPTED = "The turn was interrupted."
 
 
 class StartedData(BaseModel):
@@ -168,11 +169,13 @@ class TurnEvent:
     data: EventData
 
 
-def event_from_row(turn: Turn) -> TurnEvent:
+def event_from_row(turn: Turn, *, interrupted: bool = False) -> TurnEvent:
     """The one event a subscriber gets when the buffer is already gone.
 
-    A turn that is still `running` has no terminal status to report. The
-    stream says it is gone.
+    The id is 1. The row does not store the original sequence, and this
+    response is a new one-event stream that then closes. A running turn
+    that is interrupted says so. A running turn that is not has no terminal
+    status to report, and the stream says it is gone.
     """
     if turn.status == "success":
         return TurnEvent(1, "done", DoneData())
@@ -182,4 +185,6 @@ def event_from_row(turn: Turn) -> TurnEvent:
     if turn.status == "error":
         message = turn.error if turn.error else TURN_FAILED
         return TurnEvent(1, "error", ErrorData(message=message))
+    if interrupted:
+        return TurnEvent(1, "error", ErrorData(message=INTERRUPTED))
     return TurnEvent(1, "error", ErrorData(message=STREAM_GONE))

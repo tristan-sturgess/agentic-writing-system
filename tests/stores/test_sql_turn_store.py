@@ -253,6 +253,49 @@ async def test_a_running_turn_refuses_the_delete(
 
 
 @pytest.mark.asyncio
+async def test_a_running_turn_blocks_only_while_its_instance_is_alive(
+    engine: AsyncEngine, user_id: str, story_store: SqlStoryStore
+) -> None:
+    store, turns, conversation_id = await _conversation(engine, user_id, story_store)
+    conversation = await store.get(user_id, conversation_id)
+    assert conversation is not None
+    dead = await turns.start_turn(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        story_id=conversation.story_id,
+        run_id="run-dead",
+        workflow_run_id="",
+        instance_id="dead",
+    )
+    live = await turns.start_turn(
+        user_id=user_id,
+        conversation_id=conversation_id,
+        story_id=conversation.story_id,
+        run_id="run-live",
+        workflow_run_id="",
+        instance_id="live",
+        live_instance_ids=set(),
+    )
+    with pytest.raises(TurnAlreadyRunningError) as caught:
+        await turns.start_turn(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            story_id=conversation.story_id,
+            run_id="run-next",
+            workflow_run_id="",
+            instance_id="other",
+            live_instance_ids={"live"},
+        )
+    assert caught.value.turn_id == live.turn_id
+    assert caught.value.turn_id != dead.turn_id
+    with pytest.raises(ConversationBusyError) as busy:
+        await store.delete(user_id, conversation_id, live_instance_ids={"live"})
+    assert busy.value.turn_id == live.turn_id
+    assert await store.delete(user_id, conversation_id, live_instance_ids=set()) is True
+    assert await store.get(user_id, conversation_id) is None
+
+
+@pytest.mark.asyncio
 async def test_list_is_newest_first_and_names_the_latest_turn(
     engine: AsyncEngine, user_id: str, story_store: SqlStoryStore
 ) -> None:

@@ -8,6 +8,7 @@ and the turns go with it.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol
@@ -54,6 +55,7 @@ class ConversationSummary:
     created_at: datetime
     turn_id: str | None
     turn_status: ConversationTurnStatus | None
+    turn_instance_id: str | None
 
 
 class ConversationStore(Protocol):
@@ -62,7 +64,8 @@ class ConversationStore(Protocol):
     `create` raises `StoryNotFoundError` for a story the acting user does not
     own, the same signal as a missing story. `get` and `latest` return none
     when this user has no such row. `delete` raises `ConversationBusyError`
-    when a turn is `running`. Any operation may raise `StoreBusyError`.
+    when a turn is `running` on an instance the caller says is alive. Any
+    operation may raise `StoreBusyError`.
     """
 
     async def create(self, user_id: str, story_id: str) -> Conversation:
@@ -86,16 +89,24 @@ class ConversationStore(Protocol):
     ) -> list[ConversationSummary]:
         """This user's conversations on the story, newest first.
 
-        The order matches `latest`. Each row carries the latest turn's id and
-        status, or none when the conversation has no turn. The latest turn
-        breaks equal `started_at` by `turn_id`, descending.
+        The order matches `latest`. Each row carries the latest turn's id,
+        status, and instance, or none when the conversation has no turn. The
+        latest turn breaks equal `started_at` by `turn_id`, descending.
         """
         ...
 
-    async def delete(self, user_id: str, conversation_id: str) -> bool:
+    async def delete(
+        self,
+        user_id: str,
+        conversation_id: str,
+        *,
+        live_instance_ids: Collection[str] | None = None,
+    ) -> bool:
         """Delete the row. Its turns cascade. False when it is not theirs.
 
-        A `running` turn raises `ConversationBusyError` and deletes nothing.
+        A running turn raises `ConversationBusyError` and deletes nothing,
+        but only when its instance is in `live_instance_ids`. None means
+        every running turn blocks. An empty collection means none are alive.
         The check and the delete are one transaction.
         """
         ...

@@ -8,12 +8,13 @@ touched here.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import and_, desc, false, insert, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -81,6 +82,22 @@ def _started(value: object) -> datetime:
     return started
 
 
+def _blocks(live_instance_ids: Collection[str] | None) -> Any:
+    """The predicate for a running turn that still blocks its conversation.
+
+    None does not filter by instance: every running turn blocks. An empty
+    collection matches nothing, so a running turn of a dead instance does not.
+    """
+    if live_instance_ids is None:
+        return turns.c.status == "running"
+    if not live_instance_ids:
+        return false()
+    return and_(
+        turns.c.status == "running",
+        turns.c.instance_id.in_(list(live_instance_ids)),
+    )
+
+
 def _turn(row: Any) -> Turn:
     return Turn(
         turn_id=row["turn_id"],
@@ -126,6 +143,7 @@ class SqlTurnStore:
         run_id: str,
         workflow_run_id: str,
         instance_id: str,
+        live_instance_ids: Collection[str] | None = None,
     ) -> Turn:
         turn_id = uuid.uuid4().hex
         now = _utc_now()
@@ -143,11 +161,14 @@ class SqlTurnStore:
                 if row is None or row.story_id != story_id:
                     raise ConversationNotFoundError(conversation_id)
                 running = await conn.execute(
-                    select(turns.c.turn_id).where(
+                    select(turns.c.turn_id)
+                    .where(
                         turns.c.conversation_id == conversation_id,
                         turns.c.user_id == user_id,
-                        turns.c.status == "running",
+                        _blocks(live_instance_ids),
                     )
+                    .order_by(desc(turns.c.started_at), desc(turns.c.turn_id))
+                    .limit(1)
                 )
                 running_id = running.scalar_one_or_none()
                 if running_id is not None:
@@ -190,6 +211,25 @@ class SqlTurnStore:
             finished_at=None,
             error=None,
         )
+
+    async def request_stop_for_instance(self, instance_id: str) -> int:
+        now = _utc_now()
+        try:
+            async with self._engine.begin() as conn:
+                result = await conn.execute(
+                    update(turns)
+                    .where(
+                        turns.c.instance_id == instance_id,
+                        turns.c.status == "running",
+                        turns.c.stop_requested_at.is_(None),
+                    )
+                    .values(stop_requested_at=now)
+                )
+                return int(result.rowcount or 0)
+        except OperationalError as exc:
+            if _busy(exc):
+                raise StoreBusyError from exc
+            raise
 
     async def request_stop(self, user_id: str, turn_id: str) -> Turn | None:
         try:

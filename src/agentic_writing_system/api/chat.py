@@ -1,7 +1,9 @@
 """Conversation and turn endpoints.
 
 A turn is a row plus a task. The stop endpoint only sets the row. The task
-reads the row. Subscribers read the in-process buffer from sequence 1.
+reads the row. A subscriber resumes after `Last-Event-ID`, or from sequence
+1 when the header is missing or not a sequence number. `interrupted` is
+derived from the heartbeat rows and is not stored.
 """
 
 from __future__ import annotations
@@ -38,6 +40,11 @@ from agentic_writing_system.api.errors import (
 )
 from agentic_writing_system.api.stories import StoryId
 from agentic_writing_system.api.users import current_user_id
+from agentic_writing_system.call_log.heartbeat import (
+    HeartbeatReader,
+    Liveness,
+    read_liveness,
+)
 from agentic_writing_system.stores.conversation_store import (
     Conversation,
     ConversationBusyError,
@@ -51,7 +58,11 @@ from agentic_writing_system.stores.turn_store import (
     TurnStore,
 )
 from agentic_writing_system.turns.buffer import TurnBuffer, TurnBuffers
-from agentic_writing_system.turns.events import StreamEvent, TurnEvent, event_from_row
+from agentic_writing_system.turns.events import (
+    StreamEvent,
+    TurnEvent,
+    event_from_row,
+)
 from agentic_writing_system.turns.note import writer_message
 from agentic_writing_system.turns.run import TurnRun
 from agentic_writing_system.turns.transcript import TranscriptItem, project_transcript
@@ -121,6 +132,39 @@ def _buffers(request: Request) -> TurnBuffers:
     return cast(TurnBuffers, request.app.state.turn_buffers)
 
 
+def _heartbeats(request: Request) -> HeartbeatReader:
+    return cast(HeartbeatReader, request.app.state.call_log)
+
+
+def _view(turn: Turn, liveness: Liveness) -> TurnView:
+    return turn_view(
+        turn, interrupted=liveness.interrupted(turn.status, turn.instance_id)
+    )
+
+
+def _blocking_turn(turns: list[Turn], liveness: Liveness) -> str | None:
+    """The latest running turn whose instance is alive, if there is one."""
+    for turn in reversed(turns):
+        if turn.status == "running" and turn.instance_id in liveness.live:
+            return turn.turn_id
+    return None
+
+
+def _latest_interrupted(turns: list[Turn], liveness: Liveness) -> bool:
+    if not turns:
+        return False
+    latest = turns[-1]
+    return liveness.interrupted(latest.status, latest.instance_id)
+
+
+def _summary_interrupted(
+    status: str | None, instance_id: str | None, liveness: Liveness
+) -> bool:
+    if status is None or instance_id is None:
+        return False
+    return liveness.interrupted(status, instance_id)
+
+
 async def _owned_turn(
     turn_id: TurnId,
     user_id: Annotated[str, Depends(current_user_id)],
@@ -162,6 +206,7 @@ def _json(status_code: int, body: ErrorDetail | RunningTurn | TurnView) -> JSONR
 )
 async def list_conversations(
     story_id: StoryId,
+    request: Request,
     user_id: Annotated[str, Depends(current_user_id)],
     stories: Annotated[StoryStore, Depends(_stories)],
     store: Annotated[ConversationStore, Depends(_conversations)],
@@ -169,6 +214,7 @@ async def list_conversations(
     """The acting user's conversations on the story, newest first."""
     await stories.load(user_id, story_id)
     rows = await store.list_for_story(user_id, story_id)
+    liveness = await read_liveness(_heartbeats(request))
     return ConversationList(
         conversations=[
             ConversationItem(
@@ -176,6 +222,9 @@ async def list_conversations(
                 created_at=row.created_at,
                 turn_id=row.turn_id,
                 turn_status=row.turn_status,
+                interrupted=_summary_interrupted(
+                    row.turn_status, row.turn_instance_id, liveness
+                ),
             )
             for row in rows
         ]
@@ -218,12 +267,14 @@ async def get_conversation(
         )
     listed = await turns.list_turns(user_id, conversation_id)
     latest = listed[-1] if listed else None
+    liveness = await read_liveness(_heartbeats(request))
     return ConversationDetail(
         conversation_id=conversation.conversation_id,
         story_id=conversation.story_id,
         created_at=conversation.created_at,
         turn_id=latest.turn_id if latest is not None else None,
         turn_status=latest.status if latest is not None else None,
+        interrupted=_latest_interrupted(listed, liveness),
         transcript=await _transcript(request, conversation_id),
     )
 
@@ -239,9 +290,15 @@ async def delete_conversation(
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[ConversationStore, Depends(_conversations)],
 ) -> Response:
-    """Delete the conversation row and its thread. A running turn is refused."""
+    """Delete the conversation row and its thread.
+
+    A running turn is refused only when its process is still alive.
+    """
+    liveness = await read_liveness(_heartbeats(request))
     try:
-        deleted = await store.delete(user_id, conversation_id)
+        deleted = await store.delete(
+            user_id, conversation_id, live_instance_ids=liveness.live
+        )
     except ConversationBusyError as exc:
         return _running(exc.turn_id)
     if not deleted:
@@ -291,9 +348,13 @@ async def start_turn(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found."
         )
-    running = await _running_turn(turns, user_id, conversation_id)
-    if running is not None:
-        return _running(running)
+    # The live set is a snapshot from the call log. The turn row is in the
+    # app database, and the two files cannot share a transaction.
+    liveness = await read_liveness(_heartbeats(request))
+    listed = await turns.list_turns(user_id, conversation_id)
+    blocking = _blocking_turn(listed, liveness)
+    if blocking is not None:
+        return _running(blocking)
     try:
         binding = await bindings.resolve(user_id, NODE_ID)
     except MissingApiKeyError:
@@ -314,6 +375,7 @@ async def start_turn(
             run_id=str(run_id),
             workflow_run_id="",
             instance_id=request.app.state.instance_id,
+            live_instance_ids=liveness.live,
         )
     except TurnAlreadyRunningError as exc:
         return _running(exc.turn_id)
@@ -356,9 +418,11 @@ async def start_turn(
 
 
 @router.get("/turns/{turn_id}", response_model=TurnView, responses=_TURN_NOT_FOUND)
-async def get_turn(turn: Annotated[Turn, Depends(_owned_turn)]) -> TurnView:
-    """The turn row. It does not include an interrupted flag."""
-    return turn_view(turn)
+async def get_turn(
+    turn: Annotated[Turn, Depends(_owned_turn)], request: Request
+) -> TurnView:
+    """The turn row, with `interrupted` derived from the heartbeat."""
+    return _view(turn, await read_liveness(_heartbeats(request)))
 
 
 @router.get(
@@ -369,10 +433,13 @@ async def get_turn(turn: Annotated[Turn, Depends(_owned_turn)]) -> TurnView:
         200: {
             "model": StreamEvent,
             "description": (
-                "The turn's events from sequence 1, then live, until a "
-                "terminal event. A comment line is sent every 15 seconds "
-                "while the connection is idle. When the buffer is gone, the "
-                "body is one terminal event built from the row."
+                "The turn's events after Last-Event-ID, or from sequence 1 "
+                "when that header is missing or not a non-negative integer, "
+                "then live, until a terminal event. A comment line is sent "
+                "every 15 seconds while the connection is idle. When the "
+                "buffer is gone, the body is one terminal event built from "
+                "the row, whatever the header says. An interrupted turn's "
+                "event is error."
             ),
         },
         **_TURN_NOT_FOUND,
@@ -380,14 +447,22 @@ async def get_turn(turn: Annotated[Turn, Depends(_owned_turn)]) -> TurnView:
 )
 async def stream_events(
     turn: Annotated[Turn, Depends(_owned_turn)],
+    request: Request,
     buffers: Annotated[TurnBuffers, Depends(_buffers)],
 ) -> AsyncIterator[ServerSentEvent]:
-    """The turn's events. A client always starts at sequence 1."""
+    """The turn's events, resumed from Last-Event-ID when the buffer remains."""
     buffer = buffers.get(turn.turn_id)
     if buffer is None:
-        yield _server_sent(event_from_row(turn))
+        liveness = await read_liveness(_heartbeats(request))
+        yield _server_sent(
+            event_from_row(
+                turn,
+                interrupted=liveness.interrupted(turn.status, turn.instance_id),
+            )
+        )
         return
-    async for event in buffer.subscribe():
+    after = _resume_after(request.headers.get("last-event-id"))
+    async for event in buffer.subscribe(after):
         yield _server_sent(event)
 
 
@@ -399,6 +474,7 @@ async def stream_events(
 )
 async def stop_turn(
     turn_id: TurnId,
+    request: Request,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[TurnStore, Depends(_turns)],
 ) -> TurnView | JSONResponse:
@@ -406,7 +482,7 @@ async def stop_turn(
     turn = await store.request_stop(user_id, turn_id)
     if turn is None:
         return _missing_turn()
-    return turn_view(turn)
+    return _view(turn, await read_liveness(_heartbeats(request)))
 
 
 def _created(conversation: Conversation) -> ConversationCreated:
@@ -417,13 +493,19 @@ def _created(conversation: Conversation) -> ConversationCreated:
     )
 
 
-async def _running_turn(
-    store: TurnStore, user_id: str, conversation_id: str
-) -> str | None:
-    for turn in await store.list_turns(user_id, conversation_id):
-        if turn.status == "running":
-            return turn.turn_id
-    return None
+def _resume_after(header: str | None) -> int:
+    """The sequence already seen. An unusable value means start at 1.
+
+    The header is a reconnect hint. Rejecting a value that is not a
+    non-negative integer would fail the browser's EventSource instead of
+    letting it recover by replaying the buffer.
+    """
+    if header is None:
+        return 0
+    text = header.strip()
+    if text.isascii() and text.isdigit():
+        return int(text)
+    return 0
 
 
 async def _transcript(request: Request, conversation_id: str) -> list[TranscriptItem]:

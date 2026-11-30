@@ -63,6 +63,8 @@ from agentic_writing_system.stores.users import LOCAL_USER_ID, SqlUserStore
 
 _DEFAULT_SYSTEM = "You are a helpful assistant."
 _KEY_MESSAGE = "An API key must be set on the Settings screen or with PUT /api/key."
+# How long the server waits for open connections before it cuts them.
+_CONNECTION_GRACE_SECONDS = 3
 
 
 def main(
@@ -101,7 +103,14 @@ def main(
     args = parser.parse_args(argv)
     settings = replace(Settings.from_env(), install="local")
     if args.command == "serve":
-        uvicorn.run(create_app(settings), host=args.host, port=args.port)
+        # An open event stream would hold the shutdown open, and the turns'
+        # own grace starts only after the connections are gone.
+        uvicorn.run(
+            create_app(settings),
+            host=args.host,
+            port=args.port,
+            timeout_graceful_shutdown=_CONNECTION_GRACE_SECONDS,
+        )
     elif args.command == "openapi":
         # The app is built and not started, so this opens no database.
         _emit(json.dumps(create_app(settings).openapi(), indent=2))

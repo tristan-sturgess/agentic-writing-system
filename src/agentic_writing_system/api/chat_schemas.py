@@ -42,7 +42,7 @@ class StartTurn(BaseModel):
 
 
 class TurnView(BaseModel):
-    """One turn row. `interrupted` is not derived yet, so it is not here."""
+    """One turn row. `interrupted` is derived from the heartbeat, not stored."""
 
     model_config = _SENT_WHOLE
 
@@ -58,6 +58,14 @@ class TurnView(BaseModel):
     status: TurnStatus = Field(
         description=(
             "running, success, error, or cancelled. What happened, not what was asked."
+        )
+    )
+    interrupted: bool = Field(
+        description=(
+            "True when status is running and this turn's process has no "
+            "heartbeat in the last 90 seconds, or no heartbeat row. False "
+            "when the turn is not running. Derived on read; the stored "
+            "status stays running."
         )
     )
     stop_requested_at: datetime | None = Field(
@@ -133,6 +141,13 @@ class ConversationItem(BaseModel):
     turn_status: TurnStatus | None = Field(
         description="The latest turn's status. Null when the conversation has no turn."
     )
+    interrupted: bool = Field(
+        description=(
+            "True when the latest turn is running and its process has no "
+            "recent heartbeat. False when there is no turn, or the turn is "
+            "not running."
+        )
+    )
 
 
 class ConversationList(BaseModel):
@@ -165,6 +180,13 @@ class ConversationDetail(BaseModel):
     turn_status: TurnStatus | None = Field(
         description="The latest turn's status. Null when the conversation has no turn."
     )
+    interrupted: bool = Field(
+        description=(
+            "True when the latest turn is running and its process has no "
+            "recent heartbeat. False when there is no turn, or the turn is "
+            "not running."
+        )
+    )
     transcript: list[TranscriptItem] = Field(
         description=(
             "The thread, in order. A user item is only what the writer typed. "
@@ -174,8 +196,8 @@ class ConversationDetail(BaseModel):
     )
 
 
-def turn_view(turn: Turn) -> TurnView:
-    """The API row for a turn."""
+def turn_view(turn: Turn, *, interrupted: bool) -> TurnView:
+    """The API row for a turn. `interrupted` is derived, not stored."""
     return TurnView(
         turn_id=turn.turn_id,
         conversation_id=turn.conversation_id,
@@ -185,6 +207,7 @@ def turn_view(turn: Turn) -> TurnView:
         workflow_run_id=turn.workflow_run_id,
         instance_id=turn.instance_id,
         status=turn.status,
+        interrupted=interrupted,
         stop_requested_at=turn.stop_requested_at,
         ended_by=turn.ended_by,
         started_at=turn.started_at,

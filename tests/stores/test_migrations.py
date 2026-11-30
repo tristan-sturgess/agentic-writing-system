@@ -19,7 +19,7 @@ _APP_TABLES = {
     "turns",
 }
 _SECRETS_TABLES = {"alembic_version", "api_keys"}
-_CALL_LOG_TABLES = {"alembic_version", "calls"}
+_CALL_LOG_TABLES = {"alembic_version", "calls", "heartbeats"}
 
 
 def _tables(path: Path) -> set[str]:
@@ -44,7 +44,7 @@ def test_each_database_file_has_only_its_own_tables(settings: Settings) -> None:
     assert _tables(settings.secrets_db_path) == _SECRETS_TABLES
     assert _versions(settings.secrets_db_path) == {"secrets_0001_api_keys"}
     assert _tables(settings.call_log_db_path) == _CALL_LOG_TABLES
-    assert _versions(settings.call_log_db_path) == {"call_log_0001_calls"}
+    assert _versions(settings.call_log_db_path) == {"call_log_0002_heartbeats"}
     with sqlite3.connect(settings.call_log_db_path) as conn:
         indexes = conn.execute(
             "SELECT name FROM sqlite_master "
@@ -77,3 +77,47 @@ def test_an_app_database_stamped_at_0001_upgrades(settings: Settings) -> None:
     assert row == ("local",)
     assert _tables(settings.secrets_db_path) == _SECRETS_TABLES
     assert _tables(settings.call_log_db_path) == _CALL_LOG_TABLES
+
+
+def test_a_call_log_stamped_at_0001_gains_heartbeats(settings: Settings) -> None:
+    settings.data_dir.mkdir(parents=True)
+    upgrade_database(settings.call_log_db_path, "call_log_0001_calls")
+    with sqlite3.connect(settings.call_log_db_path) as conn:
+        conn.execute(
+            "INSERT INTO calls ("
+            "call_id, kind, user_id, status, started_at, run_id, thread_id, "
+            "workflow_run_id, story_id, workflow, node_id, config_id, "
+            "parent_call_id, record"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "c1",
+                "model_call",
+                "local",
+                "running",
+                "t",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "{}",
+            ),
+        )
+        conn.commit()
+
+    upgrade_database(settings.call_log_db_path, "call_log@head")
+
+    assert _versions(settings.call_log_db_path) == {"call_log_0002_heartbeats"}
+    assert "heartbeats" in _tables(settings.call_log_db_path)
+    with sqlite3.connect(settings.call_log_db_path) as conn:
+        kept = conn.execute("SELECT call_id FROM calls").fetchone()
+        columns = conn.execute("PRAGMA table_info(heartbeats)").fetchall()
+    assert kept == ("c1",)
+    assert [str(column[1]) for column in columns] == [
+        "instance_id",
+        "started_at",
+        "beat_at",
+    ]

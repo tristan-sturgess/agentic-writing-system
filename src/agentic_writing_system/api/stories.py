@@ -30,6 +30,7 @@ from agentic_writing_system.api.schemas import (
     story_view,
 )
 from agentic_writing_system.api.users import current_user_id
+from agentic_writing_system.call_log.heartbeat import HeartbeatReader, read_liveness
 from agentic_writing_system.stores.story_store import (
     CommitSource,
     Conflict,
@@ -514,8 +515,19 @@ async def delete_story(
         user_id, story_id
     )
     # The check and the delete are not one transaction. A turn can start
-    # between them, and this delete does not see it.
-    running = next((row for row in conversations if row.turn_status == "running"), None)
+    # between them, and this delete does not see it. The live set is a
+    # snapshot from the call log, which is a different file.
+    liveness = await read_liveness(cast(HeartbeatReader, request.app.state.call_log))
+    running = next(
+        (
+            row
+            for row in conversations
+            if row.turn_status == "running"
+            and row.turn_instance_id is not None
+            and row.turn_instance_id in liveness.live
+        ),
+        None,
+    )
     if running is not None and running.turn_id is not None:
         body = RunningTurn(detail="A turn is already running.", turn_id=running.turn_id)
         return JSONResponse(

@@ -301,7 +301,9 @@ export interface paths {
         post?: never;
         /**
          * Delete Conversation
-         * @description Delete the conversation row and its thread. A running turn is refused.
+         * @description Delete the conversation row and its thread.
+         *
+         *     A running turn is refused only when its process is still alive.
          */
         delete: operations["delete_conversation_api_conversations__conversation_id__delete"];
         options?: never;
@@ -338,7 +340,7 @@ export interface paths {
         };
         /**
          * Get Turn
-         * @description The turn row. It does not include an interrupted flag.
+         * @description The turn row, with `interrupted` derived from the heartbeat.
          */
         get: operations["get_turn_api_turns__turn_id__get"];
         put?: never;
@@ -358,7 +360,7 @@ export interface paths {
         };
         /**
          * Stream Events
-         * @description The turn's events. A client always starts at sequence 1.
+         * @description The turn's events, resumed from Last-Event-ID when the buffer remains.
          */
         get: operations["stream_events_api_turns__turn_id__events_get"];
         put?: never;
@@ -1332,6 +1334,11 @@ export interface components {
             /** @description The latest turn's status. Null when the conversation has no turn. */
             turn_status: components["schemas"]["TurnStatus"] | null;
             /**
+             * Interrupted
+             * @description True when the latest turn is running and its process has no recent heartbeat. False when there is no turn, or the turn is not running.
+             */
+            interrupted: boolean;
+            /**
              * Transcript
              * @description The thread, in order. A user item is only what the writer typed. An assistant item is the text, then that message's tool calls. A system message is not included. Empty when there is no thread yet.
              */
@@ -1360,6 +1367,11 @@ export interface components {
             turn_id: string | null;
             /** @description The latest turn's status. Null when the conversation has no turn. */
             turn_status: components["schemas"]["TurnStatus"] | null;
+            /**
+             * Interrupted
+             * @description True when the latest turn is running and its process has no recent heartbeat. False when there is no turn, or the turn is not running.
+             */
+            interrupted: boolean;
         };
         /**
          * ConversationList
@@ -3351,7 +3363,7 @@ export interface components {
         };
         /**
          * TurnView
-         * @description One turn row. `interrupted` is not derived yet, so it is not here.
+         * @description One turn row. `interrupted` is derived from the heartbeat, not stored.
          */
         TurnView: {
             /**
@@ -3391,6 +3403,11 @@ export interface components {
             instance_id: string;
             /** @description running, success, error, or cancelled. What happened, not what was asked. */
             status: components["schemas"]["TurnStatus"];
+            /**
+             * Interrupted
+             * @description True when status is running and this turn's process has no heartbeat in the last 90 seconds, or no heartbeat row. False when the turn is not running. Derived on read; the stored status stays running.
+             */
+            interrupted: boolean;
             /**
              * Stop Requested At
              * @description When a stop was requested. Null until then, and on a turn that was not stopped.
@@ -4755,7 +4772,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The turn's events from sequence 1, then live, until a terminal event. A comment line is sent every 15 seconds while the connection is idle. When the buffer is gone, the body is one terminal event built from the row. */
+            /** @description The turn's events after Last-Event-ID, or from sequence 1 when that header is missing or not a non-negative integer, then live, until a terminal event. A comment line is sent every 15 seconds while the connection is idle. When the buffer is gone, the body is one terminal event built from the row, whatever the header says. An interrupted turn's event is error. */
             200: {
                 headers: {
                     [name: string]: unknown;
