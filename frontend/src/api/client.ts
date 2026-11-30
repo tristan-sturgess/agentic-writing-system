@@ -401,3 +401,54 @@ export async function stopTurnRequest(turnId: string): Promise<TurnView> {
   }
   throw new ApiError(response.status, await errorMessage(response))
 }
+
+export type CallPage = Schemas['CallPage']
+export type CallSummary = Schemas['CallSummary']
+export type ModelCallSummary = Schemas['ModelCallSummary']
+export type ToolCallSummary = Schemas['ToolCallSummary']
+export type CallRecordView = Schemas['CallRecordView']
+export type ModelCallView = Schemas['ModelCallView']
+export type ToolCallView = Schemas['ToolCallView']
+export type Tokens = Schemas['Tokens']
+export type PromptMessageView = Schemas['PromptMessageView']
+export type LoggedToolCallView = Schemas['LoggedToolCallView']
+export type CallsDeleted = Schemas['CallsDeleted']
+
+export type ListCallsQuery = {
+  run_id?: string
+  thread_id?: string
+  workflow_run_id?: string
+  story_id?: string
+  workflow?: string
+  node_id?: string
+  config_id?: string
+  kind?: 'model_call' | 'tool_call'
+  parent_call_id?: string
+  limit?: number
+  before?: string
+}
+
+function callsQueryString(query: ListCallsQuery): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value == null || value === '') continue
+    params.set(key, String(value))
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
+/** Newest-first page of call summaries. */
+export function listCalls(query: ListCallsQuery = {}): Promise<CallPage> {
+  return get(`/calls${callsQueryString(query)}`)
+}
+
+/** One call record, whole. */
+export function getCall(callId: string): Promise<CallRecordView> {
+  return get(`/calls/${encodeURIComponent(callId)}`)
+}
+
+/** Remove uncited call records for the acting user. */
+export function deleteCalls(): Promise<CallsDeleted> {
+  return deleteJson('/calls')
+}

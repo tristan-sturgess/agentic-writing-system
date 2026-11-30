@@ -1,8 +1,9 @@
 // The story's commits, newest first. This view loads the history itself.
 // A save loads the story again, and `updated_at` moves, so the history loads with it.
 
-import { Alert, Badge, Button, Group, Loader, Paper, Stack, Text } from '@mantine/core'
+import { Alert, Anchor, Badge, Button, Group, Loader, Paper, Stack, Text } from '@mantine/core'
 import { useCallback, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 
 import { describeFailure, getHistory, type ChangeView, type CommitView } from '../api/client'
 import { useStory } from '../pages/storyContext'
@@ -138,6 +139,15 @@ function HistoryGroupBlock({
   const meta = (
     <Group gap="xs">
       {heading}
+      {group.groupKind === 'agent' && (
+        <Anchor
+          component={Link}
+          to={`/calls?run_id=${encodeURIComponent(group.run_id)}`}
+          size="sm"
+        >
+          Calls
+        </Anchor>
+      )}
       <Text size="sm" c="dimmed">
         {commitTime(group.newestAt)}
       </Text>
