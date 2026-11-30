@@ -243,13 +243,13 @@ A commit id that is not a commit of this story is `422` in the refusal shape: on
 
 ### Conversations, turns, configs, the key, and calls
 
-The arc chat is the first endpoint that streams and the first that has to carry a stop to a running turn. These endpoints and the stores behind them are planned. They are built with the arc-planning agent.
+The arc chat is the first endpoint that streams and the first that has to carry a stop to a running turn. The conversation and turn endpoints, the config endpoints, the key, and the model list are built. The call endpoints are planned, and so are `interrupted` on a turn and the stream's replay from `Last-Event-ID`: until they are built, a turn row is returned as stored and a subscriber always receives the buffer from sequence 1.
 
 | Method and path | What it does |
 | --- | --- |
 | `GET /stories/{story_id}/conversations` | The conversation rows for a story, newest first: id, created time, and the latest turn's id and status. The chat view shows the first. |
 | `POST /stories/{story_id}/conversations` | A new conversation row on this story for the acting user. The thread is created when the first turn runs. This is the chat view's "start a new conversation", and the new row is then the latest. |
-| `GET /conversations/{conversation_id}` | The row, the latest turn's id and status, and the transcript: the thread's messages in order, as items of type `user`, `assistant`, `tool_call`, and `tool_result`. The first two carry `text`, and the last two carry the fields of the stream's events of the same name. A `user` item is what the writer typed, without the note about what they had open. There is no system message in the thread, and none is projected. Reading a transcript needs no API key. |
+| `GET /conversations/{conversation_id}` | The row, the latest turn's id and status, and the transcript: the thread's messages in order, as items of type `user`, `assistant`, `tool_call`, `tool_result`, and `commit`. The first two carry `text`, and the last three carry the fields of the stream's events of the same name. A `commit` item follows the result of the tool call that made it, as the event does, so a transcript read later names the same records the stream did. A `user` item is what the writer typed, without the note about what they had open. There is no system message in the thread, and none is projected. Reading a transcript needs no API key. |
 | `DELETE /conversations/{conversation_id}` | Removes the row and the thread. A conversation with a running turn is refused with `409`. |
 | `POST /conversations/{conversation_id}/turns` | Starts a turn. [A turn](#a-turn) below. |
 | `GET /turns/{turn_id}` | The turn row, with `interrupted` derived from the heartbeat. |

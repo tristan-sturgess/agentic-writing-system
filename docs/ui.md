@@ -27,7 +27,7 @@ The layout in a view doc is the first attempt at answering the questions. It can
 | `/stories/{story_id}/entities` | The entities view. |
 | `/stories/{story_id}/graph` | The graph. |
 | `/stories/{story_id}/history` | The history. |
-| `/stories/{story_id}/chat` | The chat with the arc-planning agent. Planned. |
+| `/stories/{story_id}/chat` | The chat with the arc-planning agent. |
 | `/settings` | The model configs, the node selections, and the API key. |
 
 A story's page shows the story's title and a link to each view that is built, in a row under the title. The view on screen is marked. A view is linked once it has a screen, so the page does not offer a view that is not built yet. Each view has its own address, so a view can be added, replaced, or dropped without touching the others, and the view on screen survives a reload. The links keep the query string, so `?record=` carries from one view to the next. An **Export** action sits beside the story title and downloads the story's export document as JSON.
@@ -136,7 +136,7 @@ The app's agent can revert too, when the writer asks it to, as [architecture/age
 
 ## Chat
 
-Planned, and built with the arc-planning agent. The chat is a view of its own at `/stories/{story_id}/chat`, with a **Chat** link last in the row of views. The owner chose a view over a panel that stays beside the other views, because a view is the plainest form. [architecture/application.md](architecture/application.md) owns the conversation, the turn, and the stream this view draws from, and [architecture/agents.md](architecture/agents.md) owns what the agent does. The view answers:
+Built. The chat is a view of its own at `/stories/{story_id}/chat`, with a **Chat** link last in the row of views. The owner chose a view over a panel that stays beside the other views, because a view is the plainest form. [architecture/application.md](architecture/application.md) owns the conversation, the turn, and the stream this view draws from, and [architecture/agents.md](architecture/agents.md) owns what the agent does. The view answers:
 
 - What did I ask the agent in this story's latest conversation, and what did it say?
 - Is a turn running, and how did the last one end?
@@ -145,10 +145,10 @@ Planned, and built with the arc-planning agent. The chat is a view of its own at
 The view shows the story's latest conversation, oldest message first, and keeps the newest in sight while a turn runs.
 
 - **The writer's messages** and **the assistant's text** are shown as plain text with their line breaks. Nothing in them is rendered as markup.
-- **A tool call** is one line: the tool's name and whether the call is running, succeeded, or failed. The line opens to show the call's arguments and its result as they were sent and returned. The owner chose the compact line over hiding the calls or showing them in full.
+- **A tool call** is one line: the tool's name and whether the call is running, succeeded, or failed. A call in an earlier turn that never got a result says so. The line opens to show the call's arguments and its result as they were sent and returned. The owner chose the compact line over hiding the calls or showing them in full.
 - **A commit** is shown on the line of the tool call that made it, as the records it changed. A record that still exists is a link by its primary text, and selecting it opens the detail panel beside the chat, as in every view. A record that is gone is shown by its id.
 
-Under the transcript are a text field and **Send**. While a turn runs, the field waits and **Stop** takes the place of Send. Stop requests the stop and the view says it is stopping until the turn ends, because a model call or a tool batch already running finishes first. A turn that was stopped, that reached the limit on its length, or that failed says so under its last message, a failed one with its reason. A message the API refuses is shown with its reason and stays in the field. With no API key set, that reason is the API's sentence and a link to the settings screen.
+Under the transcript are a text field and **Send**. While a turn runs, the field and Send wait and **Stop** is offered, away from Send so that a second click on Send cannot stop the turn it started. Stop requests the stop and the view says it is stopping until the turn ends, because a model call or a tool batch already running finishes first. A turn that was stopped, that reached the limit on its length, or that failed says so under its last message, a failed one with its reason. A message the API refuses is shown with its reason and stays in the field. With no API key set, that reason is the API's sentence and a link to the settings screen.
 
 **New conversation** starts a new conversation on the story and shows it, empty. It asks first, and says that the agent will no longer see the earlier messages and that the story keeps everything already written to it. The action waits while a turn runs. There is no list of earlier conversations; [future-work.md](future-work.md) holds it.
 
@@ -190,7 +190,6 @@ These are required by other docs, and none is built. Each gets a section or a do
 
 | Screen | Required by | Built with |
 | --- | --- | --- |
-| The chat view, on the story's latest conversation with an action that starts a new one, and the turn's status. [Chat](#chat) says what it shows. | [architecture/application.md](architecture/application.md), and [architecture/agents.md](architecture/agents.md) for which conversation is shown | The arc-planning agent |
 | The call list | [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md) | The arc-planning agent |
 | Fixtures, runs, and the comparison | [architecture/evaluations.md](architecture/evaluations.md) | Evaluations |
 
