@@ -28,6 +28,7 @@ The layout in a view doc is the first attempt at answering the questions. It can
 | `/stories/{story_id}/graph` | The graph. |
 | `/stories/{story_id}/history` | The history. |
 | `/stories/{story_id}/chat` | The chat with the arc-planning agent. |
+| `/calls` | The call list: the model calls and tool calls the user's agents made. |
 | `/settings` | The model configs, the node selections, and the API key. |
 
 A story's page shows the story's title and a link to each view that is built, in a row under the title. The view on screen is marked. A view is linked once it has a screen, so the page does not offer a view that is not built yet. Each view has its own address, so a view can be added, replaced, or dropped without touching the others, and the view on screen survives a reload. The links keep the query string, so `?record=` carries from one view to the next. An **Export** action sits beside the story title and downloads the story's export document as JSON.
@@ -134,6 +135,8 @@ The commits of one turn of the app's agent are shown together, as one group at t
 
 A group has **Revert turn**, which undoes the commits of the group that no revert from outside the group has undone already, as one revert. It asks first, and shows the same outcomes as reverting one commit. It is not offered once the group has nothing left to undo: every commit in it is undone, not counting a revert that only undid commits of the same group, because taking that revert back is not what is left. Each commit in a group keeps its own Revert.
 
+The heading of an agent's turn has a **Calls** link to the call list, filtered to that turn. A client's group has none, because a client's commits are not model calls.
+
 The view does not offer the history's filters. They are for a client of the API.
 
 The app's agent can revert too, when the writer asks it to, as [architecture/agents.md](architecture/agents.md) says. That revert is listed with the turn that made it, and the writer can revert it like any other commit.
@@ -170,6 +173,25 @@ When the view opens, or the page is loaded again, it shows the conversation's tr
 
 A message carries the selected record, when there is one, so the agent knows what the writer is pointing at. The detail panel can be open beside the chat, and that record is the one named. The message does not name a view, because the view on screen when a message is sent is always the chat.
 
+## The call list
+
+Planned, and built with the arc-planning agent. The call list is at `/calls`, behind a **Calls** link in the header of every screen, beside Settings. The owner chose a page of its own over a view inside a story, because a call belongs to the user and not to a story: the `call` command logs calls that have no story. [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md) owns the record, and [architecture/application.md](architecture/application.md) owns the endpoints. The screen is read-only. It answers:
+
+- Which model calls and tool calls were made, newest first, and which of them belong to one turn?
+- Did a call succeed, fail, or never finish, how long did it take, and how many tokens did it use?
+- What exactly was a model sent, message by message, and what did it answer and ask for?
+- What did a tool receive, and what did it return?
+
+The list shows a row per call: when it started, whether it is a model call or a tool call, the model or the tool's name, its status, its duration, and for a model call its tokens. A call that is still running says so, and one the API reports as interrupted says that. The list is read a page at a time, and **Older** adds the next page under the rows on screen. **Refresh** reads the list again; it does not update by itself.
+
+The filters are in the address, as the API's query parameters: `/calls?run_id=...` is one turn's calls. The filters in force are shown above the list, each with a control that removes it, and the kind of call can be chosen there. A row's run is a link that filters to that run. There is no form for the other filters: they arrive from a link, such as the one on a turn in the history.
+
+Selecting a row opens the record beside the list, and the address carries it as `?call={call_id}`. The record shows every field the logging doc lists. The prompt is shown message by message, each with its role, then the response text, the tool calls the model asked for with their arguments, the structured response, the usage and the scrubbed metadata, and the error. A tool call's record shows its arguments and its result, and links to the model call that asked for it; a model call links to its tool calls.
+
+Everything in a record is shown as plain text with its line breaks, and JSON as indented text. Nothing in a prompt or a response is rendered as markup, so a tag or Markdown in a prompt is seen as it was sent.
+
+**Clear log** removes the user's call records, as the persistence doc's deletion routine allows: a record an evaluation run cites and a call still in flight are kept. It asks first, and then says how many records it removed.
+
 ## Settings
 
 The settings screen is at `/settings`, behind a **Settings** link in the header of every screen. It belongs to the user and not to a story. [architecture/model-configuration.md](architecture/model-configuration.md) owns what a config, a role, and a node are. The screen answers:
@@ -190,11 +212,10 @@ The export and the import of the config document are endpoints only. The screen 
 
 ## Screens that are planned
 
-These are required by other docs, and none is built. Each gets a section or a doc here before it is built, and nothing about its layout is decided yet. [build-sequence.md](build-sequence.md) places each one.
+These are required by other docs, and are not built. Each gets a section or a doc here before it is built, and nothing about its layout is decided yet. [build-sequence.md](build-sequence.md) places each one.
 
 | Screen | Required by | Built with |
 | --- | --- | --- |
-| The call list | [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md) | The arc-planning agent |
 | Fixtures, runs, and the comparison | [architecture/evaluations.md](architecture/evaluations.md) | Evaluations |
 
 ## What the writer does across views

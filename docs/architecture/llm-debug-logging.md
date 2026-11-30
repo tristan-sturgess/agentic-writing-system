@@ -117,7 +117,8 @@ The interface:
 | `finish(call_id, outcome)` | Update that record with the outcome fields: status, `finished_at`, `duration_ms`, response fields or error. |
 | `add(record)` | Insert a record that is already finished. A tool record is written this way, once, when the tool returns. |
 | `get(user_id, call_id)` | One record. |
-| `list(user_id, filters)` | Newest first. Filters are the attribution fields, the ids in [Identity](#identity), `kind`, and `parent_call_id`. |
+| `list(user_id, filters)` | Newest first. Filters are the attribution fields, the ids in [Identity](#identity), `kind`, and `parent_call_id`. The call list reads it a page at a time: a limit, and the place the page before it ended. |
+| `delete(user_id, excluding, live_instance_ids, older_than)` | The persistence doc's deletion routine calls it, and nothing else does. It removes the user's records, or every user's when no user is given, and leaves the excluded ids, a tool record whose parent is excluded, and a `running` record of a live instance. `older_than` limits it to records that started before a time. It returns how many it removed. |
 
 Each operation has a sync and an async form, because the middleware has both hooks.
 
@@ -142,7 +143,7 @@ Prompt and response markup is shown literally. Version 2 rendered the prompt as 
 
 Token counts prefer the assistant message's `usage_metadata`, which the record keeps as `usage`, and fall back to the provider usage field in `response_metadata` when `usage` is empty. The view shows input, output, reasoning, and total when those numbers are present.
 
-The view can show the record's fields: status, times, duration, the attribution fields, the model and sampling options, the prompt by message, the response text, the requested tool calls, the structured response, the scrubbed metadata, and the error. The page layout is not specified. Version 2's NiceGUI debug page is not the view to copy.
+The view can show the record's fields: status, times, duration, the attribution fields, the model and sampling options, the prompt by message, the response text, the requested tool calls, the structured response, the scrubbed metadata, and the error. Version 2's NiceGUI debug page is not the view to copy. [ui.md](../ui.md) says where the view is and what it answers, and the application doc gives the endpoints it reads: the list is summaries, and a record is read when it is opened.
 
 ## Tool results
 

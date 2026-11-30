@@ -240,6 +240,10 @@ A record an evaluation run cites is kept. The evaluation store records the cited
 
 The local log has no count cap and no age cap. Version 2 kept the newest 200, which would have dropped records a later evaluation still named. The user can clear the log, which removes that user's uncited records.
 
+The routine also leaves a `running` record whose instance is alive. That call is in flight, and its finish would otherwise land on a record that is gone and leave a row with an outcome and nothing else. A `running` record that is interrupted is removed like any finished one.
+
+The evaluation store is not built yet. Until it is, nothing is cited, and the routine is given an empty set of cited ids. It takes that set from its caller and has no way to run without one, so the evaluation store only has to supply it.
+
 On Railway, the routine may delete uncited records older than 90 days. Cited records stay while the run that cites them stays. A user clearing the log deletes that user's uncited records only.
 
 ## Export and import

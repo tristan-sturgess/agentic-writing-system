@@ -245,8 +245,7 @@ A commit id that is not a commit of this story is `422` in the refusal shape: on
 
 ### Conversations, turns, configs, the key, and calls
 
-The arc chat is the first endpoint that streams and the first that has to carry a stop to a running turn. The conversation and turn endpoints, the config endpoints, the key, and the model list are built. The call endpoints are planned.
-
+The arc chat is the first endpoint that streams and the first that has to carry a stop to a running turn. The conversation and turn endpoints, the config endpoints, the key, and the model list are built. 
 | Method and path | What it does |
 | --- | --- |
 | `GET /stories/{story_id}/conversations` | The conversation rows for a story, newest first: id, created time, and the latest turn's id and status, with `interrupted` beside the status. The chat view shows the first. |
@@ -265,11 +264,31 @@ The arc chat is the first endpoint that streams and the first that has to carry 
 | `PUT /key` | The secrets store's `set`. The body is the key; the response says it is set. |
 | `DELETE /key` | The secrets store's `delete`. |
 | `GET /models` | The OpenRouter model catalog, each model's id and display name, fetched by the service. The config editor's model field is filled from it. |
-| `GET /calls` | The call list, newest first, with the logging doc's filters. Each `running` record carries `interrupted`, derived by the API from the heartbeat rows so the frontend never reads them. |
-| `GET /calls/{call_id}` | One record, with the prompt as structured messages. The frontend escapes markup before rendering. |
-| `DELETE /calls` | The user's "clear log": the persistence doc's one deletion routine, for this user's uncited records. |
+| `GET /calls` | The call list, newest first, with the logging doc's filters. Each `running` record carries `interrupted`, derived by the API from the heartbeat rows so the frontend never reads them. [The call list](#the-call-list) says what a row carries and how the list is read in pages. |
+| `GET /calls/{call_id}` | One record, whole, with the prompt as structured messages, and with `interrupted` and `tokens` as the list gives them. The frontend escapes markup before rendering. A call this user does not own is `404`. |
+| `DELETE /calls` | The user's "clear log": the persistence doc's one deletion routine, for this user's uncited records. The response is `200` with `deleted`, the number of records removed. |
 
 The heartbeat is not an endpoint. It is a routine in [Background routines](#background-routines), and `interrupted` on a turn or a call is the API reading what it wrote.
+
+### The call list
+
+`GET /calls` returns summaries and not records. A model call's record carries its whole prompt, and the local log has no cap, so a list of records would send every prompt of every call. The owner chose summaries read in pages over whole records. The record is at `GET /calls/{call_id}`.
+
+The filters are the logging doc's: `run_id`, `thread_id`, `workflow_run_id`, `story_id`, `workflow`, `node_id`, `config_id`, `kind`, and `parent_call_id`, each a query parameter that matches by equality. `limit` is how many summaries to return, 100 when it is not given and 500 at most. The response is `calls`, newest first by `started_at`, and `next_before`. `next_before` is null when no older call matches. Otherwise it is given back as `before`, with the same filters, to read the next page. It is opaque to the client, and a `before` the service did not issue is `400`. A call that starts between two pages is not in the second, and none is listed twice.
+
+A summary has `kind`, and the fields of that kind that are not a body:
+
+| Kind | Fields |
+| --- | --- |
+| Both | `call_id`, `kind`, `status`, `interrupted`, `started_at`, `finished_at`, `duration_ms`, `run_id`, `thread_id`, `workflow_run_id`, `story_id`, `workflow`, `node_id`, `config_id`, `instance_id`, `error`. |
+| `model_call` | `config_model`, `model`, `tokens`, and `requested_tools`, the names of the tool calls the model asked for, in order. |
+| `tool_call` | `parent_call_id`, `tool_call_id`, `tool_name`. |
+
+`interrupted` is true for a `running` record whose instance has no recent heartbeat, under the persistence doc's rule, and false for every other record. A tool record is written finished, so it is never interrupted.
+
+`tokens` is `input`, `output`, `reasoning`, `cached_input`, and `total`, each a number or null. The service fills it by the logging doc's rule, the record's `usage` first and the provider's usage in `response_metadata` when `usage` is empty, so a client and the view read one answer. It is null when the record has neither.
+
+The prompt, the response, the arguments, and the result are bodies, and are only on the record.
 
 #### Configs, the key, and the model list
 
@@ -392,7 +411,7 @@ The routines run as tasks on the service's event loop, locally and hosted. There
 | Routine | Started by | What it does |
 | --- | --- | --- |
 | Heartbeat | Lifespan | Writes the instance's heartbeat row to the call-log store at start and about every 30 seconds, as the persistence doc defines it. The `interrupted` rule on calls, turns, and runs reads these rows. |
-| Retention | Lifespan | The persistence doc's one deletion routine: heartbeat rows older than a day, and on Railway uncited call records older than 90 days. Runs at start and then once a day. It is one idempotent delete that excludes the cited ids, so two replicas running it at once do no harm. |
+| Retention | Lifespan | The persistence doc's one deletion routine: heartbeat rows older than a day, and on Railway uncited call records older than 90 days. Runs at start and then once a day. It is one idempotent delete that excludes the cited ids, so two replicas running it at once do no harm. The local install deletes heartbeat rows only; the 90-day rule is built with the hosted deployment. |
 | Turn task | `POST .../turns` | [A turn](#a-turn). One task per turn, on the instance that accepted the request. |
 | Evaluation run | `POST /runs` | The turn task once per fixture message, then the checks and the judge. One task per run. Its row carries the instance like a turn's. |
 
