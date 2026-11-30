@@ -63,7 +63,7 @@ def main(
         _emit(json.dumps(create_app(settings).openapi(), indent=2))
     elif args.command == "call":
         try:
-            records, reply = asyncio.run(
+            records, reply, failure = asyncio.run(
                 _run_call(
                     settings,
                     prompt=args.prompt,
@@ -83,6 +83,9 @@ def main(
             )
         )
         _emit("")
+        if failure is not None:
+            _emit(f"The call failed. {failure}")
+            raise SystemExit(1)
         _emit(reply)
 
 
@@ -93,7 +96,12 @@ async def _run_call(
     node_id: str,
     system: str,
     chat_model_factory: ChatModelFactory,
-) -> tuple[CallRecords, str]:
+) -> tuple[CallRecords, str, str | None]:
+    """The run's records, oldest first, the reply, and the failure if it failed.
+
+    A call that fails still has a record, and the record is what this command
+    is for, so the failure is returned beside it instead of raised.
+    """
     await asyncio.to_thread(run_migrations, settings)
     app_engine = create_app_engine(settings)
     secrets_engine = create_sqlite_engine(settings.secrets_db_path)
@@ -111,17 +119,23 @@ async def _run_call(
         agent = binding.build_agent(base_prompt=system)
         run_id = uuid4()
         config: RunnableConfig = {"run_id": run_id}
-        result = await agent.ainvoke(
-            {"messages": [HumanMessage(content=prompt)]},
-            context=binding.context(workflow="command"),
-            config=config,
-        )
+        reply = ""
+        failure: str | None = None
+        try:
+            result = await agent.ainvoke(
+                {"messages": [HumanMessage(content=prompt)]},
+                context=binding.context(workflow="command"),
+                config=config,
+            )
+            reply = _reply_text(result)
+        except Exception as exc:  # noqa: BLE001 - any failure is reported, not raised
+            failure = f"{type(exc).__name__}: {exc}"
         # LangGraph records str(run_id), including the dashes of a UUID.
         records = await call_log.alist(
             LOCAL_USER_ID, CallLogFilters(run_id=str(run_id))
         )
         records.reverse()
-        return records, _reply_text(result)
+        return records, reply, failure
     finally:
         await app_engine.dispose()
         await secrets_engine.dispose()

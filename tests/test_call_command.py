@@ -51,6 +51,32 @@ def test_call_prints_the_record_and_the_reply(
     assert "Say café" in captured.out
 
 
+def test_call_prints_the_record_of_a_call_that_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = tmp_path / "data"
+    monkeypatch.setenv("WRITING_DATA_DIR", str(data))
+    asyncio.run(_store_key(data))
+    model = ScriptedChatModel([ValueError("not a valid model ID")])
+
+    def factory(config: ModelConfig, api_key: str) -> BaseChatModel:
+        del config, api_key
+        return model
+
+    with pytest.raises(SystemExit) as caught:
+        main(["call", "hello"], chat_model_factory=factory)
+    assert caught.value.code == 1
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.out
+    assert "Traceback" not in captured.err
+    records, end = json.JSONDecoder().raw_decode(captured.out)
+    assert [record["status"] for record in records] == ["error"]
+    assert records[0]["error"] == "ValueError: not a valid model ID"
+    assert captured.out[end:].strip() == (
+        "The call failed. ValueError: not a valid model ID"
+    )
+
+
 def test_call_without_a_key_exits(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
