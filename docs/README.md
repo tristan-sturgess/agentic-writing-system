@@ -32,11 +32,15 @@ Paths are relative to `docs/`.
 | [future-work.md](future-work.md) | What waits until after the proof of concept, and the decisions that wait with it. |
 | [open-questions.md](open-questions.md) | Decisions the proof of concept still has to make, each one naming the doc that will close it. A decision that has been made is stated in the doc that owns its area. |
 
-### Background research
+### Model selection
 
-| Path | Contents |
+How a model is surveyed for the four roles. The roles and the seeds are in the model-configuration doc. A snapshot does not change a seed.
+
+| Path | Question it answers |
 | --- | --- |
-| [research/model_selection_analysis.md](research/model_selection_analysis.md) | The version 2 survey behind the role configs and seed models in model configuration. A July 2026 snapshot. |
+| [model-selection/README.md](model-selection/README.md) | Which measures a survey records, what each one means, and how the next snapshot is recorded. |
+| [model-selection/roles.md](model-selection/roles.md) | Why the four roles differ, and how a new node is classified. |
+| [model-selection/2026-07/report.md](model-selection/2026-07/report.md) | The July 2026 baseline: the candidate list, the prices and scores, and the bundles proposed from them. |
 
 ### Related work outside this set
 
