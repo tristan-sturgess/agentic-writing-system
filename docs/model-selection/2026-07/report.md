@@ -4,6 +4,8 @@ Baseline snapshot. The day was not recorded, so the directory is the month. Pric
 
 The model ids in the balanced bundle below are the seeds in [architecture/model-configuration.md](../../architecture/model-configuration.md). Effort values live in that doc. This file is the survey those seeds were chosen from. It is not a current recommendation. The boards move, and a later directory supersedes these numbers. A later snapshot does not change a seed.
 
+`ugi_writing` was added to the CSV schema with the December survey. This snapshot did not read that board, so the cells are empty.
+
 ## How the numbers were read
 
 - A gap under about 50 Elo was treated as noise. The creative-writing board is LLM-judged and was described as reshuffling monthly.

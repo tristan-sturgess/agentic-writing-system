@@ -40,7 +40,8 @@ How a model is surveyed for the four roles. The roles and the seeds are in the m
 | --- | --- |
 | [model-selection/README.md](model-selection/README.md) | Which measures a survey records, what each one means, and how the next snapshot is recorded. |
 | [model-selection/roles.md](model-selection/roles.md) | Why the four roles differ, and how a new node is classified. |
-| [model-selection/2026-07/report.md](model-selection/2026-07/report.md) | The July 2026 baseline: the candidate list, the prices and scores, and the bundles proposed from them. |
+| [model-selection/2026-07/report.md](model-selection/2026-07/report.md) | The July 2026 baseline: the candidate list, the prices and scores, and the bundles the seeds were chosen from. |
+| [model-selection/2026-12-03/report.md](model-selection/2026-12-03/report.md) | The 3 December 2026 survey. A later snapshot does not change a seed. |
 
 ### Related work outside this set
 
