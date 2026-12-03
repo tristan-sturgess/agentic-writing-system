@@ -37,6 +37,20 @@ The selected record is part of the address, as `?record={record_id}`. It survive
 
 A view that turns out not to suit editing is kept as a view. Editing is then reached from the detail panel or from another view, and this table gains a row. It does not lose one.
 
+## The story list
+
+Built. The story list is at `/`. It is where the writer starts a story and where a story is removed. The app's agent does neither, as [architecture/agents.md](architecture/agents.md) says. The list answers:
+
+- Which stories are there, and when did each last change?
+- How is an empty story started?
+- How is a story removed?
+
+Each row shows the story's title, or "Untitled story" when it has none, its id, and when it last changed. The title opens that story. An empty list says there are no stories yet, and still says how to import a sample from the command line, because the screen does not import.
+
+**New story** calls `POST /stories` and opens the new story on the records view, on the Framing tab, where the title is set. The story starts with empty framing and no records. A failure is shown with its reason, and no story is opened.
+
+**Remove** is on each row and asks first. The question names the story, and says that its records, its history, and its conversations are removed with it, and that call records that name it stay, as [architecture/persistence.md](architecture/persistence.md) says. On success the list is loaded again. A story with a running turn is left in place, and the screen shows the API's sentence. Any other failure is shown with its reason, and the story stays.
+
 ## What every view shares
 
 ### One load

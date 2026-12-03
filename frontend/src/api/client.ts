@@ -90,6 +90,31 @@ export function listStories(): Promise<StorySummary[]> {
   return get('/stories')
 }
 
+/** A new empty story. The store assigns the id, and the framing starts blank. */
+export async function createStory(): Promise<Story> {
+  const response = await fetch('/api/stories', {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 201) {
+    return (await response.json()) as Story
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+/**
+ * Removes the story, its records, its history, and its conversations.
+ * A story with a running turn is `409`, and the message names that.
+ */
+export async function deleteStory(storyId: string): Promise<void> {
+  const response = await fetch(`/api/stories/${encodeURIComponent(storyId)}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 204) return
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
 export function getStory(storyId: string): Promise<Story> {
   return get(`/stories/${encodeURIComponent(storyId)}`)
 }
