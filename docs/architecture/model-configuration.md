@@ -28,16 +28,18 @@ Four role configs are always present. A role names why a model was chosen. It do
 
 Version 2 started with a size ladder, `small` / `standard` / `large`. Review nodes landed on the small config because their output was short, then ran at high reasoning effort. The hidden reasoning cost as much and took as long as the draft, and the judgment was worse. Roles replace that ladder. Swapping one role's model retunes every node that uses the role.
 
-The seeds are the models version 2 settled on in July 2026. They give the store a starting value. They are not a requirement that version 3 keep these ids. If an id leaves the catalog, the role remains and the user sets another id.
+The seeds give the store a starting value. Structure is the model version 2 settled on in July 2026. Writing, orchestration, and judgment default to the newer models from the 3 December 2026 survey. The next evaluation slice can downgrade or change them if that is necessary. They are not a requirement that version 3 keep these ids. If an id leaves the catalog, the role remains and the user sets another id.
 
 | Id | What the work is | Seed model | Seed effort |
 | --- | --- | --- | --- |
-| `orchestration` | Tool-calling agent work. Instruction following and reliable tool use matter more than prose. Chat is input-heavy, so input price matters more than output price. | `anthropic/claude-sonnet-5` | `medium` |
-| `writing` | Long prose. Quality per dollar and output speed matter. Planning has already happened upstream, so low effort is enough. This role does not have to be a strong tool caller. | `openai/gpt-5.6-luna` | `low` |
-| `judgment` | Critique and targeted revision. The output is short, so a strong model stays cheap. Revision quotes existing text exactly and writes a short replacement, which is the same shape of work. | `anthropic/claude-sonnet-5` | `medium` |
+| `orchestration` | Tool-calling agent work. Instruction following and reliable tool use matter more than prose. Chat is input-heavy, so input price matters more than output price. | `anthropic/claude-sonnet-5.5` | `medium` |
+| `writing` | Long prose. Quality per dollar and output speed matter. Planning has already happened upstream, so low effort is enough. This role does not have to be a strong tool caller. | `z-ai/glm-5.3` | `low` |
+| `judgment` | Critique and targeted revision. The output is short, so a strong model stays cheap. Revision quotes existing text exactly and writes a short replacement, which is the same shape of work. | `anthropic/claude-opus-5.5` | `medium` |
 | `structure` | Schema-filling and summarization. Fast, cheap, reliable structured output. | `google/gemini-3.5-flash-lite` | `low` |
 
-A node that calls a model is classified into one of these roles before it gets a selector. The writing role sets the prose ceiling. The drafter sets the voice and the pacing, and revision repairs a line or a contradiction. A step that gathers context with tools uses `orchestration`, including when a later step writes prose. The writing role can then point at a prose specialist. Why the roles split this way is in [model-selection/roles.md](../model-selection/roles.md). The prices, Elo scores, and candidate lists the seeds were chosen from are the July 2026 snapshot in [model-selection/2026-07/report.md](../model-selection/2026-07/report.md). A later snapshot does not change a seed. The latest survey is [model-selection/2026-12-03/report.md](../model-selection/2026-12-03/report.md). The seeds change when this doc changes.
+A node that calls a model is classified into one of these roles before it gets a selector. The writing role sets the prose ceiling. The drafter sets the voice and the pacing, and revision repairs a line or a contradiction. A step that gathers context with tools uses `orchestration`, including when a later step writes prose. The writing role can then point at a prose specialist. Why the roles split this way is in [model-selection/roles.md](../model-selection/roles.md). Structure's prices and scores are the July 2026 snapshot in [model-selection/2026-07/report.md](../model-selection/2026-07/report.md). The newer ids and their prices are the 3 December 2026 survey in [model-selection/2026-12-03/report.md](../model-selection/2026-12-03/report.md).
+
+The reason for changing the seeds now is to default to the newer models. Writing is `z-ai/glm-5.3`, that survey's balanced pick, in place of `openai/gpt-5.6-luna`. Orchestration is `anthropic/claude-sonnet-5.5` and judgment is `anthropic/claude-opus-5.5`. The 5.5 versions are cheaper and faster than Sonnet 5 and Opus 5, and support for the 5.5 versions is expected to continue longer, so the seeds take them now. The next evaluation slice can downgrade or change any of these three if that turns out to be necessary. A snapshot does not change a seed. The seeds change when this doc changes.
 
 `orchestration` is also the fallback config in [Resolution](#resolution). It is always present, so resolution always returns a config.
 
@@ -114,7 +116,7 @@ Each user has one config document of the shape below. Readers and writers go thr
     {
       "id": "orchestration",
       "name": "Orchestration",
-      "model": "anthropic/claude-sonnet-5",
+      "model": "anthropic/claude-sonnet-5.5",
       "temperature": null,
       "reasoning_effort": "medium",
       "max_tokens": null,

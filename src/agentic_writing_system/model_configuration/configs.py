@@ -163,24 +163,25 @@ def _role(
     )
 
 
-# The models version 2 settled on. They give the store a starting value.
+# Starting values for the four roles. Structure is the July 2026 choice.
+# The other three default to the newer models from the 3 December 2026 survey.
 _SEEDS: dict[str, ModelConfig] = {
     "orchestration": _role(
         "orchestration",
         "Orchestration",
-        "anthropic/claude-sonnet-5",
+        "anthropic/claude-sonnet-5.5",
         "medium",
     ),
     "writing": _role(
         "writing",
         "Writing",
-        "openai/gpt-5.6-luna",
+        "z-ai/glm-5.3",
         "low",
     ),
     "judgment": _role(
         "judgment",
         "Judgment",
-        "anthropic/claude-sonnet-5",
+        "anthropic/claude-opus-5.5",
         "medium",
     ),
     "structure": _role(

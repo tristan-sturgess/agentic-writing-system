@@ -34,9 +34,9 @@ def test_missing_roles_are_filled_and_a_present_role_keeps_its_edits() -> None:
     assert list(by_id) == list(ROLE_IDS)
     assert by_id["orchestration"] == edited
     assert by_id["writing"].name == "Writing"
-    assert by_id["writing"].model == "openai/gpt-5.6-luna"
+    assert by_id["writing"].model == "z-ai/glm-5.3"
     assert by_id["writing"].reasoning_effort == "low"
-    assert by_id["judgment"].model == "anthropic/claude-sonnet-5"
+    assert by_id["judgment"].model == "anthropic/claude-opus-5.5"
     assert by_id["judgment"].reasoning_effort == "medium"
     assert by_id["structure"].model == "google/gemini-3.5-flash-lite"
     assert by_id["structure"].reasoning_effort == "low"
@@ -71,7 +71,7 @@ def test_delete_role_restores_the_seed() -> None:
     document = delete_config(save_config(seeded_document(), edited), "writing")
     writing = next(config for config in document.configs if config.id == "writing")
     assert writing.name == "Writing"
-    assert writing.model == "openai/gpt-5.6-luna"
+    assert writing.model == "z-ai/glm-5.3"
     assert writing.reasoning_effort == "low"
     assert writing.system_prompt_prefix == ""
 
@@ -117,7 +117,8 @@ def test_import_fills_roles_keeps_values_and_drops_bad_selections() -> None:
     assert set(ROLE_IDS) <= set(by_id)
     assert by_id["judgment"].name == "Harsh"
     assert by_id["judgment"].model == "custom/judge"
-    assert by_id["writing"].model == "openai/gpt-5.6-luna"
+    assert by_id["writing"].model == "z-ai/glm-5.3"
+    assert by_id["orchestration"].model == "anthropic/claude-sonnet-5.5"
     assert "scene" not in result.selections
     assert result.selections["chat"] == "orchestration"
     assert result.selections["judge"] == "judgment"
