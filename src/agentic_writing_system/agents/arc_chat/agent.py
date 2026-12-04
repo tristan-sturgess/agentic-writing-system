@@ -1,8 +1,9 @@
 """Build the arc-planning chat and the config for one turn of it.
 
 The base prompt is the node's system prompt. A config prefix is applied by
-the binding's middleware, not here. ``workflow_run_id`` stays empty because
-this agent is the run.
+the binding's middleware, not here. A chat turn leaves ``workflow_run_id``
+empty, because this agent is the run. ``turn_context`` takes the id when the
+caller has one.
 """
 
 from __future__ import annotations
@@ -74,6 +75,15 @@ def turn_config(
     }
 
 
-def turn_context(binding: ModelBinding, *, story_id: str) -> AgentContext:
-    """Attribution for one chat turn. The workflow run id stays empty."""
-    return binding.context(story_id=story_id, workflow=WORKFLOW)
+def turn_context(
+    binding: ModelBinding, *, story_id: str, workflow_run_id: str = ""
+) -> AgentContext:
+    """Attribution for one chat turn.
+
+    ``workflow_run_id`` is empty when the chat is the run. A caller that has
+    one, such as an evaluation run, passes it so the turn's calls group with
+    the run's other turns.
+    """
+    return binding.context(
+        story_id=story_id, workflow=WORKFLOW, workflow_run_id=workflow_run_id
+    )

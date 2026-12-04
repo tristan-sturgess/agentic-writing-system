@@ -7,6 +7,7 @@ import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -20,7 +21,9 @@ from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.engine import create_app_engine
 from agentic_writing_system.stores.sql_turn_store import SqlTurnStore
 from agentic_writing_system.stores.users import LOCAL_USER_ID
+from agentic_writing_system.turns.buffer import TurnBuffer
 from agentic_writing_system.turns.events import INTERRUPTED
+from agentic_writing_system.turns.run import TurnRun
 from tests.agents.fakes import ScriptedChatModel
 
 
@@ -388,6 +391,57 @@ async def test_the_transcript_keeps_the_typed_text_and_the_log_keeps_the_note(
     rendered = json.dumps(contents)
     assert "Hello" in rendered
     assert "The writer has the record ev_storm selected." in rendered
+    assert {record.workflow_run_id for record in records} == {""}
+
+
+@pytest.mark.asyncio
+async def test_a_turn_logs_the_workflow_run_id_it_was_given(
+    client: AsyncClient, holder: Holder, app: Any
+) -> None:
+    holder.model = ScriptedChatModel([AIMessage(content="Noted.")])
+    await _key(client)
+    story_id = await _story(client)
+    conversation_id = await _conversation(client, story_id)
+    binding = await app.state.bindings.resolve(LOCAL_USER_ID, NODE_ID)
+    control = TurnControl(app.state.turn_store, LOCAL_USER_ID)
+    agent = build_chat_agent(
+        binding, app.state.story_store, app.state.checkpointer, control
+    )
+    run_id = uuid4()
+    turn = await app.state.turn_store.start_turn(
+        user_id=LOCAL_USER_ID,
+        conversation_id=conversation_id,
+        story_id=story_id,
+        run_id=str(run_id),
+        workflow_run_id="eval-run-1",
+        instance_id=app.state.instance_id,
+    )
+    control.turn_id = turn.turn_id
+    buffer = TurnBuffer()
+    app.state.turn_buffers.add(turn.turn_id, buffer)
+    await TurnRun(
+        agent=agent,
+        binding=binding,
+        story_id=story_id,
+        conversation_id=conversation_id,
+        message=HumanMessage(content="Hello"),
+        run_id=run_id,
+        control=control,
+        turns=app.state.turn_store,
+        user_id=LOCAL_USER_ID,
+        turn_id=turn.turn_id,
+        buffer=buffer,
+        buffers=app.state.turn_buffers,
+        secrets=app.state.secrets_store,
+        workflow_run_id=turn.workflow_run_id,
+    ).run()
+    records = await app.state.call_log.alist(
+        LOCAL_USER_ID, CallLogFilters(run_id=str(run_id))
+    )
+    assert records
+    assert {record.workflow_run_id for record in records} == {"eval-run-1"}
+    finished = await client.get(f"/api/turns/{turn.turn_id}")
+    assert finished.json()["status"] == "success"
 
 
 @pytest.mark.asyncio

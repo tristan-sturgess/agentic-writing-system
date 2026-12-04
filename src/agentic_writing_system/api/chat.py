@@ -402,6 +402,7 @@ async def start_turn(
         buffer=buffer,
         buffers=buffers,
         secrets=request.app.state.secrets_store,
+        workflow_run_id=turn.workflow_run_id,
     )
     task = asyncio.create_task(run.run(), name=f"turn-{turn.turn_id}")
     tasks: set[asyncio.Task[None]] = request.app.state.turn_tasks

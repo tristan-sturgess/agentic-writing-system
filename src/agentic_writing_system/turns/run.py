@@ -49,7 +49,11 @@ _REDACTED = "[redacted]"
 
 @dataclass
 class TurnRun:
-    """Everything one turn's task needs. The task writes none of the story."""
+    """Everything one turn's task needs. The task writes none of the story.
+
+    ``workflow_run_id`` is copied onto the invoke context. Empty for a chat
+    turn. The calls of a turn started for an evaluation run carry that run's id.
+    """
 
     agent: Any
     binding: ModelBinding
@@ -64,6 +68,7 @@ class TurnRun:
     buffer: TurnBuffer
     buffers: TurnBuffers
     secrets: SecretsStore
+    workflow_run_id: str = ""
     recursion_limit: int = RECURSION_LIMIT
 
     async def run(self) -> None:
@@ -93,7 +98,11 @@ class TurnRun:
         agent = self.agent
         stream = agent.astream(
             {"messages": [self.message]},
-            context=turn_context(self.binding, story_id=self.story_id),
+            context=turn_context(
+                self.binding,
+                story_id=self.story_id,
+                workflow_run_id=self.workflow_run_id,
+            ),
             config=config,
             stream_mode=["messages", "updates"],
         )
