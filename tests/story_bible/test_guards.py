@@ -29,6 +29,7 @@ from agentic_writing_system.story_bible.commit import (
 )
 from agentic_writing_system.story_bible.records import (
     AfterSpan,
+    AssertionFields,
     AtSpan,
     BeforeSpan,
     EntityFields,
@@ -40,6 +41,7 @@ from agentic_writing_system.story_bible.records import (
 )
 from agentic_writing_system.story_bible.rules import Refusal
 from agentic_writing_system.story_bible.writes import (
+    CreateAssertion,
     CreateEntity,
     CreateEvent,
     CreateProperty,
@@ -461,6 +463,66 @@ async def test_five_properties_on_one_entity_all_land(
     entity = next(row for row in loaded.records if row.record_id == entity_id)
     assert {row.fields["statement"] for row in properties} == set(statements)
     assert entity.revision == 1
+
+
+@pytest.mark.asyncio
+async def test_claims_that_start_at_one_event_do_not_guard_it(
+    story_store: SqlStoryStore, user_id: str
+) -> None:
+    """A span on a Property or an Assertion does not pin the Event it names.
+
+    Only an Event's spans can close a cycle. Five claims that start at one
+    Event touch five different rows and all land, and the Event stays at the
+    revision the claims read.
+    """
+    story_id = await _story(story_store, user_id)
+    created = await _land(
+        story_store,
+        user_id,
+        story_id,
+        [
+            CreateEntity(fields=EntityFields(name="Mara"), ref="mara"),
+            CreateEvent(fields=EventFields(title="Wedding"), ref="wedding"),
+        ],
+    )
+    ids = _ids(created)
+    stored = await story_store.load(user_id, story_id)
+    point = AtSpan(at=EventPoint(event_id=ids["wedding"], edge="start"))
+    writes: list[Write] = [
+        CreateProperty(
+            fields=PropertyFields(
+                entity_id=ids["mara"],
+                statement=f"Claim {index}.",
+                when=[point],
+            )
+        )
+        for index in range(4)
+    ]
+    writes.append(
+        CreateAssertion(
+            fields=AssertionFields(
+                entity_ids=[ids["mara"]],
+                event_ids=[ids["wedding"]],
+                statement="Mara attends the wedding.",
+                when=[point],
+            )
+        )
+    )
+    for write in writes:
+        plan = plan_commit(stored, [write])
+        assert isinstance(plan, CommitPlan)
+        assert _guards(plan) == set()
+    await asyncio.gather(
+        *(_land(story_store, user_id, story_id, [write]) for write in writes)
+    )
+    loaded = await story_store.load(user_id, story_id)
+    claims = [row for row in loaded.records if row.kind in {"property", "assertion"}]
+    wedding = next(row for row in loaded.records if row.record_id == ids["wedding"])
+    assert len(claims) == 5
+    assert all(
+        row.fields["when"][0]["at"]["event_id"] == ids["wedding"] for row in claims
+    )
+    assert wedding.revision == 1
 
 
 @pytest.mark.asyncio

@@ -30,12 +30,8 @@ from agentic_writing_system.story_bible.document import (
 from agentic_writing_system.story_bible.records import (
     DOCUMENT_LISTS,
     SCHEMA_VERSION,
-    Assertion,
-    Event,
-    Property,
     Record,
     RecordKind,
-    Span,
     StoryDocument,
 )
 from agentic_writing_system.story_bible.rules import (
@@ -272,32 +268,22 @@ def _units_whose_placement_changed(
     return changed
 
 
-def _whens(document: StoryDocument) -> dict[str, list[Span]]:
-    found: dict[str, list[Span]] = {}
-    timed: Sequence[Property | Assertion | Event] = [
-        *document.properties,
-        *document.assertions,
-        *document.events,
-    ]
-    for record in timed:
-        found[record.id] = list(record.when)
-    return found
-
-
 def _events_named_by_added_spans(
     snapshot: StoryDocument, result: StoryDocument
 ) -> list[str]:
-    """Events a span in the result names that the same record did not name before.
+    """Events a new span on an Event names, that this Event did not name before.
 
-    A span that was already on the record is not added, including one that
-    only moved within the list. A new record's spans are all added.
+    A span on a Property or an Assertion does not guard. Nothing names one as
+    a time point, so it cannot close a cycle, and no other save rule reads the
+    Event it names. A span already on the Event is not added, including one
+    that only moved within the list. A new Event's spans are all added.
     """
-    before = _whens(snapshot)
+    before = {event.id: list(event.when) for event in snapshot.events}
     named: list[str] = []
     seen: set[str] = set()
-    for record_id, spans in _whens(result).items():
-        remaining = list(before.get(record_id, []))
-        for span in spans:
+    for event in result.events:
+        remaining = list(before.get(event.id, []))
+        for span in event.when:
             if span in remaining:
                 remaining.remove(span)
                 continue
