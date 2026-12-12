@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -289,6 +290,36 @@ async def test_a_turn_streams_a_commit_and_the_buffer_replays_it(
     assert _parse_sse(replay.content) == events
     row = await client.get(f"/api/turns/{turn_id}")
     assert row.json()["status"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_an_exhausted_transient_failure_ends_the_turn_as_an_error(
+    client: AsyncClient, holder: Holder
+) -> None:
+    holder.model = ScriptedChatModel(
+        [httpx.ConnectError("still down") for _ in range(3)]
+    )
+    await _key(client)
+    story_id = await _story(client)
+    conversation_id = await _conversation(client, story_id)
+    async with client.stream(
+        "POST",
+        f"/api/conversations/{conversation_id}/turns",
+        json={"message": "Hello"},
+        headers={"Accept": "text/event-stream"},
+    ) as response:
+        assert response.status_code == 201
+        turn_id = response.headers["turn-id"]
+        events = _parse_sse(await response.aread())
+    names = [name for _event_id, name, _data in events]
+    assert names[0] == "started"
+    assert names[-1] == "error"
+    assert events[-1][2]["message"] == "ConnectError: still down"
+    row = await client.get(f"/api/turns/{turn_id}")
+    assert row.json()["status"] == "error"
+    assert row.json()["error"] == "ConnectError: still down"
+    detail = await client.get(f"/api/conversations/{conversation_id}")
+    assert detail.json()["transcript"] == [{"type": "user", "text": "Hello"}]
 
 
 @pytest.mark.asyncio

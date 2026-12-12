@@ -131,7 +131,7 @@ async def test_the_record_is_the_request_and_its_attribution(
     assert threaded_records[0].thread_id == "thread-9"
 
 
-async def test_retries_are_separate_records_and_the_synthetic_reply_is_not(
+async def test_retries_are_separate_records_and_an_exhausted_retry_raises(
     config_store: ConfigStore,
     secrets_store: SecretsStore,
     user_id: str,
@@ -158,23 +158,21 @@ async def test_retries_are_separate_records_and_the_synthetic_reply_is_not(
     assert records[2].response_text == "recovered"
     assert all(record.run_id == "run-recover" for record in records)
 
-    exhausted = ScriptedChatModel([httpx.ConnectError("still down") for _ in range(3)])
+    errors = [httpx.ConnectError("still down") for _ in range(3)]
+    exhausted = ScriptedChatModel(errors)
     binding = await scripted_binding(
         config_store, secrets_store, user_id, exhausted, call_log_store
     )
     agent = binding.build_agent(base_prompt=_BASE)
-    result = state_messages(
+    with pytest.raises(httpx.ConnectError) as failure:
         agent.invoke(
             _payload(), context=binding.context(), config=_config("run-give-up")
         )
-    )
+    assert failure.value is errors[2]
     given_up = _models(await _owned(call_log_store, user_id, "run-give-up"))
     assert [record.status for record in given_up] == ["error", "error", "error"]
-    content = result[-1].content
-    assert isinstance(content, str)
-    assert content.startswith("Model call failed after 3 attempts")
+    assert all(record.error == "ConnectError: still down" for record in given_up)
     assert all(record.response_text == "" for record in given_up)
-    assert content not in {record.response_text for record in given_up}
 
 
 async def test_a_cancelled_model_call_is_finished_as_an_error(

@@ -1,4 +1,4 @@
-"""Transient failures are retried; anything else leaves the agent."""
+"""Transient failures are retried. An exhausted retry leaves the agent."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from openrouter.components.badgatewayresponseerrordata import (
     BadGatewayResponseErrorData as BadGatewayBody,
 )
@@ -319,35 +319,28 @@ def _unauthorized() -> Exception:
     )
 
 
-_SYNTHETIC = (
-    "Model call failed after 3 attempts with InternalServerResponseError: " + _SERVER
-)
-
-
-def _assert_synthetic(result: list[BaseMessage]) -> None:
-    final = result[-1]
-    assert isinstance(final, AIMessage)
-    assert final.tool_calls == []
-    assert final.content == _SYNTHETIC
-
-
-async def test_a_transient_failure_ends_as_the_synthetic_reply(
+async def test_a_transient_failure_raises_after_three_attempts(
     config_store: ConfigStore,
     secrets_store: SecretsStore,
     user_id: str,
     call_log_store: SqlCallLogStore,
 ) -> None:
     # Sync and async are separate hooks. LangChain does not fall back from one
-    # to the other, so both have to return the synthetic reply.
-    model = ScriptedChatModel([_server_error() for _ in range(6)])
+    # to the other, so both have to raise the last attempt's exception.
+    errors = [_server_error() for _ in range(6)]
+    model = ScriptedChatModel(errors)
     binding = await scripted_binding(
         config_store, secrets_store, user_id, model, call_log_store
     )
     agent = binding.build_agent(base_prompt="Be brief.")
     context = binding.context()
     payload = {"messages": [HumanMessage(content="hello")]}
-    _assert_synthetic(state_messages(agent.invoke(payload, context=context)))
-    _assert_synthetic(state_messages(await agent.ainvoke(payload, context=context)))
+    with pytest.raises(InternalServerResponseError) as sync_failure:
+        agent.invoke(payload, context=context)
+    assert sync_failure.value is errors[2]
+    with pytest.raises(InternalServerResponseError) as async_failure:
+        await agent.ainvoke(payload, context=context)
+    assert async_failure.value is errors[5]
     assert len(model.calls) == 6
 
 

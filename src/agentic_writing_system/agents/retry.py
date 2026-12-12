@@ -39,12 +39,13 @@ def model_retry_middleware(*, initial_delay: float = 1.0) -> ModelRetryMiddlewar
 
     Three attempts: the call, then two retries. The wait is `initial_delay`
     before the second attempt and twice that before the third, each moved by
-    up to a quarter. Tests pass `initial_delay=0` so the suite does not sleep.
+    up to a quarter. The last failure is raised, and the turn ends as an error.
+    Tests pass `initial_delay=0` so the suite does not sleep.
     """
     return ModelRetryMiddleware(
         max_retries=2,
         retry_on=is_transient,
-        on_failure="continue",
+        on_failure="error",
         initial_delay=initial_delay,
         backoff_factor=2.0,
         jitter=True,
