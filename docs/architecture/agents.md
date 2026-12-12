@@ -8,7 +8,7 @@ This doc is about the agents the app runs. An agent outside the app is a client 
 
 An agent reads and writes the Story Bible only through tools. It does not receive a live story object, and it does not edit the stored document by any other path. A user edit uses the same commit the tools use. The two paths differ in who calls the commit, not in the rules the commit checks.
 
-The story and the user come from the agent context the logging doc passes on the invoke. The tool reads them from `runtime.context`. They are not arguments the model supplies. A tool argument that named a story would let the model write a story this conversation does not belong to.
+The story and the user come from the agent context the logging doc passes on the invoke. The tool reads them from `runtime.context`. They are not arguments the model supplies. A tool argument that named a story would let the model write a story this conversation does not belong to. Creating a story and deleting one are the writer's, from the story list in [ui.md](../ui.md). There is no tool for either, so the agent stays on the story this conversation belongs to.
 
 A write tool builds one commit, as the persistence doc defines it: load a snapshot, apply that tool's writes, check the Story Bible rules, save a changeset guarded by the revisions of the records it touches. A create does not take an id from the model. The commit mints the id from the primary text, under the identity rules in [story-bible.md](../story-bible.md), and the tool result returns that id. A retry after a conflict mints against the story it reloaded, so two creates cannot land on one id. An update, a delete, or a reference uses an id a tool already returned.
 
@@ -18,7 +18,7 @@ A string returned as an ordinary result is a success, and the model will treat t
 
 An unexpected exception leaves the tool and stops the run. `create_agent` does that for an exception the tool raises. A schema mismatch is already a tool message, before the tool body runs. These tools do not use retry middleware. The conflict retry below is the tool rerunning its own commit a bounded number of times. It is separate from that middleware.
 
-On a conflict, the tool reloads and runs the same commit again, as the persistence doc says. A revision belongs to a record, not to the story, so a sibling that wrote a different record causes no conflict at all, and the conflicts that remain are on the record this write is about: a create whose slug a sibling just took, a guard that moved, or an update of a record someone else changed. A create reapplies and mints the next slug. A guard that only moved a revision reapplies. If the writer, or another call, changed the fields of a record this write updates or deletes, the tool returns the error and the record now stored, and does not reapply. The writer's edit stands. If a reapply breaks a Story Bible rule, the refusal is the tool result. The tool makes a bounded number of attempts, then returns the conflict as an error result with the current records. A conflict that survives them means something is writing the same record repeatedly, and the model should read before it writes again.
+On a conflict, the tool reloads and runs the same commit again, as the persistence doc says. A revision belongs to a record, not to the story, so a sibling that wrote a different record causes no conflict at all, and the conflicts that remain are on the record this write is about: a create whose slug a sibling just took, a guard that moved, or an update of a record someone else changed. A create reapplies and mints the next slug. A guard that only moved a revision reapplies. So does a write whose guarded record changed, such as another Event of the same chain that a sibling just dated: the write does not touch that record, and the rules are checked again against the story as it now is. If the writer, or another call, changed the fields of a record this write updates or deletes, the tool returns the error and the record now stored, and does not reapply. The writer's edit stands. If a reapply breaks a Story Bible rule, the refusal is the tool result. The tool makes three attempts in all, then returns the conflict as an error result with the current records. A conflict that survives them means something is writing the same record repeatedly, and the model should read before it writes again.
 
 A write tool passes the source of its commit: `tool`, the conversation's `thread_id` and the agent `run_id` from `runtime.execution_info`, and its own tool-call id from `runtime.tool_call_id`, which the logging doc's tool record also carries. The `run_id` is the one the caller put in the invoke config, as the logging doc says. The persistence doc writes those on the commit record, so the history view can show what one turn changed and the writer can revert that turn.
 
@@ -81,7 +81,7 @@ Known issue: that instruction records "later" or "before" as an `after` or `befo
 
 The tools are built with the arc-planning agent. This section is the specification they are built from. One tool per kind and action, and one write per call. A call does not take a list of writes, and it does not take a `ref`. The model uses the minted id from one call on the next.
 
-A tool result is the JSON of the Story Bible layer's result, the same body the story endpoints return. A refusal is the `422` body as the error content. A conflict is the `409` body as the error content. This is the first version of that form. It is tuned when the arc-planning agent is built, from the call log.
+A tool result is the JSON of the Story Bible layer's result, the same body the story endpoints return. A refusal is the `422` body as the error content. A conflict is the `rows` of the `409` body with a `message` beside them, because the model acts on a sentence: the message says the record changed since this write read it, or that the write conflicted on every attempt, and in both cases that nothing was written and to read the record before writing again. This is the first version of that form. It is tuned when the arc-planning agent is built, from the call log.
 
 The read tools other than the history reads call the same functions as the reads in [application.md](application.md), and they return those bodies. `read_history` and `read_commit` are tools only. The history endpoint already returns each commit in full, and the summary exists so a turn does not resend every before and after.
 
@@ -128,7 +128,21 @@ A note about the page or record the user currently has open is a content block o
 
 The workspace shows one conversation on a story: the latest. The writer can start a new one, and it becomes the one shown. The store keeps the earlier conversations, and the agent runs on the conversation it was given. A list of the earlier ones, with a way to reopen one, waits in [future-work.md](../future-work.md).
 
-A new conversation is how the writer resets what the agent carries from earlier turns. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 3 in [open-questions.md](../open-questions.md).
+A new conversation is how the writer resets what the agent carries from earlier turns. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 1 in [open-questions.md](../open-questions.md).
+
+## When a model call fails
+
+The shared builder lists LangChain's `ModelRetryMiddleware` before the logging middleware, so every agent it builds retries the same way, and each attempt is its own record in the call log, as the logging doc says.
+
+A call is retried only when the failure is one that another attempt can fix: a connection error, a timeout, or a response from OpenRouter with status `408`, `429`, or `500` and above. Any other failure is not retried. A rejected API key, a request the provider refuses, or a model id that does not exist would fail the same way again. That exception leaves the agent and ends the turn with an error, as an unexpected exception from a tool does.
+
+A call gets three attempts: the first, and two retries. The wait is about one second before the second attempt and about two before the third, each moved by up to a quarter either way so that parallel calls do not retry together.
+
+When the third attempt fails, the middleware raises that exception. It leaves the agent and ends the turn with an error, as a failure that is not retried does. The chat shows the error under the transcript. The error is not an assistant message, so it is not in the thread, and the next prompt's model does not read it. The writer sends another message, and that turn continues the conversation from the thread as the failed turn left it. The three attempts are in the call log. The commits the turn's earlier tool calls made stay, and they are in the history. Returning an assistant message whose text is the error, and finishing the turn as one that succeeded, was the other choice, and the owner set it aside: the error would stay in the thread as something the model had said.
+
+Each attempt is a call the provider may bill, and each is in the log and in an evaluation's usage.
+
+The chat model's own client does not retry, as [model-configuration.md](model-configuration.md) says. This middleware is the only retry of a model call. The tools do not use retry middleware, as [What an agent may change](#what-an-agent-may-change) says.
 
 ## Cancellation
 
@@ -140,7 +154,7 @@ A stop ends the turn. The caller closes the thread before another prompt is acce
 
 The conversation accepts one run at a time. The writer can edit the story while the agent is running. Those edits are ordinary commits. A tool whose records are unchanged reapplies, as above. The chat input for this conversation waits until the run has ended, or until the application doc's heartbeat rule reports the turn as interrupted. The workspace is not locked for the duration of the run, and the chat turn is not held silent until a nested planner finishes. There is no nested planner.
 
-The chat invoke sets `recursion_limit`. The framework default is 10,007 super-steps. This invoke sets 80: one super-step for the model call and one for the tool batch, about forty rounds. Past the limit the turn ends the same way a stop ends. Commits that landed stay, and the caller closes any tool call that has no result.
+The chat invoke sets `recursion_limit`. The framework default is 10,007 super-steps. This invoke sets 164, which is forty rounds. A round is four super-steps: the stop check before the model call, the model call, the stop check after it, and the tool batch. The last four are for a closing model call, so the fortieth tool batch can run and the model can answer it. At the limit the turn ends the same way a stop ends, and the stop check ends it: the hook that would start work the limit cannot finish gives every requested tool call a result that says the limit ended the turn, and ends the run. LangGraph's recursion error is not raised on this path, because a node that runs on the last step raises it even when it ends the run. Commits that landed stay. The command and the screen run the same graph, so the number is the same for both.
 
 A busy indicator may say that a run is in progress. It is not what keeps the story consistent.
 
@@ -170,8 +184,8 @@ When exploration is added, a candidate is not a Story Bible record. It stays off
 
 When a character query is added, it is a read. The input is a character and a story point. The answer uses only what that character could know there, from stored records, and it is not written into the bible. Persisting an answer would be a separate decision. The query does not decide the plot. The choices still to make for both additions, including how many candidates, how they are ranked, and the exact knowledge boundary, wait with them in [future-work.md](../future-work.md).
 
-The turn stream carries the assistant text and the tool calls and results as typed events, as [application.md](application.md) defines them. The reply the frontend renders is the assistant text. Whether it also shows the calls is a rendering choice made when the chat panel is designed in [ui.md](../ui.md).
+The turn stream carries the assistant text and the tool calls and results as typed events, as [application.md](application.md) defines them. The reply the frontend renders is the assistant text. The chat view also shows each call as one line that opens to its arguments and result, as [ui.md](../ui.md) says.
 
 ## What stays open
 
-[open-questions.md](../open-questions.md) holds the choices this doc has to close for the arc chat: whether a model call retries and with what settings, and how long a conversation thread may grow. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says.
+[open-questions.md](../open-questions.md) holds the choice this doc has to close for the arc chat: how long a conversation thread may grow. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says.

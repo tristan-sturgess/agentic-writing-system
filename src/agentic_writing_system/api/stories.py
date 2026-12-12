@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, NoReturn, cast
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
+from pydantic import AfterValidator, ValidationError
 
+from agentic_writing_system.api.chat_schemas import RunningTurn
 from agentic_writing_system.api.errors import (
     BAD_REQUEST,
     NOT_FOUND,
@@ -28,7 +30,13 @@ from agentic_writing_system.api.schemas import (
     story_view,
 )
 from agentic_writing_system.api.users import current_user_id
-from agentic_writing_system.stores.story_store import CommitSource, Conflict, StoryStore
+from agentic_writing_system.call_log.heartbeat import HeartbeatReader, read_liveness
+from agentic_writing_system.stores.story_store import (
+    CommitSource,
+    Conflict,
+    SourceKind,
+    StoryStore,
+)
 from agentic_writing_system.story_bible.commit import Committed, commit, import_story
 from agentic_writing_system.story_bible.document import document_from_stored
 from agentic_writing_system.story_bible.in_force import (
@@ -54,7 +62,7 @@ from agentic_writing_system.story_bible.records import (
     TimePoint,
     TimestampPoint,
 )
-from agentic_writing_system.story_bible.revert import revert
+from agentic_writing_system.story_bible.revert import revert, revert_turn
 from agentic_writing_system.story_bible.rules import Refusal
 from agentic_writing_system.story_bible.story_time import (
     EventTimes,
@@ -94,17 +102,93 @@ async def create_story(
     return story_view(stored)
 
 
+def _zoned_timestamp(value: datetime) -> datetime:
+    """A commit time is an instant. A timestamp with no zone is rejected.
+
+    Story time is a different timestamp and has no zone. This one is when a
+    commit was stored, which the record keeps in UTC.
+    """
+    if value.tzinfo is None or value.tzinfo.utcoffset(value) is None:
+        raise ValueError("timestamp must include a time zone")
+    return value.astimezone(UTC)
+
+
+ZonedTimestamp = Annotated[datetime, AfterValidator(_zoned_timestamp)]
+
+
 @router.get(
     "/{story_id}/history",
     response_model=list[CommitView],
-    responses=NOT_FOUND,
+    responses={
+        400: {
+            "model": SchemaErrors,
+            "description": "A source is not a source, or a bound is not a timestamp",
+        },
+        **NOT_FOUND,
+    },
 )
 async def get_history(
     story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
+    source: Annotated[
+        list[SourceKind] | None,
+        Query(
+            description=(
+                "Keep commits from these sources. Repeat the parameter for "
+                "more than one. A value that is not a source is rejected."
+            )
+        ),
+    ] = None,
+    thread_id: Annotated[
+        str | None,
+        Query(
+            description=(
+                "Keep commits from this conversation. An empty value keeps "
+                "commits with no thread, such as a hand edit or a client's."
+            )
+        ),
+    ] = None,
+    run_id: Annotated[
+        str | None,
+        Query(
+            description=(
+                "Keep commits with this run id: one turn, or one piece of a "
+                "client's work. An empty value keeps commits with no run id."
+            )
+        ),
+    ] = None,
+    committed_from: Annotated[
+        ZonedTimestamp | None,
+        Query(
+            alias="from",
+            description=(
+                "Keep commits at or after this time. A timestamp with a time "
+                "zone. A value with no zone, or that is not a timestamp, is "
+                "rejected."
+            ),
+        ),
+    ] = None,
+    committed_to: Annotated[
+        ZonedTimestamp | None,
+        Query(
+            alias="to",
+            description=(
+                "Keep commits before this time. A timestamp with a time zone. "
+                "A value with no zone, or that is not a timestamp, is rejected."
+            ),
+        ),
+    ] = None,
 ) -> list[CommitView]:
-    records = await store.history(user_id, story_id)
+    records = await store.history(
+        user_id,
+        story_id,
+        sources=source,
+        thread_id=thread_id,
+        run_id=run_id,
+        committed_from=committed_from,
+        committed_to=committed_to,
+    )
     return [commit_view(record) for record in records]
 
 
@@ -411,14 +495,48 @@ def _reject(loc: str, message: str, value: object) -> NoReturn:
 
 
 @router.delete(
-    "/{story_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND
+    "/{story_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **NOT_FOUND,
+        status.HTTP_409_CONFLICT: {
+            "model": RunningTurn,
+            "description": "A turn is already running on a conversation of this story",
+        },
+    },
 )
 async def delete_story(
     story_id: StoryId,
+    request: Request,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> Response:
+    conversations = await request.app.state.conversation_store.list_for_story(
+        user_id, story_id
+    )
+    # The check and the delete are not one transaction. A turn can start
+    # between them, and this delete does not see it. The live set is a
+    # snapshot from the call log, which is a different file.
+    liveness = await read_liveness(cast(HeartbeatReader, request.app.state.call_log))
+    running = next(
+        (
+            row
+            for row in conversations
+            if row.turn_status == "running"
+            and row.turn_instance_id is not None
+            and row.turn_instance_id in liveness.live
+        ),
+        None,
+    )
+    if running is not None and running.turn_id is not None:
+        body = RunningTurn(detail="A turn is already running.", turn_id=running.turn_id)
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT, content=body.model_dump(mode="json")
+        )
     await store.delete(user_id, story_id)
+    checkpointer = request.app.state.checkpointer
+    for conversation in conversations:
+        await checkpointer.adelete_thread(conversation.conversation_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -477,7 +595,8 @@ async def post_commit(
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "model": Refusal,
             "description": (
-                "A rule refused the revert, or a commit id is not in this story"
+                "A rule refused the revert, a commit id is not in this story, "
+                "or the turn names nothing left to undo"
             ),
         },
     },
@@ -488,7 +607,18 @@ async def post_revert(
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[StoryStore, Depends(get_story_store)],
 ) -> Committed | JSONResponse:
-    outcome = await revert(store, user_id, story_id, body.commit_ids, body.run_id)
+    if body.turn is not None:
+        outcome = await revert_turn(
+            store,
+            user_id,
+            story_id,
+            thread_id=body.turn.thread_id,
+            run_id=body.turn.run_id,
+            client_run_id=body.run_id,
+        )
+    else:
+        assert body.commit_ids is not None
+        outcome = await revert(store, user_id, story_id, body.commit_ids, body.run_id)
     if isinstance(outcome, Refusal):
         return JSONResponse(status_code=422, content=outcome.model_dump())
     if isinstance(outcome, Conflict):

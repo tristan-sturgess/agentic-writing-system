@@ -28,16 +28,18 @@ Four role configs are always present. A role names why a model was chosen. It do
 
 Version 2 started with a size ladder, `small` / `standard` / `large`. Review nodes landed on the small config because their output was short, then ran at high reasoning effort. The hidden reasoning cost as much and took as long as the draft, and the judgment was worse. Roles replace that ladder. Swapping one role's model retunes every node that uses the role.
 
-The seeds are the models version 2 settled on in July 2026. They give the store a starting value. They are not a requirement that version 3 keep these ids. If an id leaves the catalog, the role remains and the user sets another id.
+The seeds give the store a starting value. Structure is the model version 2 settled on in July 2026. Writing, orchestration, and judgment default to the newer models from the 3 December 2026 survey. The next evaluation slice can downgrade or change them if that is necessary. They are not a requirement that version 3 keep these ids. If an id leaves the catalog, the role remains and the user sets another id.
 
 | Id | What the work is | Seed model | Seed effort |
 | --- | --- | --- | --- |
-| `orchestration` | Tool-calling agent work. Instruction following and reliable tool use matter more than prose. Chat is input-heavy, so input price matters more than output price. | `anthropic/claude-sonnet-5` | `medium` |
-| `writing` | Long prose. Quality per dollar and output speed matter. Planning has already happened upstream, so low effort is enough. This role does not have to be a strong tool caller. | `openai/gpt-5.6-luna` | `low` |
-| `judgment` | Critique and targeted revision. The output is short, so a strong model stays cheap. Revision quotes existing text exactly and writes a short replacement, which is the same shape of work. | `anthropic/claude-sonnet-5` | `medium` |
+| `orchestration` | Tool-calling agent work. Instruction following and reliable tool use matter more than prose. Chat is input-heavy, so input price matters more than output price. | `anthropic/claude-sonnet-5.5` | `medium` |
+| `writing` | Long prose. Quality per dollar and output speed matter. Planning has already happened upstream, so low effort is enough. This role does not have to be a strong tool caller. | `z-ai/glm-5.3` | `low` |
+| `judgment` | Critique and targeted revision. The output is short, so a strong model stays cheap. Revision quotes existing text exactly and writes a short replacement, which is the same shape of work. | `anthropic/claude-opus-5.5` | `medium` |
 | `structure` | Schema-filling and summarization. Fast, cheap, reliable structured output. | `google/gemini-3.5-flash-lite` | `low` |
 
-A node that calls a model is classified into one of these roles before it gets a selector. A step that gathers context with tools uses `orchestration`, including when a later step writes prose. The writing role can then point at a prose specialist. Version 2's price tables, Elo scores, and candidate lists were a point-in-time survey. They are kept as background in [research/model_selection_analysis.md](../research/model_selection_analysis.md) and are not part of this doc.
+A node that calls a model is classified into one of these roles before it gets a selector. The writing role sets the prose ceiling. The drafter sets the voice and the pacing, and revision repairs a line or a contradiction. A step that gathers context with tools uses `orchestration`, including when a later step writes prose. The writing role can then point at a prose specialist. Why the roles split this way is in [model-selection/roles.md](../model-selection/roles.md). Structure's prices and scores are the July 2026 snapshot in [model-selection/2026-07/report.md](../model-selection/2026-07/report.md). The newer ids and their prices are the 3 December 2026 survey in [model-selection/2026-12-03/report.md](../model-selection/2026-12-03/report.md).
+
+The reason for changing the seeds now is to default to the newer models. Writing is `z-ai/glm-5.3`, that survey's balanced pick, in place of `openai/gpt-5.6-luna`. Orchestration is `anthropic/claude-sonnet-5.5` and judgment is `anthropic/claude-opus-5.5`. The 5.5 versions are cheaper and faster than Sonnet 5 and Opus 5, and support for the 5.5 versions is expected to continue longer, so the seeds take them now. The next evaluation slice can downgrade or change any of these three if that turns out to be necessary. A snapshot does not change a seed. The seeds change when this doc changes.
 
 `orchestration` is also the fallback config in [Resolution](#resolution). It is always present, so resolution always returns a config.
 
@@ -77,7 +79,11 @@ A cached agent includes the prefix, the model id, the sampling options, and the 
 
 ## The prefixed agent
 
-Resolution returns a binding: a chat model with the config's model id, temperature, max tokens, and reasoning effort set, plus the prefix string. Code outside the factory does not build a chat model from a config, and the binding does not hand out its model. The binding builds agents. Which LangChain integration that chat model comes from is not chosen yet: question 1 in [open-questions.md](../open-questions.md).
+Resolution returns a binding: a chat model with the config's model id, temperature, max tokens, and reasoning effort set, plus the prefix string. Code outside the factory does not build a chat model from a config, and the binding does not hand out its model. The binding builds agents.
+
+The chat model is `ChatOpenRouter`, from `langchain-openrouter`, the integration LangChain publishes for OpenRouter. It sends `reasoning_effort` as OpenRouter's unified `reasoning.effort`, carries tool calls and a structured `response_format`, streams on the async path, and puts token usage on the assistant message's `usage_metadata`, with the cached-input and reasoning counts when the provider gives them. The call log and the evaluations read those counts. The OpenAI-compatible chat model pointed at OpenRouter's endpoint was set aside: it follows OpenAI's specification only and drops OpenRouter's own response fields, the reasoning details among them, which a tool loop has to send back on its next call.
+
+The binding builds that chat model with the client's own retries turned off. `ChatOpenRouter` retries inside its client by default, below the logging middleware, where several attempts would be one call record. A retry is the retry middleware's, as [agents.md](agents.md) says, so each attempt is a record. Setting `max_retries` to 0 on `ChatOpenRouter` is not enough. In `langchain-openrouter` 0.3 that leaves the OpenRouter client with no retry setting, and the client then uses its own default, which retries a failed call for up to an hour. The binding builds the OpenRouter client itself, with retries off, and gives it to `ChatOpenRouter`.
 
 Every model call is an agent from `create_agent`. The chat loop is one. A one-shot call is a tool-less agent, with `response_format` set when the output is structured, placed in the workflow graph as a node. LangChain's middleware runs inside the compiled graph that `create_agent` returns, so a one-shot agent nested in a larger `StateGraph` keeps its middleware. The workflow node invokes that agent with its own input, the user message for the step, and reads the result or `structured_response` from the return value. The agent's message list is its own; it is not the workflow's state. There is no second call path for one-shot calls, so there is no second place the prefix could be missed. A caller cannot use the config's model and skip the prefix.
 
@@ -110,7 +116,7 @@ Each user has one config document of the shape below. Readers and writers go thr
     {
       "id": "orchestration",
       "name": "Orchestration",
-      "model": "anthropic/claude-sonnet-5",
+      "model": "anthropic/claude-sonnet-5.5",
       "temperature": null,
       "reasoning_effort": "medium",
       "max_tokens": null,

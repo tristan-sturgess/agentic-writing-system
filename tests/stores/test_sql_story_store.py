@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from agentic_writing_system.settings import Settings
@@ -20,9 +22,11 @@ from agentic_writing_system.stores.story_store import (
     GuardRow,
     RowOp,
     Saved,
+    SourceKind,
     StoryNotFoundError,
     UpdateRow,
 )
+from agentic_writing_system.stores.tables import commits
 from agentic_writing_system.stores.users import SqlUserStore
 
 
@@ -441,6 +445,143 @@ async def test_delete_removes_story_and_history(
     await story_store.delete(user_id, story.story_id)
     with pytest.raises(StoryNotFoundError):
         await story_store.load(user_id, story.story_id)
+
+
+async def _save(
+    story_store: SqlStoryStore,
+    user_id: str,
+    story_id: str,
+    record_id: str,
+    source: CommitSource,
+) -> str:
+    saved = await story_store.save(
+        user_id,
+        story_id,
+        [
+            CreateRow(
+                record_id=record_id, kind="entity", fields={"name": record_id}, names=[]
+            )
+        ],
+        source,
+    )
+    assert isinstance(saved, Saved)
+    return saved.commit_id
+
+
+@pytest.mark.asyncio
+async def test_history_filters_by_source_thread_and_run(
+    user_id: str,
+    story_store: SqlStoryStore,
+) -> None:
+    story = await story_store.create(user_id)
+    story_id = story.story_id
+    user_commit = await _save(
+        story_store, user_id, story_id, "e-user", CommitSource(source="user")
+    )
+    tool_a = await _save(
+        story_store,
+        user_id,
+        story_id,
+        "e-tool-a",
+        CommitSource(
+            source="tool", thread_id="thread-a", run_id="run-a", tool_call_id="c1"
+        ),
+    )
+    client = await _save(
+        story_store,
+        user_id,
+        story_id,
+        "e-client",
+        CommitSource(source="api", run_id="run-client"),
+    )
+    tool_b = await _save(
+        story_store,
+        user_id,
+        story_id,
+        "e-tool-b",
+        CommitSource(
+            source="tool", thread_id="thread-a", run_id="run-b", tool_call_id="c2"
+        ),
+    )
+
+    async def ids(
+        *,
+        sources: list[SourceKind] | None = None,
+        thread_id: str | None = None,
+        run_id: str | None = None,
+    ) -> list[str]:
+        rows = await story_store.history(
+            user_id,
+            story_id,
+            sources=sources,
+            thread_id=thread_id,
+            run_id=run_id,
+        )
+        return [row.commit_id for row in rows]
+
+    assert await ids(sources=["tool"]) == [tool_b, tool_a]
+    assert await ids(sources=["user", "api"]) == [client, user_commit]
+    assert await ids(thread_id="thread-a") == [tool_b, tool_a]
+    assert await ids(thread_id="") == [client, user_commit]
+    assert await ids(run_id="run-a") == [tool_a]
+    assert await ids(thread_id="thread-a", run_id="run-b") == [tool_b]
+    assert await ids(thread_id="", run_id="run-client") == [client]
+    assert await ids(sources=["import"]) == []
+    with pytest.raises(StoryNotFoundError):
+        await story_store.history(user_id, "missing", sources=["user"])
+
+
+@pytest.mark.asyncio
+async def test_history_time_range_includes_from_and_excludes_to(
+    engine: AsyncEngine,
+    user_id: str,
+    story_store: SqlStoryStore,
+) -> None:
+    story = await story_store.create(user_id)
+    story_id = story.story_id
+    commit_ids = [
+        await _save(
+            story_store, user_id, story_id, f"e{index}", CommitSource(source="user")
+        )
+        for index in range(4)
+    ]
+    moments = [
+        datetime(2026, 3, 1, 12, 0, tzinfo=UTC),
+        datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        datetime(2026, 3, 3, 12, 0, tzinfo=UTC),
+        datetime(2026, 3, 4, 12, 0, tzinfo=UTC),
+    ]
+    async with engine.begin() as conn:
+        for commit_id, moment in zip(commit_ids, moments, strict=True):
+            await conn.execute(
+                update(commits)
+                .where(commits.c.commit_id == commit_id)
+                .values(committed_at=moment)
+            )
+
+    start, end = moments[1], moments[2]
+
+    async def ids(
+        committed_from: datetime | None = None,
+        committed_to: datetime | None = None,
+    ) -> list[str]:
+        rows = await story_store.history(
+            user_id,
+            story_id,
+            committed_from=committed_from,
+            committed_to=committed_to,
+        )
+        return [row.commit_id for row in rows]
+
+    # from is inclusive: the commit at March 2 stays, and March 1 is out.
+    assert await ids(committed_from=start) == list(reversed(commit_ids[1:]))
+    # to is exclusive: the commit at March 3 is out, and March 2 stays.
+    assert await ids(committed_to=end) == list(reversed(commit_ids[:2]))
+    assert await ids(committed_from=start, committed_to=end) == [commit_ids[1]]
+    assert await ids(committed_from=start, committed_to=start) == []
+    # 13:00 at UTC+1 is 12:00 UTC, the March 2 commit. The zone is not the wall clock.
+    same_instant = datetime(2026, 3, 2, 13, 0, tzinfo=timezone(timedelta(hours=1)))
+    assert await ids(committed_from=same_instant, committed_to=end) == [commit_ids[1]]
 
 
 async def test_load_does_not_wait_for_a_writer(

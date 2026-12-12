@@ -16,9 +16,9 @@ The logger is one function around the handler:
 2. Call the handler.
 3. Update that record to `success` or `error`.
 
-There is no separate start event and finish event. A finish cannot arrive without a start, and a start cannot be left waiting for a finish that took another path. The one remaining gap is the process dying mid-call. That leaves the stored status at `running`. The view, below, is what presents those.
+There is no separate start event and finish event. A finish cannot arrive without a start, and a start cannot be left waiting for a finish that took another path. A call that is cancelled while the handler runs is finished the same way, as an `error` that names the cancellation, and the cancellation is raised again. The one remaining gap is the process dying mid-call. That leaves the stored status at `running`. The view, below, is what presents those.
 
-A retry middleware is listed before the logging middleware. Each attempt then calls the logger, and each attempt gets its own record, with its own error and duration. A logger outside the retry would fold the attempts into one record and drop the intermediate errors. LangChain's `ModelRetryMiddleware` defaults to `on_failure="continue"`, which returns a synthetic assistant message carrying the error text after the last attempt. That message is made outside the logger and is never a record. The log shows the attempts; the transcript shows the message. The agents doc chooses the retry settings. They are not chosen yet: question 2 in [open-questions.md](../open-questions.md).
+A retry middleware is listed before the logging middleware. Each attempt then calls the logger, and each attempt gets its own record, with its own error and duration. A logger outside the retry would fold the attempts into one record and drop the intermediate errors. When the last attempt fails, that exception propagates, so the log holds the three attempts and nothing after them. LangChain's default, `on_failure="continue"`, would instead return a synthetic assistant message made outside the logger. The agents doc chooses the retry settings, in [When a model call fails](agents.md#when-a-model-call-fails), and the last attempt raises.
 
 A fallback middleware, if one is ever listed, swaps `request.model` before the logger sees it. The record therefore stores the model the request names, not only the model the config names. See [The record](#the-record).
 
@@ -87,10 +87,11 @@ A missing field is stored empty, except `user_id`. The agent builder requires it
 | `response_text` | The text of the assistant message in `ModelResponse.result`. Empty on error. |
 | `response_tool_calls` | Tool calls the model requested: `name`, `args`, `id`. Kept when the tool later fails. |
 | `structured_response` | The parsed object for a structured one-shot. Empty when there is none. |
-| `response_metadata` | Provider metadata, including token usage, after secret scrubbing. |
-| `error` | The exception text. Empty on success. |
+| `usage` | The assistant message's `usage_metadata`: input, output, and total tokens, with the cached-input count and the reasoning count when the provider separates them. Empty on error, and when the message has none. |
+| `response_metadata` | Provider metadata, after secret scrubbing. Through `ChatOpenRouter` it has the provider's cost for the call and no token counts, which is why `usage` is its own field. |
+| `error` | The exception's type and text, as `Type: text`. Some exceptions, a read timeout among them, have no text, and the type is then all there is. Empty on success. |
 
-A structured message has `role`, `content`, and, when present, `tool_calls` (`name`, `args`, `id`), `name`, and `tool_call_id`. The system message is included. Its content is the prefixed system message: the prefix block, then the base prompt's blocks. Plain text is stored as text. Block content is stored as the blocks. There is no separate text copy of the prompt. The view renders text from the structured messages, so one request is stored once. Version 2 stored both, with the text as a fallback, and doubled the record.
+A structured message has `role`, which is `system`, `user`, `assistant`, or `tool`, then `content`, and, when present, `tool_calls` (`name`, `args`, `id`), `name`, and `tool_call_id`. The system message is included. Its content is the prefixed system message: the prefix block, then the base prompt's blocks. Plain text is stored as text. Block content is stored as the blocks. There is no separate text copy of the prompt. The view renders text from the structured messages, so one request is stored once. Version 2 stored both, with the text as a fallback, and doubled the record.
 
 `ModelResponse.result` is a list. It usually holds one assistant message, and it can also hold a tool message when the provider used a tool call to produce structured output. `response_text` and `response_tool_calls` come from the assistant message.
 
@@ -114,8 +115,10 @@ The interface:
 | --- | --- |
 | `start(record)` | Insert a record keyed by `call_id`, with status `running`. |
 | `finish(call_id, outcome)` | Update that record with the outcome fields: status, `finished_at`, `duration_ms`, response fields or error. |
+| `add(record)` | Insert a record that is already finished. A tool record is written this way, once, when the tool returns. |
 | `get(user_id, call_id)` | One record. |
-| `list(user_id, filters)` | Newest first. Filters are the attribution fields and the ids in [Identity](#identity). |
+| `list(user_id, filters)` | Newest first. Filters are the attribution fields, the ids in [Identity](#identity), `kind`, and `parent_call_id`. The call list reads it a page at a time: a limit, and the place the page before it ended. |
+| `delete(user_id, excluding, live_instance_ids, older_than)` | The persistence doc's deletion routine calls it, and nothing else does. It removes the user's records, or every user's when no user is given, and leaves the excluded ids, a tool record whose parent is excluded, and a `running` record of a live instance. `older_than` limits it to records that started before a time. It returns how many it removed. |
 
 Each operation has a sync and an async form, because the middleware has both hooks.
 
@@ -138,9 +141,9 @@ A `running` record is shown as interrupted under the heartbeat rule in the persi
 
 Prompt and response markup is shown literally. Version 2 rendered the prompt as Markdown, and tags such as `<canvas>` inside a prompt were executed. Escape the text before any rendering that would interpret markup.
 
-Token counts prefer the assistant message's `usage_metadata`, and fall back to the provider usage field in `response_metadata`. The view shows input, output, reasoning, and total when those numbers are present.
+Token counts prefer the assistant message's `usage_metadata`, which the record keeps as `usage`, and fall back to the provider usage field in `response_metadata` when `usage` is empty. The view shows input, output, reasoning, and total when those numbers are present.
 
-The view can show the record's fields: status, times, duration, the attribution fields, the model and sampling options, the prompt by message, the response text, the requested tool calls, the structured response, the scrubbed metadata, and the error. The page layout is not specified. Version 2's NiceGUI debug page is not the view to copy.
+The view can show the record's fields: status, times, duration, the attribution fields, the model and sampling options, the prompt by message, the response text, the requested tool calls, the structured response, the scrubbed metadata, and the error. Version 2's NiceGUI debug page is not the view to copy. [ui.md](../ui.md) says where the view is and what it answers, and the application doc gives the endpoints it reads: the list is summaries, and a record is read when it is opened.
 
 ## Tool results
 
@@ -155,6 +158,9 @@ Version 2 recorded the tool calls the model requested, and not what the tools re
 | `parent_call_id` | The model call that requested it. |
 | `tool_call_id` | The id the model gave this tool call, from the parent's `response_tool_calls`. The persistence doc's commit record names it, which is how a change in the story is joined to the call that made it. |
 | `user_id` | Owner. Reads are scoped by it, as for a model call. |
+| `run_id`, `thread_id`, `workflow_run_id`, `story_id`, `workflow`, `node_id`, `config_id` | The same values as on the model call that requested it, read the same way from the tool's runtime. One filter on `run_id` then returns a turn's model calls and tool calls together, in order. |
+| `instance_id` | The process that ran the tool. |
+| `started_at`, `finished_at` | ISO timestamps. The list orders by `started_at`. |
 | `status` | `success` or `error`. |
 | `tool_name` | The tool that ran. |
 | `arguments` | The arguments the tool received. |

@@ -8,7 +8,7 @@ A workspace for writing long-form fiction. The writer describes the story they w
 
 Measuring whether a prompt, model, or workflow change actually helped is part of the product, not a follow-up.
 
-The Story Bible and the views are built. The Story Bible is the records and rules, the story store on SQLite, the commit, the story endpoints, and import. The views are the records view, a route per view, the detail panel, the edge on a time point that names an Event, story time from the service, the timeline, including the Entities and Arcs on it, the entities view, and the graph. Every kind of record can be created, edited, and deleted in the detail panel, and the story's framing can be edited on the records view. History, revert, and export are built, and editing is finished. A client of the API can read part of a story, a refusal names the write it came from, and a commit, a revert, or an import can carry a `run_id` the history shows. The tools the arc-planning agent will call are specified. There is no agent. `docs/build-sequence.md` says what is next. The design lives in `docs/`.
+The Story Bible and the views are built. The Story Bible is the records and rules, the story store on SQLite, the commit, the story endpoints, and import. The views are the records view, a route per view, the detail panel, the edge on a time point that names an Event, story time from the service, the timeline, including the Entities and Arcs on it, the entities view, and the graph. Every kind of record can be created, edited, and deleted in the detail panel, and the story's framing can be edited on the records view. History, revert, and export are built, and editing is finished. The story list creates an empty story and removes one. The agent does neither. A client of the API can read part of a story, a refusal names the write it came from, and a commit, a revert, or an import can carry a `run_id` the history shows. The tools the arc-planning agent will call are specified. Model configs, the user's API key, and the Settings screen that edits them are built. So are the shared agent builder, which puts a config's prefix on the request and tries a transient failure again, and the call log, which records every model call and tool call an agent makes. The arc-planning agent is built and runs from a command: it reads and writes a story through its tools, each write a commit the history shows, on a conversation that is kept between prompts. The chat view sends a prompt from the screen as a turn the service owns, shows the reply and the tool calls as they stream, and can stop the turn, and the other views show the agent's writes as they land. The history shows the commits of one turn together, the agent's or a client's, and a turn can be reverted whole. The writer can edit while a turn runs and neither write is lost: a write the other's commit moved is reapplied when its own records are unchanged, and is otherwise returned as a conflict. A turn whose process died is reported as interrupted and does not block the next prompt, and a stream that drops is replayed from where it stopped. The call list shows every model call and tool call, a turn's together, with what the model was sent shown as plain text. `docs/build-sequence.md` says what is next. The design lives in `docs/`.
 
 ## What the project is for
 
@@ -49,14 +49,12 @@ Use these. Changing one is an architecture change: update the docs first.
 - **FastAPI** for the API, served by Uvicorn. Server-sent events use FastAPI's `EventSourceResponse`.
 - **LangGraph** for agent orchestration, with agents built through LangChain's `create_agent` and one shared builder (see `docs/architecture.md`).
 - **Pydantic** for record, tool, and request schemas.
-- **OpenRouter** for model access, using the user's own API key.
+- **OpenRouter** for model access, using the user's own API key, reached through **`langchain-openrouter`** (`ChatOpenRouter`). `docs/architecture/model-configuration.md` says why.
 - **SQLAlchemy 2.1** (async) for the stores, with **Alembic** for migrations. **SQLite** locally through `aiosqlite`, **Postgres** when hosted through `psycopg`. LangGraph's SQLite and Postgres checkpointers hold conversation threads.
 - **pytest** for tests, **Ruff** for linting and formatting, **mypy** for type checking.
 - **Railway** as the eventual hosted target. The local app comes first.
 - **Playwright** for Python, with Chromium, as a development-only tool in a Poetry dev group. It drives the screenshot command for the graph, so a layout can be judged and compared from images. It is not part of the app and does not test screens: a screenshot goes with the report of a check in the browser.
 - The UI is a **separate frontend** that talks only to the Python API. It lives in `frontend/`: **React** and **TypeScript**, built by **Vite**, with **Mantine** for components, managed with **npm** on Node 22.12 or later. **Vitest** for its tests, **ESLint** for linting. Its API types are generated from the service's OpenAPI document. `docs/architecture/application.md` says how it is built and served. `docs/ui.md` says which screens exist and the questions each view must answer, and each view has its own doc under `docs/ui/`. Before changing `frontend/`, read `.cursor/rules/frontend-mantine.mdc` and use the Mantine MCP server in `.cursor/mcp.json`. Forms, comboboxes, and custom components have skills under `frontend/.agents/skills/`.
-
-Not yet decided: the LangChain integration used to reach OpenRouter (decided when the arc-planning agent is built). It is a question in `docs/open-questions.md`. Update this section when it is decided.
 
 ## Testing
 
@@ -81,6 +79,8 @@ poetry run ruff format .    # format
 poetry run mypy             # type check
 poetry run python -m agentic_writing_system serve    # the API on http://127.0.0.1:8000, docs at /api/docs
 poetry run python scripts/story_api.py --help        # command-line client for the story endpoints
+poetry run python -m agentic_writing_system call "<prompt>"   # one model call with no tools, and its record from the call log
+poetry run python -m agentic_writing_system chat <story_id> "<prompt>"   # one arc-planning turn on that story; --new starts a new conversation
 poetry run playwright install chromium               # once, the browser the screenshot command drives
 poetry run python scripts/graph_screenshot.py --help # a PNG of a story's graph from a running service
 

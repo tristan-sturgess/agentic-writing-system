@@ -59,7 +59,13 @@ ApplyProblemCode = Literal[
 ]
 
 # Found by the commit, the import, and the revert, which read more than one document.
-CommitProblemCode = Literal["schema_version", "kind_changed", "unknown_commit"]
+CommitProblemCode = Literal[
+    "schema_version",
+    "kind_changed",
+    "unknown_commit",
+    "unknown_turn",
+    "nothing_to_revert",
+]
 
 ProblemCode = RuleProblemCode | ApplyProblemCode | CommitProblemCode
 
@@ -786,6 +792,105 @@ def _already_recorded_on(
     if not _same_recorded_order(event, other):
         return None
     return other_id
+
+
+def unit_and_units_below(document: StoryDocument, unit_id: str) -> list[str]:
+    """The unit and every unit reached through its snapshot `child_ids`.
+
+    The same links the containment check walks. A unit the snapshot does not
+    hold contributes nothing, because a guard needs a row that already exists.
+    """
+    units = _units_by_id(document)
+    if unit_id not in units:
+        return []
+    ordered: list[str] = []
+    seen: set[str] = set()
+    pending: list[str] = [unit_id]
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        ordered.append(current)
+        unit = units.get(current)
+        if unit is None:
+            continue
+        pending.extend(reversed(unit.child_ids))
+    return ordered
+
+
+def event_ids_in_spans(spans: Iterable[Span]) -> list[str]:
+    """Event ids used as time points, in order, without duplicates."""
+    return _event_ids_in_when(spans)
+
+
+def events_reached_by_time_points(document: StoryDocument, event_id: str) -> list[str]:
+    """The event and every event its snapshot reaches by following time points.
+
+    One direction, the direction a span records. This is the walk the span-cycle
+    check uses, kept going instead of stopping at the first return to the start.
+    """
+    events = _events_by_id(document)
+    if event_id not in events:
+        return []
+    ordered: list[str] = []
+    seen: set[str] = set()
+    pending: list[str] = [event_id]
+    while pending:
+        current = pending.pop()
+        if current in seen or current not in events:
+            continue
+        seen.add(current)
+        ordered.append(current)
+        pending.extend(reversed(_event_ids_in_when(events[current].when)))
+    return ordered
+
+
+def events_on_order_chain(document: StoryDocument, event_id: str) -> list[str]:
+    """Events the document connects to this one in either direction.
+
+    A time point on any span is an undirected edge. The chain qualifies when
+    an Event on it has an `after` or a `before`, whether that span names an
+    Event or a timestamp: the order check reads both. With none, the result
+    is empty: a chain of time spans alone is not this guard. The event itself
+    is included when the chain qualifies. An event the document does not hold
+    is empty.
+    """
+    events = _events_by_id(document)
+    if event_id not in events:
+        return []
+    neighbors: dict[str, set[str]] = {event.id: set() for event in document.events}
+    ordered_events: set[str] = set()
+    for event in document.events:
+        for span in event.when:
+            if isinstance(span, (AfterSpan, BeforeSpan)):
+                ordered_events.add(event.id)
+            for point in _event_points(span):
+                other = point.event_id
+                if other == event.id or other not in neighbors:
+                    continue
+                neighbors[event.id].add(other)
+                neighbors[other].add(event.id)
+    index = {event.id: position for position, event in enumerate(document.events)}
+    ordered: list[str] = []
+    seen: set[str] = set()
+    pending_events: deque[str] = deque([event_id])
+    has_order = False
+    while pending_events:
+        current = pending_events.popleft()
+        if current in seen:
+            continue
+        seen.add(current)
+        ordered.append(current)
+        if current in ordered_events:
+            has_order = True
+        linked = sorted(neighbors[current], key=lambda item: index.get(item, 0))
+        for other in linked:
+            if other not in seen:
+                pending_events.append(other)
+    if not has_order:
+        return []
+    return ordered
 
 
 def _span_cycle_chain(event_id: str, events: dict[str, Event]) -> list[str] | None:

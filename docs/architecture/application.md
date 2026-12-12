@@ -60,14 +60,14 @@ The first endpoints. The story endpoints, the commit, import, the Event times, t
 | `GET /stories/{story_id}/records` | The id, the kind, and the primary text of each record of one kind, in document order. The `kind` query is required. [Reads of part of a story](#reads-of-part-of-a-story). |
 | `GET /stories/{story_id}/records/{record_id}` | One record, with its revision and its kind. An Event also carries `orders_from_others`. An unknown record is `404`. [Reads of part of a story](#reads-of-part-of-a-story). |
 | `GET /stories/{story_id}/records/{record_id}/named-by` | Each record that names this one, with its kind, its primary text, and the fields that name it. The story is included when `unit_ids` names it. [Reads of part of a story](#reads-of-part-of-a-story). |
-| `DELETE /stories/{story_id}` | Removes the story, its records, its history, and its conversations. The store's `delete`. |
+| `DELETE /stories/{story_id}` | Removes the story, its records, its history, and its conversations with their threads. The store's `delete`. A story with a running turn is refused with `409` and that turn's id, as a conversation is. |
 | `GET /stories/{story_id}/event-times` | The story's Events in story time: for each span of each Event, the timestamp each point and bound resolves to, or the reason it does not. [The Event times](#the-event-times) below. |
 | `GET /stories/{story_id}/statement-times` | Each Property and each Assertion in story time, in the same point shape as the Event times. [Statement times](#statement-times) below. |
 | `GET /stories/{story_id}/in-force` | The Properties and Assertions in force at one query point, with each comparison that did not resolve marked. Each statement carries its text and the ids it is about, and a repeatable `about` query limits the list. [The in-force view](#the-in-force-view) below. |
 | `GET /stories/{story_id}/in-force-stretches` | The stretches of story time in which one Entity's in-force set stays the same, and the statements in each. [The in-force stretches](#the-in-force-stretches) below. |
 | `POST /stories/{story_id}/commits` | One commit. Its source is `user`, or `api` when the body carries a `run_id`. The body is an ordered list of writes: create, update, or delete of one record, or a change to the framing fields or `unit_ids`, each update and delete carrying the revision the frontend loaded. A later write may name what an earlier one created. The three outcomes above. |
-| `GET /stories/{story_id}/history` | The commit records, newest first. Each is the commit record without `user_id` and `story_id`, and each change carries its before and after. No filters. Filters, and grouping by turn, are planned with the turns. [The history](#the-history) below. |
-| `POST /stories/{story_id}/revert` | A revert commit. The body is `{ "commit_ids": [...] }`, with at least one id, and a `run_id` when a client that is not the app's screens sends it. The form that undoes a whole turn arrives with the turns. One commit; it lands whole or not at all. [The revert](#the-revert) below. |
+| `GET /stories/{story_id}/history` | The commit records, newest first. Each is the commit record without `user_id` and `story_id`, and each change carries its before and after. Filters on source, `thread_id`, `run_id`, and a time range. [The history](#the-history) below. |
+| `POST /stories/{story_id}/revert` | A revert commit. The body is `{ "commit_ids": [...] }`, with at least one id, or `{ "turn": {...} }` to undo a whole turn, and a `run_id` when a client that is not the app's screens sends it. One commit; it lands whole or not at all. [The revert](#the-revert) below. |
 | `GET /stories/{story_id}/export` | The story's export document, as the persistence doc defines it. No revisions, no history, no conversations, no application data. |
 | `POST /stories/import` | A new story from an export document. The import is a commit; a refusal is `422` and nothing is created. A schema version that does not match is that refusal. Returns the new story. A `run_id` query parameter marks an import a client that is not the app's screens made. |
 
@@ -231,11 +231,13 @@ The import does not use refs. Its ids come from the file.
 
 `GET /stories/{story_id}/history` returns a list of the story's commit records, newest first. Each entry is the commit record in the persistence doc without `user_id` and `story_id`: `commit_id`, `committed_at`, `source`, `thread_id`, `run_id`, `tool_call_id`, `reverts`, and `changes`. A change has the record id, the kind, the operation, and the fields before and after, as that doc says. A change on the story row has a null record id and kind `story`.
 
-There are no filters on this read. Filters on source, `thread_id`, `run_id`, and a time range, and grouping by `thread_id` and `run_id`, are planned with the turns. Grouping a client's commits by the `run_id` it gave arrives with them. An unknown story is `404`.
+The read takes filters as query parameters, and each one narrows the list: `source`, which may be given more than once; `thread_id`; `run_id`; and `from` and `to`, two timestamps that keep the commits at or after `from` and before `to`. An empty `thread_id` or `run_id` keeps the commits that have none. A value that is not a source, or not a timestamp, is `400`, and so is a timestamp with no time zone, because a commit's time is an instant. An unknown story is `404`.
+
+The list is flat. A group is the commits that share a `run_id` that is not empty and the same `thread_id`: one turn of the app's agent when `thread_id` is set, and one piece of a client's work when it is empty. The reader groups them, and the history view does. Nesting the groups in the response was set aside, because the two ids are already on every commit, and a flat list is what a client, the agent's history tool, and the filters all read. A filter on `thread_id` and `run_id` returns one group.
 
 #### The revert
 
-The body of `POST /stories/{story_id}/revert` is `{ "commit_ids": [...] }`, with at least one id. An empty list is `400`. The body may also carry the client's `run_id`, as [The commit body](#the-commit-body) says. That `run_id` marks the revert itself. It does not choose what is undone. A form that undoes every commit of one turn, named by its `thread_id` and `run_id`, arrives with the turns, and it names the turn in a field of its own, so the two do not share a name.
+The body of `POST /stories/{story_id}/revert` is `{ "commit_ids": [...] }`, with at least one id. An empty list is `400`. The body may also carry the client's `run_id`, as [The commit body](#the-commit-body) says. That `run_id` marks the revert itself. It does not choose what is undone. The body is instead `{ "turn": { "thread_id": "...", "run_id": "..." } }` to undo a group, as [The history](#the-history) defines one. `thread_id` is empty or left out for one piece of a client's work. The turn is named in a field of its own, so its `run_id` and the client's do not share a name. A body with both `commit_ids` and `turn`, or with neither, is `400`. The service undoes the group's commits, a revert among them included, and leaves out the ones a revert outside the group already undid, as the persistence doc says, in one revert commit. A turn with no commit in this story is `422` in the refusal shape, with code `unknown_turn`. A turn with nothing left to undo, because its commits are undone already or undid each other, is `422` with code `nothing_to_revert`, and the problem carries the group's commit ids.
 
 The named commits are undone newest first, as the persistence doc says, whatever order the ids are given in. The `200` body is the commit body. `created` lists the records the revert recreated, each with its `kind`, its original `id`, and `ref` null.
 
@@ -243,13 +245,12 @@ A commit id that is not a commit of this story is `422` in the refusal shape: on
 
 ### Conversations, turns, configs, the key, and calls
 
-The arc chat is the first endpoint that streams and the first that has to carry a stop to a running turn. These endpoints and the stores behind them are planned. They are built with the arc-planning agent.
-
+The arc chat is the first endpoint that streams and the first that has to carry a stop to a running turn. The conversation and turn endpoints, the config endpoints, the key, and the model list are built. 
 | Method and path | What it does |
 | --- | --- |
-| `GET /stories/{story_id}/conversations` | The conversation rows for a story, newest first: id, created time, and the latest turn's id and status. The chat panel shows the first. |
-| `POST /stories/{story_id}/conversations` | A new conversation row on this story for the acting user. The thread is created when the first turn runs. This is the panel's "start a new conversation", and the new row is then the latest. |
-| `GET /conversations/{conversation_id}` | The row and the transcript: the thread's messages, projected to the same types the stream carries. User messages, assistant text, tool calls, tool results. There is no system message in the thread, and none is projected. |
+| `GET /stories/{story_id}/conversations` | The conversation rows for a story, newest first: id, created time, and the latest turn's id and status, with `interrupted` beside the status. The chat view shows the first. |
+| `POST /stories/{story_id}/conversations` | A new conversation row on this story for the acting user. The thread is created when the first turn runs. This is the chat view's "start a new conversation", and the new row is then the latest. |
+| `GET /conversations/{conversation_id}` | The row, the latest turn's id and status, with `interrupted` beside the status, and the transcript: the thread's messages in order, as items of type `user`, `assistant`, `tool_call`, `tool_result`, and `commit`. The first two carry `text`, and the last three carry the fields of the stream's events of the same name. A `commit` item follows the result of the tool call that made it, as the event does, so a transcript read later names the same records the stream did. A `user` item is what the writer typed, without the note about what they had open. There is no system message in the thread, and none is projected. Reading a transcript needs no API key. |
 | `DELETE /conversations/{conversation_id}` | Removes the row and the thread. A conversation with a running turn is refused with `409`. |
 | `POST /conversations/{conversation_id}/turns` | Starts a turn. [A turn](#a-turn) below. |
 | `GET /turns/{turn_id}` | The turn row, with `interrupted` derived from the heartbeat. |
@@ -262,11 +263,50 @@ The arc chat is the first endpoint that streams and the first that has to carry 
 | `GET /key` | Whether the acting user has an API key stored. Never the key. |
 | `PUT /key` | The secrets store's `set`. The body is the key; the response says it is set. |
 | `DELETE /key` | The secrets store's `delete`. |
-| `GET /calls` | The call list, newest first, with the logging doc's filters. Each `running` record carries `interrupted`, derived by the API from the heartbeat rows so the frontend never reads them. |
-| `GET /calls/{call_id}` | One record, with the prompt as structured messages. The frontend escapes markup before rendering. |
-| `DELETE /calls` | The user's "clear log": the persistence doc's one deletion routine, for this user's uncited records. |
+| `GET /models` | The OpenRouter model catalog, each model's id and display name, fetched by the service. The config editor's model field is filled from it. |
+| `GET /calls` | The call list, newest first, with the logging doc's filters. Each `running` record carries `interrupted`, derived by the API from the heartbeat rows so the frontend never reads them. [The call list](#the-call-list) says what a row carries and how the list is read in pages. |
+| `GET /calls/{call_id}` | One record, whole, with the prompt as structured messages, and with `interrupted` and `tokens` as the list gives them. The frontend escapes markup before rendering. A call this user does not own is `404`. |
+| `DELETE /calls` | The user's "clear log": the persistence doc's one deletion routine, for this user's uncited records. The response is `200` with `deleted`, the number of records removed. |
 
 The heartbeat is not an endpoint. It is a routine in [Background routines](#background-routines), and `interrupted` on a turn or a call is the API reading what it wrote.
+
+### The call list
+
+`GET /calls` returns summaries and not records. A model call's record carries its whole prompt, and the local log has no cap, so a list of records would send every prompt of every call. The owner chose summaries read in pages over whole records. The record is at `GET /calls/{call_id}`.
+
+The filters are the logging doc's: `run_id`, `thread_id`, `workflow_run_id`, `story_id`, `workflow`, `node_id`, `config_id`, `kind`, and `parent_call_id`, each a query parameter that matches by equality. `limit` is how many summaries to return, 100 when it is not given and 500 at most. The response is `calls`, newest first by `started_at`, and `next_before`. `next_before` is null when no older call matches. Otherwise it is given back as `before`, with the same filters, to read the next page. It is opaque to the client, and a `before` the service did not issue is `400`. A call that starts between two pages is not in the second, and none is listed twice.
+
+A summary has `kind`, and the fields of that kind that are not a body:
+
+| Kind | Fields |
+| --- | --- |
+| Both | `call_id`, `kind`, `status`, `interrupted`, `started_at`, `finished_at`, `duration_ms`, `run_id`, `thread_id`, `workflow_run_id`, `story_id`, `workflow`, `node_id`, `config_id`, `instance_id`, `error`. |
+| `model_call` | `config_model`, `model`, `tokens`, and `requested_tools`, the names of the tool calls the model asked for, in order. |
+| `tool_call` | `parent_call_id`, `tool_call_id`, `tool_name`. |
+
+`interrupted` is true for a `running` record whose instance has no recent heartbeat, under the persistence doc's rule, and false for every other record. A tool record is written finished, so it is never interrupted.
+
+`tokens` is `input`, `output`, `reasoning`, `cached_input`, and `total`, each a number or null. The service fills it by the logging doc's rule, the record's `usage` first and the provider's usage in `response_metadata` when `usage` is empty, so a client and the view read one answer. It is null when the record has neither.
+
+The prompt, the response, the arguments, and the result are bodies, and are only on the record.
+
+#### Configs, the key, and the model list
+
+[model-configuration.md](model-configuration.md) owns the config document, the roles, the registry, and the rules. This section is the shape those take on the wire.
+
+A config on the wire has the fields that doc gives a config, and `is_role`, which is true for the four roles. `GET /configs` returns `{ "configs": [...] }`: the four roles in the order that doc lists them, then the other configs by name. `GET /configs/{config_id}` returns one config, and an id the document does not have is `404`.
+
+`PUT /configs/{config_id}` creates or updates the config with that id and returns it. The body is the config's fields without `id` and without `is_role`. The client chooses the id of a new config. An id is 1 to 64 characters, lowercase letters, digits, `-`, and `_`, and starts with a letter or a digit. `nodes`, `export`, and `import` are not ids, because they are paths here. An id or a body the schema rejects is `400`.
+
+`DELETE /configs/{config_id}` returns `204`. On a role it restores the seed. On any other config it removes it and drops the selections that pointed at it. An id the document does not have is `404`.
+
+`GET /configs/nodes` returns `{ "nodes": [...] }`, one entry for each registered node, in registry order: `node_id`, `label`, `description`, `default_config_id`, and `config_id`, the config that node resolves to for the acting user. `PUT /configs/nodes/{node_id}` takes `{ "config_id": "..." }` and returns that node's entry. An unknown node, or a config the document does not have, is `422` with `{ "detail": "..." }`, one sentence that names which.
+
+`GET /configs/export` returns the config document, the JSON that doc shows. `POST /configs/import` takes that document as its body, replaces the acting user's document under that doc's import rules, and returns the stored document. A body that is not that document is `400` in the schema-error shape.
+
+`GET /key` returns `{ "set": true }` or `{ "set": false }`. `PUT /key` takes `{ "key": "..." }` and returns `{ "set": true }`. Whitespace around the key is removed, because a pasted key often carries it, and a key that is then empty is `400`. `DELETE /key` returns `{ "set": false }`. No response carries the key.
+
+`GET /models` returns `{ "models": [...], "fetched_at": "..." }`, each model its `id` and `name`, sorted by name. The service fetches the catalog from OpenRouter, because the frontend never calls OpenRouter, and keeps the list in the process. A request with `refresh=true` fetches it again. A fetch that fails is `503` with one sentence, and a list fetched earlier is kept. The config editor then accepts a typed model id, as that doc says. The catalog needs no API key.
 
 ### Fixtures and runs
 
@@ -310,18 +350,20 @@ The status records what happened, not what was asked. A stop request is visible 
 
 ### Starting a turn
 
-`POST /conversations/{conversation_id}/turns` carries the user's message and, when the frontend has one, the note about what the writer has open. That note becomes a content block on the user message, as the agents doc says; it travels on this request and not on the stream.
+`POST /conversations/{conversation_id}/turns` carries the user's message as `message` and, when the writer has a record selected, its id as `record_id`, as [ui.md](../ui.md) says. The service writes the note about what the writer has open from that id, one sentence, so a client cannot put text of its own in the note. An id that is not shaped like a record id is `400`. An id the story does not have is still named. That note becomes a content block on the user message, as the agents doc says; it travels on this request and not on the stream.
 
 The handler, in order:
 
 1. Resolves the conversation row for the acting user. Not theirs is `404`.
-2. Checks that the conversation has no turn at `running`. A thread has one invoke in flight; a second prompt is `409` with the running turn's id, and the frontend waits or stops it. An `interrupted` turn is not running and does not block.
+2. Checks that the conversation has no turn at `running`. A thread has one invoke in flight; a second prompt is `409` with the running turn's id, and the frontend waits or stops it. An `interrupted` turn is not running and does not block, here or where a conversation or a story is deleted. The handler reads which instances are alive from the call log and gives them to the turn store, which checks for a running turn of a live instance and writes the new row in one transaction. The call log is another file, so the read is a moment older than the write: a turn can be refused for an instance that has just died, and the client tries again.
 3. Resolves the `chat` node to a binding through the model-configuration doc's resolution, for this user. No API key is `422` before any call is made.
-4. Builds the agent through the shared builder with the logging context: `user_id`, `story_id`, `workflow` `chat`, `node_id` `chat`, the resolved `config_id`, and an empty `workflow_run_id`. The builder's fixed middleware list applies: the prefix first, the stop check from [The stop](#the-stop) between, the logging middleware last.
-5. Mints a `run_id`, writes the turn row at `running` with this process's `instance_id`, and starts the task on the event loop.
+4. Builds the agent through the shared builder for the `chat` node. The builder's fixed middleware list applies: the prefix first, then the stop check from [The stop](#the-stop), then the retry from the agents doc, and the logging middleware last.
+5. Mints a `run_id`, writes the turn row at `running` with this process's `instance_id` and an empty `workflow_run_id`, and starts the task on the event loop.
 6. Returns `201` with the turn id in the body and in a `Turn-Id` response header. When the request accepts `text/event-stream`, the response is the stream itself, from sequence 1, whose first event is `started` carrying the same `turn_id`, so the common case is one round trip and the id is available either way. The frontend can drop that response and `GET /turns/{turn_id}/events` later; the turn does not notice.
 
-The task invokes the agent on the conversation's `thread_id` with `run_id` in the invoke config and the agents doc's `recursion_limit`, consumes the LangGraph stream, emits the events in [The stream](#the-stream) into the turn's buffer, and when the invoke returns, writes the terminal event and calls `finish_turn`. The task writes nothing to the story. The write tools commit, as the agents doc says, and the task only reports what they returned.
+The task invokes the agent on the conversation's `thread_id` with `run_id` in the invoke config and the agents doc's `recursion_limit`. The logging context on that invoke is the binding's: `user_id`, `story_id`, `workflow` `chat`, `node_id` `chat`, and the resolved `config_id`. `workflow_run_id` is the value stored on the turn row. This handler stores it empty, because the chat turn is the run. A caller that starts the same task for an evaluation run stores that run's id, and every call of the turn is logged with it. The task consumes the LangGraph stream, emits the events in [The stream](#the-stream) into the turn's buffer, and when the invoke returns, writes the terminal event and calls `finish_turn`. The task writes nothing to the story. The write tools commit, as the agents doc says, and the task only reports what they returned.
+
+Before it sends the message, the task gives a result to any tool call the thread's last assistant message left without one. A turn whose process died can leave that behind, and a model refuses a thread in that state. The result is an error that says the turn was interrupted before the tool's result was recorded, that the tool may have run, and to read the story before writing again: a tool can commit and the process die before the thread records it. The task looks every time, not only after an interrupted turn, so no earlier failure can leave a conversation that takes no prompt. Those results are not events of the new turn.
 
 A turn is not an HTTP connection. A held request, where the turn lives as long as the response does, was set aside: a refresh or a proxy timeout would have ended a long arc run that had already committed half its writes, with no way to re-attach. Here the task runs to its end whether or not anyone is subscribed.
 
@@ -344,17 +386,19 @@ Version 2 stored `cancel_requested` on its job and nothing read it. The check is
 | `started` | `turn_id` | Always sequence 1. Gives a subscriber that received the stream as the start response the turn id to resubscribe with. |
 | `assistant_delta` | `text` | A chunk of the assistant's reply. The frontend appends it to the reply. |
 | `tool_call` | `tool_call_id`, `name`, `arguments` | The model requested a tool. Emitted when the model call that requested it completes. |
-| `tool_result` | `tool_call_id`, `status`, `result` or `error` | The tool returned. `status` is `success` or `error`, the same two the call log's `tool_call` record stores. |
-| `commit` | `commit_id`, `record_ids`, `tool_call_id` | A write tool's commit landed. Emitted after that tool's `tool_result`, from the commit id and record ids the tool returned. The frontend refreshes those records without reloading the story. |
+| `tool_result` | `tool_call_id`, `status`, `result` or `error` | The tool returned. `status` is `success` or `error`, the same two the call log's `tool_call` record stores. Both fields are present, and the one that does not apply is null. A tool call the stop check or the task closed, because it did not run, is an `error` whose text says why. |
+| `commit` | `commit_id`, `record_ids`, `tool_call_id` | A write tool's commit landed. Emitted after that tool's `tool_result`, from the commit id and record ids the tool returned. The frontend loads the story again, and the chat view lists those records on the tool call's line, as [ui.md](../ui.md) says. |
 | `cancelled` | `ended_by` | The turn ended by a stop or the recursion limit. Terminal. |
 | `error` | `message` | The invoke raised. Terminal. |
 | `done` | nothing | The turn finished. Terminal. |
 
-The service consumes LangGraph's stream and maps by message type: an assistant chunk is `assistant_delta`; a completed assistant message's `tool_calls` are `tool_call` events; a tool message is `tool_result`, and a `commit` when its result carries a commit. A system message has no event type, so it cannot reach the transcript. That is the prompt-assembly doc's rule enforced on the wire. The frontend never sees a LangGraph message, and the filter is not its job. Forwarding LangGraph's stream modes was set aside for that reason: it would have put the filter in the frontend, against LangGraph's shapes, which is how version 2 rendered a system prompt as assistant text.
+The service consumes LangGraph's stream and maps by message type: an assistant chunk is `assistant_delta`; a completed assistant message's `tool_calls` are `tool_call` events; a tool message is `tool_result`, and a `commit` when its result carries a commit. An assistant message that arrives whole, from a model that does not stream, is one `assistant_delta` with all of its text. Text is the message's text blocks only, so a reasoning block is never a delta. A system message has no event type, so it cannot reach the transcript. That is the prompt-assembly doc's rule enforced on the wire. The frontend never sees a LangGraph message, and the filter is not its job. Forwarding LangGraph's stream modes was set aside for that reason: it would have put the filter in the frontend, against LangGraph's shapes, which is how version 2 rendered a system prompt as assistant text.
 
-`tool_call` and `tool_result` carry the same fields as the call log's `tool_call` record, so the transcript and the debug view agree. The frontend renders `assistant_delta` as the reply. Whether it also shows `tool_call` and `tool_result` is a rendering choice, made when the chat panel is designed in [ui.md](../ui.md). Nothing in this contract turns on it, because the stream carries them either way. `commit` is why the events are typed and the stream is not assistant text alone: the writer edits the same bible while the agent runs, and the frontend learns which records moved without polling the story. The write tool already has the commit id when it returns, so the event costs nothing to produce.
+`tool_call` and `tool_result` carry the same fields as the call log's `tool_call` record, so the transcript and the debug view agree. The frontend renders `assistant_delta` as the reply. It also shows each `tool_call` and its `tool_result` as one line that opens, as [ui.md](../ui.md) says. That was a rendering choice, and nothing in this contract turned on it, because the stream carries them either way. `commit` is why the events are typed and the stream is not assistant text alone: the writer edits the same bible while the agent runs, and the frontend learns that records moved, and which, without polling the story. It loads the story whole when a `commit` arrives. Reading only the records the event names was set aside as more than the screens need: a story is small, the views already load it whole after a save, and what a view loaded about story time has to be loaded again either way. The write tool already has the commit id when it returns, so the event costs nothing to produce.
 
-The service keeps a turn's events in an in-process buffer while the turn runs. A subscriber that connects partway, or reconnects after a drop, sends the last sequence it saw as `Last-Event-ID` and receives the events after it, then the live ones. With no `Last-Event-ID`, it receives the buffer from the start. The buffer is kept for a short grace after the terminal event, long enough for a subscriber mid-reconnect, and is then dropped. A subscription to a turn whose buffer is gone receives one terminal event built from the row, `done`, `cancelled`, or `error`, and the connection closes; the transcript is in the thread at `GET /conversations/{conversation_id}`, and the frontend reads it from there. A subscription to an `interrupted` turn receives `error` with that reason.
+The service keeps a turn's events in an in-process buffer while the turn runs. A subscriber that connects partway, or reconnects after a drop, sends the last sequence it saw as `Last-Event-ID` and receives the events after it, then the live ones. With no `Last-Event-ID`, it receives the buffer from the start. A value that is not a sequence number is ignored the same way, because the header is a hint from a reconnecting browser, and refusing it would stop the browser from recovering. The buffer is kept for a short grace after the terminal event, long enough for a subscriber mid-reconnect, and is then dropped. A subscription to a turn whose buffer is gone receives one terminal event built from the row, `done`, `cancelled`, or `error`, and the connection closes; the transcript is in the thread at `GET /conversations/{conversation_id}`, and the frontend reads it from there. A subscription to an `interrupted` turn receives `error` with that reason. The event built from the row has id 1, because the row does not keep the sequence and that response is the one event.
+
+A model attempt that streamed part of a reply and then failed has already sent those deltas. When a later attempt succeeds, its text follows them, and no event takes the first part back. The thread holds only the message that attempt returned, so the transcript read after the turn is right. A live reply that shows a failed attempt's opening is accepted for a failure that is rare. When the last attempt fails, the exception ends the turn, as the agents doc says. The thread does not hold that attempt's text, so the transcript read after the turn is the thread, and the error is the turn's.
 
 The buffer is not durable and is in one process. A subscriber reaches the process running the turn, which in the local install and in the single-replica hosted shape is the only process. Fanning a stream across replicas is deferred with the rest of hosting, and a single replica is the hosted shape until then.
 
@@ -367,11 +411,11 @@ The routines run as tasks on the service's event loop, locally and hosted. There
 | Routine | Started by | What it does |
 | --- | --- | --- |
 | Heartbeat | Lifespan | Writes the instance's heartbeat row to the call-log store at start and about every 30 seconds, as the persistence doc defines it. The `interrupted` rule on calls, turns, and runs reads these rows. |
-| Retention | Lifespan | The persistence doc's one deletion routine: heartbeat rows older than a day, and on Railway uncited call records older than 90 days. Runs at start and then once a day. It is one idempotent delete that excludes the cited ids, so two replicas running it at once do no harm. |
+| Retention | Lifespan | The persistence doc's one deletion routine: heartbeat rows older than a day, and on Railway uncited call records older than 90 days. Runs at start and then once a day. It is one idempotent delete that excludes the cited ids, so two replicas running it at once do no harm. The local install deletes heartbeat rows only; the 90-day rule is built with the hosted deployment. |
 | Turn task | `POST .../turns` | [A turn](#a-turn). One task per turn, on the instance that accepted the request. |
 | Evaluation run | `POST /runs` | The turn task once per fixture message, then the checks and the judge. One task per run. Its row carries the instance like a turn's. |
 
-A task dies with its process. The row says so: the turn or run stays `running` in the store and is read as `interrupted`. The story is consistent because every change was a commit, and the agents doc's thread rules mean the next prompt on that conversation is valid once the stale turn is no longer counted as running. On shutdown the service sets `stop_requested_at` on its own running turns and gives them a short grace to reach a boundary; whatever is still running when the process exits is interrupted, and nothing is lost that a commit had not already kept.
+A task dies with its process. The row says so: the turn or run stays `running` in the store and is read as `interrupted`. The story is consistent because every change was a commit, and the agents doc's thread rules mean the next prompt on that conversation is valid once the stale turn is no longer counted as running. On shutdown the server first cuts the connections still open after three seconds, the stream of a running turn among them, so a subscriber does not hold the shutdown open. The service then sets `stop_requested_at` on its own running turns and gives them three seconds to reach a boundary, with the heartbeat still running; whatever is still running when the process exits is interrupted, and nothing is lost that a commit had not already kept.
 
 A separate worker, with a queue such as Celery and the stream served from the database, was considered and set aside. Nothing the proof of concept runs is heavy: model calls are I/O, and the checks and the bible copies are small. The robustness a worker buys, retries and a durable task owner, is not what the proof of concept needs, and a task is already allowed to die with its process while the row says so. A worker would also move the stream buffer out of process at once, which is hosting work that waits. Keeping one process is also what keeps the local install one command. The condition for revisiting it is in [future-work.md](../future-work.md): when a workflow must resume after a restart, a durable task owner is worth having, and the buffer moves out of process with it. The turn row is the row that resume would be built on.
 
@@ -403,5 +447,3 @@ The frontend does own rendering: the views in [ui.md](../ui.md), the structured 
 ## What stays open
 
 These wait until after the proof of concept, and [future-work.md](../future-work.md) holds them. The hosted authentication mechanism is an adapter behind the edge described above and is chosen when hosting is built. A workflow that survives a restart is the condition for a worker and for an out-of-process stream buffer; this doc revises with the persistence doc when that is needed. Fanning the stream across replicas waits with hosting. A list of a story's earlier conversations is a frontend addition over `GET /stories/{story_id}/conversations`.
-
-Whether a model call retries is question 2 in [open-questions.md](../open-questions.md). A retry middleware, if there is one, joins the builder's list in [Starting a turn](#starting-a-turn).

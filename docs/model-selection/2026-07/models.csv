@@ -1,0 +1,22 @@
+model_id,input_usd_per_million,output_usd_per_million,writing_elo,agentic_strength,speed,censorship,tiers,ugi_writing,notes
+openai/gpt-5.6-sol,5.00,30.00,2208,,,moderate,writing,,"Best measured prose on Creative Writing v3 (#1). Expensive, and its outputs run long. Survey called speed moderate; no tok/s recorded."
+anthropic/claude-fable-5,10.00,50.00,2156,,,most restrictive,writing,,Purpose-built fiction model. Longform leaderboard #1. Ships a safety classifier that can refuse or reroute. Risky for dark themes. Survey called speed moderate; no tok/s recorded.
+anthropic/claude-opus-4.7,5.00,25.00,2083,,slow,restrictive,writing,,Best Anthropic value at the top of the writing tier. Users report fewer refusals than 4.8 and Fable. Median throughput about 40 tok/s.
+openai/gpt-5.6-luna,1.00,6.00,1932,,,moderate,writing,,Standout value: outscores opus-4.5 by about 170 Elo at about one fifth the price. Survey called speed fast; no tok/s recorded.
+openai/gpt-5.6-terra,2.50,15.00,1928,,,moderate,writing;judgment,,Slightly stronger sibling of luna at 2.5 times the price. Named as the judgment-tier fit when staying in the GPT family. Survey called speed fast; no tok/s recorded.
+anthropic/claude-sonnet-4.6,3.00,15.00,1895,,,restrictive,writing,,Outwrites opus-4.5 at sonnet prices. Survey called speed moderate; no tok/s recorded.
+z-ai/glm-5.2,0.80,2.50,1746,,moderate,permissive-ish,writing,,Matches opus-4.5's writing Elo at about one tenth the cost and three to four times the speed. Open weights (MIT). Median throughput about 168 tok/s.
+moonshotai/kimi-k2.6,0.68,3.42,1716,,,moderate,writing,,Cheapest frontier-adjacent writer in this tier. Survey called speed moderate; no tok/s recorded.
+x-ai/grok-4.5,2.00,6.00,1590,,,most permissive,writing,,"Weakest prose in the writing tier, and the least refusal friction. A fallback when Claude or GPT balks. Survey called speed fast; no tok/s recorded."
+anthropic/claude-opus-4.5,5.00,25.00,1759,,slow,restrictive,writing,,"Previous writing default. Mid-table on writing Elo, at the top writing price. Median throughput about 40-67 tok/s."
+anthropic/claude-sonnet-5,2.00,10.00,,excellent,,,orchestration;judgment,,Better and cheaper than sonnet-4.5. Named as a judgment-tier fit at medium effort. Survey called speed moderate; no tok/s recorded.
+google/gemini-3.5-flash,1.50,9.00,,excellent; leads MCP Atlas,fast,,orchestration,,Cached input listed at $0.15 per million tokens. That discount matters for the input-heavy orchestration shape. Median throughput about 289 tok/s.
+moonshotai/kimi-k3,3.00,15.00,,top of agentic benchmarks,slow,,orchestration,,Strongest measured agentic model in this survey. No cost advantage over sonnet-5. Median throughput about 62 tok/s.
+openai/gpt-5.4-mini,0.75,4.50,1684,good,,,orchestration;structure,,"Budget orchestrator. Creative Writing v3 Elo 1684, so chat prose stays decent. Also a safe default for structure. Survey called speed fast; no tok/s recorded."
+deepseek/deepseek-v4-pro,0.43,0.87,,good,slow,,orchestration,,Extreme value. Tool-call serialization reliability is the thing to verify. Median throughput about 62 tok/s.
+minimax/minimax-m3,0.30,1.20,,good,,,orchestration,,Best agentic-per-dollar in the budget tier. Survey called speed fast; no tok/s recorded.
+google/gemini-3.1-pro-preview,2.00,12.00,,,,,judgment,,"Strong long-context judgment. Named as a judgment-tier fit at high effort. No Elo, speed, or censorship was recorded."
+google/gemini-3.5-flash-lite,0.30,2.50,,,,,structure,,Fastest option in this tier with reliable structured output.
+deepseek/deepseek-v4-flash,0.09,0.19,,,,,structure,,Cheapest credible option. 1M context.
+qwen/qwen3.6-flash,0.19,1.12,,,,,structure,,Strong schema discipline for the price.
+anthropic/claude-haiku-4.5,1.00,5.00,,,,,structure,,Previous structure default. Two to ten times the price of the other options in this tier.

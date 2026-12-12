@@ -261,6 +261,314 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stories/{story_id}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Conversations
+         * @description The acting user's conversations on the story, newest first.
+         */
+        get: operations["list_conversations_api_stories__story_id__conversations_get"];
+        put?: never;
+        /**
+         * Create Conversation
+         * @description A new conversation on a story the acting user owns.
+         */
+        post: operations["create_conversation_api_stories__story_id__conversations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Conversation
+         * @description The conversation, its transcript, and the latest turn.
+         */
+        get: operations["get_conversation_api_conversations__conversation_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Conversation
+         * @description Delete the conversation row and its thread.
+         *
+         *     A running turn is refused only when its process is still alive.
+         */
+        delete: operations["delete_conversation_api_conversations__conversation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversation_id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Turn
+         * @description Start a turn. The steps follow the application's order.
+         */
+        post: operations["start_turn_api_conversations__conversation_id__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/turns/{turn_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Turn
+         * @description The turn row, with `interrupted` derived from the heartbeat.
+         */
+        get: operations["get_turn_api_turns__turn_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/turns/{turn_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Events
+         * @description The turn's events, resumed from Last-Event-ID when the buffer remains.
+         */
+        get: operations["stream_events_api_turns__turn_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/turns/{turn_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Turn
+         * @description Ask the turn to stop. The row is the signal. An ended turn is unchanged.
+         */
+        post: operations["stop_turn_api_turns__turn_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Configs */
+        get: operations["list_configs_api_configs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Nodes */
+        get: operations["list_nodes_api_configs_nodes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/nodes/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Select Node */
+        put: operations["select_node_api_configs_nodes__node_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Configs */
+        get: operations["export_configs_api_configs_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Configs */
+        post: operations["import_configs_api_configs_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configs/{config_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Config */
+        get: operations["get_config_api_configs__config_id__get"];
+        /** Save Config Route */
+        put: operations["save_config_route_api_configs__config_id__put"];
+        post?: never;
+        /** Delete Config Route */
+        delete: operations["delete_config_route_api_configs__config_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Key */
+        get: operations["get_key_api_key_get"];
+        /** Put Key */
+        put: operations["put_key_api_key_put"];
+        post?: never;
+        /** Delete Key */
+        delete: operations["delete_key_api_key_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Models */
+        get: operations["list_models_api_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Calls */
+        get: operations["list_calls_api_calls_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Calls
+         * @description The acting user's uncited records. A live running call is kept.
+         */
+        delete: operations["delete_calls_api_calls_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calls/{call_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Call */
+        get: operations["get_call_api_calls__call_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -600,6 +908,33 @@ export interface components {
              */
             revision: number;
         };
+        /**
+         * AssistantDeltaData
+         * @description A piece of the assistant's reply.
+         */
+        AssistantDeltaData: {
+            /**
+             * Text
+             * @description Text from the assistant's reply. Reasoning and tool-call arguments are not included.
+             */
+            text: string;
+        };
+        /**
+         * AssistantItem
+         * @description The assistant's text, without its tool calls.
+         */
+        AssistantItem: {
+            /**
+             * @description Text from the assistant. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "assistant";
+            /**
+             * Text
+             * @description The assistant's text. Reasoning content is not included.
+             */
+            text: string;
+        };
         /** AtSpan */
         AtSpan: {
             /**
@@ -625,6 +960,63 @@ export interface components {
              * @description The point the Event does not end after. With no edge, a point that names an Event means that Event's start.
              */
             before: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
+        };
+        /**
+         * CallPage
+         * @description One page of the call list, newest first.
+         */
+        CallPage: {
+            /**
+             * Calls
+             * @description Summaries, newest started_at first. A summary has no prompt, response, arguments, or result.
+             */
+            calls: components["schemas"]["CallSummary"][];
+            /**
+             * Next Before
+             * @description Pass this back as before, with the same filters, to read the next older page. Null when no older call matches. Opaque to the client.
+             */
+            next_before: string | null;
+        };
+        CallRecordView: components["schemas"]["ModelCallView"] | components["schemas"]["ToolCallView"];
+        CallSummary: components["schemas"]["ModelCallSummary"] | components["schemas"]["ToolCallSummary"];
+        /**
+         * CallsDeleted
+         * @description How many call records the clear-log removed.
+         */
+        CallsDeleted: {
+            /**
+             * Deleted
+             * @description How many call records were removed. A cited record, a tool record whose parent is cited, and a running record of a live instance are kept.
+             */
+            deleted: number;
+        };
+        /**
+         * CancelledData
+         * @description The turn ended because of a stop or the recursion limit.
+         */
+        CancelledData: {
+            /**
+             * Ended By
+             * @description Why the turn ended: a stop, or the recursion limit.
+             * @enum {string}
+             */
+            ended_by: "stop" | "recursion_limit";
+        };
+        /**
+         * CatalogModelView
+         * @description One model in the catalog.
+         */
+        CatalogModelView: {
+            /**
+             * Id
+             * @description The OpenRouter model id.
+             */
+            id: string;
+            /**
+             * Name
+             * @description The model's display name.
+             */
+            name: string;
         };
         /**
          * ChangeView
@@ -661,6 +1053,53 @@ export interface components {
             after: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * CommitData
+         * @description A commit a tool wrote. It follows that tool's result.
+         */
+        CommitData: {
+            /**
+             * Commit Id
+             * @description The commit the tool wrote.
+             */
+            commit_id: string;
+            /**
+             * Record Ids
+             * @description The records that commit created, changed, or deleted.
+             */
+            record_ids: string[];
+            /**
+             * Tool Call Id
+             * @description The tool call that wrote the commit.
+             */
+            tool_call_id: string;
+        };
+        /**
+         * CommitItem
+         * @description A write tool's commit, with the same fields as the stream's commit event.
+         */
+        CommitItem: {
+            /**
+             * @description A commit a tool call made. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "commit";
+            /**
+             * Commit Id
+             * @description The commit's id.
+             */
+            commit_id: string;
+            /**
+             * Record Ids
+             * @description The records the commit changed.
+             */
+            record_ids: string[];
+            /**
+             * Tool Call Id
+             * @description The tool call that made the commit.
+             */
+            tool_call_id: string;
         };
         /** CommitRequest */
         CommitRequest: {
@@ -753,6 +1192,120 @@ export interface components {
              */
             created: components["schemas"]["CreatedRecord"][];
         };
+        /**
+         * ConfigDocument
+         * @description One user's configs and node selections.
+         *
+         *     This is the export and import file: one JSON object, with no key in it.
+         */
+        ConfigDocument: {
+            /**
+             * Configs
+             * @description The user's configs. The four roles come first, in the order orchestration, writing, judgment, structure, then other configs by name.
+             */
+            configs: components["schemas"]["ModelConfig"][];
+            /**
+             * Selections
+             * @description Node id to the config id that node uses. A selection whose node is not registered, or whose config is not in configs, is dropped on load and save. A registered node with no selection is filled with that node's default.
+             */
+            selections: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * ConfigInput
+         * @description The fields of a config, without `id` or `is_role`. The path carries the id.
+         */
+        ConfigInput: {
+            /**
+             * Name
+             * @description Label shown to the user.
+             */
+            name: string;
+            /**
+             * Model
+             * @description OpenRouter model id, such as anthropic/claude-sonnet-5.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description Sampling temperature, from 0 to 2 inclusive. Null or omitted means the provider default.
+             */
+            temperature?: number | null;
+            /**
+             * Reasoning Effort
+             * @description OpenRouter reasoning effort: minimal, low, medium, high, xhigh, or max. Null or omitted means no reasoning parameter is sent.
+             */
+            reasoning_effort?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+            /**
+             * Max Tokens
+             * @description Cap on output tokens. Null or omitted means no cap. When set, it is at least 1.
+             */
+            max_tokens?: number | null;
+            /**
+             * System Prompt Prefix
+             * @description Standing text for every call that uses this config. Empty means no prefix.
+             * @default
+             */
+            system_prompt_prefix: string;
+        };
+        /**
+         * ConfigList
+         * @description `GET /configs`.
+         */
+        ConfigList: {
+            /**
+             * Configs
+             * @description The four roles in the order orchestration, writing, judgment, structure, then the other configs by name.
+             */
+            configs: components["schemas"]["ConfigView"][];
+        };
+        /**
+         * ConfigView
+         * @description A config as the config routes return it, including whether it is a role.
+         */
+        ConfigView: {
+            /**
+             * Id
+             * @description Stable id. Node selections store this, not the model name.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Label shown to the user.
+             */
+            name: string;
+            /**
+             * Model
+             * @description OpenRouter model id, such as anthropic/claude-sonnet-5.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description Sampling temperature, from 0 to 2 inclusive. Null means the provider default.
+             */
+            temperature: number | null;
+            /**
+             * Reasoning Effort
+             * @description OpenRouter reasoning effort: minimal, low, medium, high, xhigh, or max. Null means no reasoning parameter is sent.
+             */
+            reasoning_effort: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+            /**
+             * Max Tokens
+             * @description Cap on output tokens. Null means no cap. When set, it is at least 1.
+             */
+            max_tokens: number | null;
+            /**
+             * System Prompt Prefix
+             * @description Standing text for every call that uses this config. Empty means no prefix.
+             */
+            system_prompt_prefix: string;
+            /**
+             * Is Role
+             * @description True for the four roles. Deleting a role restores its seed; deleting any other config removes it.
+             */
+            is_role: boolean;
+        };
         /** ConflictResponse */
         ConflictResponse: {
             /**
@@ -796,6 +1349,107 @@ export interface components {
              * @description Ids a list field still names that the revert's before-image does not. Empty when the conflict is not a list merge.
              */
             missing_names?: string[];
+        };
+        /**
+         * ConversationCreated
+         * @description A new conversation.
+         */
+        ConversationCreated: {
+            /**
+             * Conversation Id
+             * @description The conversation's id. It is the thread id.
+             */
+            conversation_id: string;
+            /**
+             * Story Id
+             * @description The story the conversation belongs to.
+             */
+            story_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When the conversation was created, in UTC.
+             */
+            created_at: string;
+        };
+        /**
+         * ConversationDetail
+         * @description A conversation, its transcript, and the latest turn so a client can subscribe.
+         */
+        ConversationDetail: {
+            /**
+             * Conversation Id
+             * @description The conversation's id. It is the thread id.
+             */
+            conversation_id: string;
+            /**
+             * Story Id
+             * @description The story the conversation belongs to.
+             */
+            story_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When the conversation was created, in UTC.
+             */
+            created_at: string;
+            /**
+             * Turn Id
+             * @description The latest turn's id. Null when the conversation has no turn.
+             */
+            turn_id: string | null;
+            /** @description The latest turn's status. Null when the conversation has no turn. */
+            turn_status: components["schemas"]["TurnStatus"] | null;
+            /**
+             * Interrupted
+             * @description True when the latest turn is running and its process has no recent heartbeat. False when there is no turn, or the turn is not running.
+             */
+            interrupted: boolean;
+            /**
+             * Transcript
+             * @description The thread, in order. A user item is only what the writer typed. An assistant item is the text, then that message's tool calls. A system message is not included. Empty when there is no thread yet.
+             */
+            transcript: components["schemas"]["TranscriptItem"][];
+        };
+        /**
+         * ConversationItem
+         * @description A conversation on a story, and the latest turn on it if it has one.
+         */
+        ConversationItem: {
+            /**
+             * Conversation Id
+             * @description The conversation's id. It is the thread id.
+             */
+            conversation_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When the conversation was created, in UTC.
+             */
+            created_at: string;
+            /**
+             * Turn Id
+             * @description The latest turn's id. Null when the conversation has no turn.
+             */
+            turn_id: string | null;
+            /** @description The latest turn's status. Null when the conversation has no turn. */
+            turn_status: components["schemas"]["TurnStatus"] | null;
+            /**
+             * Interrupted
+             * @description True when the latest turn is running and its process has no recent heartbeat. False when there is no turn, or the turn is not running.
+             */
+            interrupted: boolean;
+        };
+        /**
+         * ConversationList
+         * @description The acting user's conversations on a story, newest first.
+         */
+        ConversationList: {
+            /**
+             * Conversations
+             * @description Newest first. Equal creation times break by conversation id, descending.
+             */
+            conversations: components["schemas"]["ConversationItem"][];
         };
         /** CreateArc */
         CreateArc: {
@@ -967,6 +1621,13 @@ export interface components {
              */
             revision?: number | null;
         };
+        /**
+         * DoneData
+         * @description The turn finished. The payload is empty.
+         */
+        DoneData: Record<string, never>;
+        /** @enum {string} */
+        EndedBy: "stop" | "recursion_limit";
         /** Entity */
         Entity: {
             /**
@@ -1069,6 +1730,17 @@ export interface components {
             revision: number;
         };
         /**
+         * ErrorData
+         * @description The turn failed.
+         */
+        ErrorData: {
+            /**
+             * Message
+             * @description The error, as Type: text. It never contains an API key.
+             */
+            message: string;
+        };
+        /**
          * ErrorDetail
          * @description The body of a `404` and a `503`.
          */
@@ -1108,6 +1780,7 @@ export interface components {
              */
             id: string;
         };
+        EventData: components["schemas"]["StartedData"] | components["schemas"]["AssistantDeltaData"] | components["schemas"]["ToolCallData"] | components["schemas"]["ToolResultData"] | components["schemas"]["CommitData"] | components["schemas"]["CancelledData"] | components["schemas"]["ErrorData"] | components["schemas"]["DoneData"];
         /** @enum {string} */
         EventEdge: "start" | "end";
         /** EventFields */
@@ -1134,6 +1807,8 @@ export interface components {
              */
             when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
         };
+        /** @enum {string} */
+        EventName: "started" | "assistant_delta" | "tool_call" | "tool_result" | "commit" | "cancelled" | "error" | "done";
         /** EventPatch */
         EventPatch: {
             /**
@@ -1489,6 +2164,28 @@ export interface components {
             stretches: components["schemas"]["InForceStretch"][];
         };
         /**
+         * KeyState
+         * @description Whether the acting user has an API key stored. Never the key.
+         */
+        KeyState: {
+            /**
+             * Set
+             * @description True when an API key is stored for the acting user. The key itself is never returned.
+             */
+            set: boolean;
+        };
+        /**
+         * KeyUpdate
+         * @description `PUT /key`. The key is stored and never echoed.
+         */
+        KeyUpdate: {
+            /**
+             * Key
+             * @description The acting user's OpenRouter API key. Whitespace around it is removed, and it must then be non-empty. It is stored and is never returned, logged, or repeated in an error.
+             */
+            key: string;
+        };
+        /**
          * KindCounts
          * @description How many records of each kind the story holds.
          */
@@ -1524,6 +2221,356 @@ export interface components {
              */
             arc: number;
         };
+        /**
+         * LoggedToolCallView
+         * @description One tool call on a message or a model response: name, arguments, and id.
+         */
+        LoggedToolCallView: {
+            /**
+             * Name
+             * @description The tool's name.
+             */
+            name: string;
+            /**
+             * Args
+             * @description The arguments the model gave this tool call.
+             */
+            args: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * @description The id the model gave this tool call.
+             */
+            id: string;
+        };
+        /**
+         * ModelCallSummary
+         * @description A model call, without its prompt or response.
+         */
+        ModelCallSummary: {
+            /**
+             * Call Id
+             * @description This record's id.
+             */
+            call_id: string;
+            /**
+             * @description This summary is a model call. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "model_call";
+            /** @description running, then success or error. The stored status. Interrupted is derived and does not change it. */
+            status: components["schemas"]["ModelStatus"];
+            /**
+             * Interrupted
+             * @description True when status is running and this call's process has no heartbeat in the last 90 seconds, or no heartbeat row. False for every other record.
+             */
+            interrupted: boolean;
+            /**
+             * Started At
+             * @description When the call started, as an ISO timestamp. The list orders by this, newest first.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the call finished, as an ISO timestamp. Empty while it is running.
+             */
+            finished_at: string;
+            /**
+             * Duration Ms
+             * @description Milliseconds from the start of the call to its finish. Null while it is running.
+             */
+            duration_ms: number | null;
+            /**
+             * Run Id
+             * @description The id of the invoke. A turn's model calls and tool calls share it.
+             */
+            run_id: string;
+            /**
+             * Thread Id
+             * @description The conversation thread. Empty when the call had none.
+             */
+            thread_id: string;
+            /**
+             * Workflow Run Id
+             * @description The workflow run. Empty for a chat turn, which is the run.
+             */
+            workflow_run_id: string;
+            /**
+             * Story Id
+             * @description The story the call was made for. Empty when it had none.
+             */
+            story_id: string;
+            /**
+             * Workflow
+             * @description The workflow, or chat for the arc-planning conversation. Empty when it had none.
+             */
+            workflow: string;
+            /**
+             * Node Id
+             * @description The registry id of the node that made the call. Empty when it had none.
+             */
+            node_id: string;
+            /**
+             * Config Id
+             * @description The model config resolved for that node. Empty when it had none.
+             */
+            config_id: string;
+            /**
+             * Instance Id
+             * @description The process that made the call. Interrupted is derived from this id's heartbeat.
+             */
+            instance_id: string;
+            /**
+             * Error
+             * @description The exception type and text, as Type: text, when the call failed. Empty on success. It never contains an API key.
+             */
+            error: string;
+            /**
+             * Config Model
+             * @description The model id on the resolved config.
+             */
+            config_model: string;
+            /**
+             * Model
+             * @description The model id the request names. Equal to config_model unless a fallback swapped the model.
+             */
+            model: string;
+            /** @description Input, output, reasoning, cached input, and total. Taken from usage, or from the provider usage in response metadata when usage is empty. Null when the record has neither. */
+            tokens: components["schemas"]["Tokens"] | null;
+            /**
+             * Requested Tools
+             * @description Names of the tool calls the model asked for, in order. Empty when it asked for none.
+             */
+            requested_tools: string[];
+        };
+        /**
+         * ModelCallView
+         * @description One model call, as stored, plus interrupted and tokens.
+         */
+        ModelCallView: {
+            /**
+             * Call Id
+             * @description This record's id.
+             */
+            call_id: string;
+            /**
+             * Run Id
+             * @description The id of the invoke. A turn's model calls and tool calls share it.
+             */
+            run_id: string;
+            /**
+             * Thread Id
+             * @description The conversation thread. Empty when the call had none.
+             */
+            thread_id: string;
+            /**
+             * Workflow Run Id
+             * @description The workflow run. Empty for a chat turn, which is the run.
+             */
+            workflow_run_id: string;
+            /**
+             * @description This record is a model call. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "model_call";
+            /** @description running, then success or error. The stored status. Interrupted is derived and does not change it. */
+            status: components["schemas"]["ModelStatus"];
+            /**
+             * Started At
+             * @description When the call started, as an ISO timestamp.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the call finished, as an ISO timestamp. Empty while it is running.
+             */
+            finished_at: string;
+            /**
+             * Duration Ms
+             * @description Milliseconds from the start of the call to its finish. Null while it is running.
+             */
+            duration_ms: number | null;
+            /**
+             * Instance Id
+             * @description The process that made the call. Interrupted is derived from this id's heartbeat.
+             */
+            instance_id: string;
+            /**
+             * User Id
+             * @description The user who made the call.
+             */
+            user_id: string;
+            /**
+             * Story Id
+             * @description The story the call was made for. Empty when it had none.
+             */
+            story_id: string;
+            /**
+             * Workflow
+             * @description The workflow, or chat for the arc-planning conversation. Empty when it had none.
+             */
+            workflow: string;
+            /**
+             * Node Id
+             * @description The registry id of the node that made the call. Empty when it had none.
+             */
+            node_id: string;
+            /**
+             * Config Id
+             * @description The model config resolved for that node. Empty when it had none.
+             */
+            config_id: string;
+            /**
+             * Config Model
+             * @description The model id on the resolved config.
+             */
+            config_model: string;
+            /**
+             * Model
+             * @description The model id the request names. Equal to config_model unless a fallback swapped the model.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description The config's temperature. Null when the config omits it.
+             */
+            temperature: number | null;
+            /**
+             * Max Tokens
+             * @description The config's max tokens. Null when the config omits it.
+             */
+            max_tokens: number | null;
+            /**
+             * Reasoning Effort
+             * @description The config's reasoning effort. Empty when the config omits it.
+             */
+            reasoning_effort: string;
+            /**
+             * Model Settings
+             * @description The request's model settings, after secret scrubbing. Null when the request had none. It never contains an API key.
+             */
+            model_settings: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Tools
+             * @description Names of the tools offered on this call. Empty when none were offered.
+             */
+            tools: string[];
+            /**
+             * Response Schema
+             * @description Name of the schema when a response format was set. Empty otherwise.
+             */
+            response_schema: string;
+            /**
+             * Prompt Messages
+             * @description The request as structured messages: the system message, then each message.
+             */
+            prompt_messages: components["schemas"]["PromptMessageView"][];
+            /**
+             * Response Text
+             * @description The text of the assistant message. Empty on error.
+             */
+            response_text: string;
+            /**
+             * Response Tool Calls
+             * @description Tool calls the model requested, each with its name, arguments, and id. Kept when the tool later fails.
+             */
+            response_tool_calls: components["schemas"]["LoggedToolCallView"][];
+            /**
+             * Structured Response
+             * @description The parsed object for a structured call. Null when there is none.
+             */
+            structured_response: unknown;
+            /**
+             * Usage
+             * @description The assistant message's usage metadata. Null when the message had none.
+             */
+            usage: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Response Metadata
+             * @description Provider metadata, after secret scrubbing. It never contains an API key.
+             */
+            response_metadata: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Error
+             * @description The exception type and text, as Type: text, when the call failed. Empty on success. It never contains an API key.
+             */
+            error: string;
+            /**
+             * Interrupted
+             * @description True when status is running and this call's process has no heartbeat in the last 90 seconds, or no heartbeat row. False for every other record.
+             */
+            interrupted: boolean;
+            /** @description Input, output, reasoning, cached input, and total. Taken from usage, or from the provider usage in response metadata when usage is empty. Null when the record has neither. */
+            tokens: components["schemas"]["Tokens"] | null;
+        };
+        /**
+         * ModelCatalogView
+         * @description `GET /models`.
+         */
+        ModelCatalogView: {
+            /**
+             * Models
+             * @description The catalog, each model's id and display name, sorted by name.
+             */
+            models: components["schemas"]["CatalogModelView"][];
+            /**
+             * Fetched At
+             * Format: date-time
+             * @description When the service fetched this list from OpenRouter, in UTC.
+             */
+            fetched_at: string;
+        };
+        /**
+         * ModelConfig
+         * @description One model config. Node selections store `id`, not the model name.
+         */
+        ModelConfig: {
+            /**
+             * Id
+             * @description Stable id. Node selections store this, not the model name. 1 to 64 characters: lowercase letters, digits, '-' and '_', starting with a letter or a digit. nodes, export, and import are reserved.
+             */
+            id: string;
+            /**
+             * Name
+             * @description Label shown to the user.
+             */
+            name: string;
+            /**
+             * Model
+             * @description OpenRouter model id, such as anthropic/claude-sonnet-5.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description Sampling temperature, from 0 to 2 inclusive. Null or omitted means the provider default.
+             */
+            temperature?: number | null;
+            /**
+             * Reasoning Effort
+             * @description OpenRouter reasoning effort: minimal, low, medium, high, xhigh, or max. Null or omitted means no reasoning parameter is sent.
+             */
+            reasoning_effort?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+            /**
+             * Max Tokens
+             * @description Cap on output tokens. Null or omitted means no cap. When set, it is at least 1.
+             */
+            max_tokens?: number | null;
+            /**
+             * System Prompt Prefix
+             * @description Standing text for every call that uses this config. Empty means no prefix.
+             * @default
+             */
+            system_prompt_prefix: string;
+        };
+        /** @enum {string} */
+        ModelStatus: "running" | "success" | "error";
         /**
          * NamedBy
          * @description The records that name one record.
@@ -1747,6 +2794,59 @@ export interface components {
             revision: number;
         };
         /**
+         * NodeList
+         * @description `GET /configs/nodes`.
+         */
+        NodeList: {
+            /**
+             * Nodes
+             * @description The registered nodes, in registry order.
+             */
+            nodes: components["schemas"]["NodeView"][];
+        };
+        /**
+         * NodeSelection
+         * @description `PUT /configs/nodes/{node_id}`.
+         */
+        NodeSelection: {
+            /**
+             * Config Id
+             * @description The config this node should use.
+             */
+            config_id: string;
+        };
+        /**
+         * NodeView
+         * @description One registered node and the config the acting user resolves it to.
+         */
+        NodeView: {
+            /**
+             * Node Id
+             * @description Stable id stored in the selections map.
+             */
+            node_id: string;
+            /**
+             * Label
+             * @description Name shown to the user.
+             */
+            label: string;
+            /**
+             * Description
+             * @description One sentence on what the node does, shown with the selector.
+             */
+            description: string;
+            /**
+             * Default Config Id
+             * @description Role used when the user has no selection for this node.
+             */
+            default_config_id: string;
+            /**
+             * Config Id
+             * @description The config this node resolves to for the acting user.
+             */
+            config_id: string;
+        };
+        /**
          * OrderFromOther
          * @description One order span stored on another Event, read from this Event's side.
          */
@@ -1786,7 +2886,7 @@ export interface components {
              * Code
              * @description Which rule refused the save, so a caller can branch on it.
              */
-            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle" | "order_contradicted") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit");
+            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle" | "order_contradicted") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit" | "unknown_turn" | "nothing_to_revert");
             /**
              * Message
              * @description What is wrong, and what to correct.
@@ -1822,6 +2922,40 @@ export interface components {
              * @description The records that still name a record a delete would remove. The story is included as story when unit_ids names it.
              */
             referring?: string[];
+        };
+        /**
+         * PromptMessageView
+         * @description One message of the request the model was given.
+         *
+         *     Plain text is a string. Block content is the blocks. The system message
+         *     is included.
+         */
+        PromptMessageView: {
+            /**
+             * Role
+             * @description system, user, assistant, or tool.
+             */
+            role: string;
+            /**
+             * Content
+             * @description The message text, or the content blocks when the message is blocks.
+             */
+            content: string | unknown[];
+            /**
+             * Tool Calls
+             * @description Tool calls on this message. Null when the message has none.
+             */
+            tool_calls: components["schemas"]["LoggedToolCallView"][] | null;
+            /**
+             * Name
+             * @description The message name, when it has one. Null otherwise.
+             */
+            name: string | null;
+            /**
+             * Tool Call Id
+             * @description The tool call this message answers, when the role is tool. Null otherwise.
+             */
+            tool_call_id: string | null;
         };
         /** Property */
         Property: {
@@ -2063,19 +3197,37 @@ export interface components {
         };
         /**
          * RevertRequest
-         * @description The commits to undo. An empty list is a schema error.
+         * @description The commits to undo, or one turn. Exactly one of those.
          */
         RevertRequest: {
             /**
              * Commit Ids
-             * @description The commits to undo. At least one. They are undone newest first, whatever order the ids are given in.
+             * @description The commits to undo. At least one. They are undone newest first, whatever order the ids are given in. Omit this when the body names a turn.
              */
-            commit_ids: string[];
+            commit_ids?: string[] | null;
+            /** @description Undo the commits of this turn that are still in effect, as one revert. Omit this when the body names commit_ids. */
+            turn?: components["schemas"]["TurnTarget"] | null;
             /**
              * Run Id
-             * @description The id a client that is not the app's screens gives this revert. The source stays revert. An empty id is rejected.
+             * @description The id a client that is not the app's screens gives this revert. It marks the revert itself and does not choose what is undone. The source stays revert. An empty id is rejected.
              */
             run_id?: string | null;
+        };
+        /**
+         * RunningTurn
+         * @description A turn is already running, so this one was not started.
+         */
+        RunningTurn: {
+            /**
+             * Detail
+             * @description One sentence saying a turn is already running.
+             */
+            detail: string;
+            /**
+             * Turn Id
+             * @description The turn that is running.
+             */
+            turn_id: string;
         };
         /**
          * SchemaError
@@ -2123,6 +3275,33 @@ export interface components {
             revision?: number | null;
             /** @description The framing fields or unit_ids that change. A field left out keeps its value. */
             fields: components["schemas"]["StoryPatch"];
+        };
+        /**
+         * StartTurn
+         * @description What the writer sends to start a turn.
+         */
+        StartTurn: {
+            /**
+             * Message
+             * @description What the writer typed. Blank is rejected.
+             */
+            message: string;
+            /**
+             * Record Id
+             * @description The record the writer has selected. Omit it, or send null, when none is selected. The service writes the note from this id, and an id the story does not have is still named. An id that is not a record id is rejected.
+             */
+            record_id?: string | null;
+        };
+        /**
+         * StartedData
+         * @description The first event. It carries the turn id.
+         */
+        StartedData: {
+            /**
+             * Turn Id
+             * @description The turn this stream belongs to.
+             */
+            turn_id: string;
         };
         /** @enum {string} */
         StatementKind: "property" | "assertion";
@@ -2408,6 +3587,23 @@ export interface components {
              */
             arcs: components["schemas"]["ArcView"][];
         };
+        /**
+         * StreamEvent
+         * @description One event on a turn's stream, as the SSE fields.
+         *
+         *     `data` is one JSON object. Which of its fields are set depends on `event`.
+         */
+        StreamEvent: {
+            /**
+             * Id
+             * @description The event's sequence number within the turn, from 1.
+             */
+            id: string;
+            /** @description The event type. */
+            event: components["schemas"]["EventName"];
+            /** @description The payload. started carries turn_id. assistant_delta carries text. tool_call carries tool_call_id, name, and arguments. tool_result carries tool_call_id, status, and result or error. commit carries commit_id, record_ids, and tool_call_id. cancelled carries ended_by. error carries message. done is empty. */
+            data: components["schemas"]["EventData"];
+        };
         /** TimestampPoint */
         TimestampPoint: {
             /**
@@ -2415,6 +3611,465 @@ export interface components {
              * @description A story-time timestamp: YYYY-MM-DD, YYYY-MM-DDTHH:MM, or YYYY-MM-DDTHH:MM:SS, with no time zone. A date alone is the start of that day.
              */
             timestamp: string;
+        };
+        /**
+         * Tokens
+         * @description Input, output, reasoning, cached input, and total.
+         *
+         *     Each number is null when the source does not give it. The object itself
+         *     is null when the record has neither `usage` nor provider usage.
+         */
+        Tokens: {
+            /**
+             * Input
+             * @description Input tokens. Null when this source does not give a count.
+             */
+            input: number | null;
+            /**
+             * Output
+             * @description Output tokens. Null when this source does not give a count.
+             */
+            output: number | null;
+            /**
+             * Reasoning
+             * @description Reasoning tokens, when the source counts them separately. Null when it does not.
+             */
+            reasoning: number | null;
+            /**
+             * Cached Input
+             * @description Cached input tokens, when the source counts them separately. Null when it does not.
+             */
+            cached_input: number | null;
+            /**
+             * Total
+             * @description Total tokens. Null when this source does not give a count.
+             */
+            total: number | null;
+        };
+        /**
+         * ToolCallData
+         * @description One tool call the assistant requested.
+         */
+        ToolCallData: {
+            /**
+             * Tool Call Id
+             * @description The id that pairs this call with its result.
+             */
+            tool_call_id: string;
+            /**
+             * Name
+             * @description The tool's name.
+             */
+            name: string;
+            /**
+             * Arguments
+             * @description The tool's arguments, as an object.
+             */
+            arguments: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ToolCallItem
+         * @description One tool call, with the same fields as the stream's tool-call event.
+         */
+        ToolCallItem: {
+            /**
+             * @description A tool call the assistant made. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "tool_call";
+            /**
+             * Tool Call Id
+             * @description The id that pairs this call with its result.
+             */
+            tool_call_id: string;
+            /**
+             * Name
+             * @description The tool's name.
+             */
+            name: string;
+            /**
+             * Arguments
+             * @description The tool's arguments, as an object.
+             */
+            arguments: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * ToolCallSummary
+         * @description A tool call, without its arguments or result.
+         */
+        ToolCallSummary: {
+            /**
+             * Call Id
+             * @description This record's id.
+             */
+            call_id: string;
+            /**
+             * @description This summary is a tool call. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "tool_call";
+            /** @description success or error. A tool record is written finished. */
+            status: components["schemas"]["ToolStatus"];
+            /**
+             * Interrupted
+             * @description True when status is running and this call's process has no heartbeat in the last 90 seconds, or no heartbeat row. False for every other record. A tool record is written finished, so it is never interrupted.
+             */
+            interrupted: boolean;
+            /**
+             * Started At
+             * @description When the call started, as an ISO timestamp. The list orders by this, newest first.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the call finished, as an ISO timestamp. Empty while it is running.
+             */
+            finished_at: string;
+            /**
+             * Duration Ms
+             * @description Milliseconds from the start of the call to its finish. Null while it is running.
+             */
+            duration_ms: number | null;
+            /**
+             * Run Id
+             * @description The id of the invoke. A turn's model calls and tool calls share it.
+             */
+            run_id: string;
+            /**
+             * Thread Id
+             * @description The conversation thread. Empty when the call had none.
+             */
+            thread_id: string;
+            /**
+             * Workflow Run Id
+             * @description The workflow run. Empty for a chat turn, which is the run.
+             */
+            workflow_run_id: string;
+            /**
+             * Story Id
+             * @description The story the call was made for. Empty when it had none.
+             */
+            story_id: string;
+            /**
+             * Workflow
+             * @description The workflow, or chat for the arc-planning conversation. Empty when it had none.
+             */
+            workflow: string;
+            /**
+             * Node Id
+             * @description The registry id of the node that made the call. Empty when it had none.
+             */
+            node_id: string;
+            /**
+             * Config Id
+             * @description The model config resolved for that node. Empty when it had none.
+             */
+            config_id: string;
+            /**
+             * Instance Id
+             * @description The process that made the call. Interrupted is derived from this id's heartbeat.
+             */
+            instance_id: string;
+            /**
+             * Error
+             * @description The error content. Empty on success. For a Story Bible tool it is the refusal or the conflict. It never contains an API key.
+             */
+            error: string;
+            /**
+             * Parent Call Id
+             * @description The model call that requested this tool.
+             */
+            parent_call_id: string;
+            /**
+             * Tool Call Id
+             * @description The id the model gave this tool call.
+             */
+            tool_call_id: string;
+            /**
+             * Tool Name
+             * @description The tool that ran.
+             */
+            tool_name: string;
+        };
+        /**
+         * ToolCallView
+         * @description One tool call, as stored, plus interrupted. Tokens are a model call's.
+         */
+        ToolCallView: {
+            /**
+             * Call Id
+             * @description This record's id.
+             */
+            call_id: string;
+            /**
+             * @description This record is a tool call. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "tool_call";
+            /**
+             * Parent Call Id
+             * @description The model call that requested this tool.
+             */
+            parent_call_id: string;
+            /**
+             * Tool Call Id
+             * @description The id the model gave this tool call.
+             */
+            tool_call_id: string;
+            /**
+             * User Id
+             * @description The user who made the call.
+             */
+            user_id: string;
+            /**
+             * Run Id
+             * @description The id of the invoke. A turn's model calls and tool calls share it.
+             */
+            run_id: string;
+            /**
+             * Thread Id
+             * @description The conversation thread. Empty when the call had none.
+             */
+            thread_id: string;
+            /**
+             * Workflow Run Id
+             * @description The workflow run. Empty for a chat turn, which is the run.
+             */
+            workflow_run_id: string;
+            /**
+             * Story Id
+             * @description The story the call was made for. Empty when it had none.
+             */
+            story_id: string;
+            /**
+             * Workflow
+             * @description The workflow, or chat for the arc-planning conversation. Empty when it had none.
+             */
+            workflow: string;
+            /**
+             * Node Id
+             * @description The registry id of the node that made the call. Empty when it had none.
+             */
+            node_id: string;
+            /**
+             * Config Id
+             * @description The model config resolved for that node. Empty when it had none.
+             */
+            config_id: string;
+            /**
+             * Instance Id
+             * @description The process that made the call. Interrupted is derived from this id's heartbeat.
+             */
+            instance_id: string;
+            /**
+             * Started At
+             * @description When the call started, as an ISO timestamp.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the call finished, as an ISO timestamp. Empty while it is running.
+             */
+            finished_at: string;
+            /** @description success or error. A tool record is written finished. */
+            status: components["schemas"]["ToolStatus"];
+            /**
+             * Tool Name
+             * @description The tool that ran.
+             */
+            tool_name: string;
+            /**
+             * Arguments
+             * @description The arguments the tool received. Null when it had none.
+             */
+            arguments: unknown;
+            /**
+             * Result
+             * @description The tool's result. Null on error.
+             */
+            result: unknown;
+            /**
+             * Error
+             * @description The error content. Empty on success. For a Story Bible tool it is the refusal or the conflict. It never contains an API key.
+             */
+            error: string;
+            /**
+             * Duration Ms
+             * @description Milliseconds the tool invocation took. Null when it was not recorded.
+             */
+            duration_ms: number | null;
+            /**
+             * Interrupted
+             * @description True when status is running and this call's process has no heartbeat in the last 90 seconds, or no heartbeat row. False for every other record. A tool record is written finished, so it is never interrupted.
+             */
+            interrupted: boolean;
+        };
+        /**
+         * ToolResultData
+         * @description The result of one tool call.
+         */
+        ToolResultData: {
+            /**
+             * Tool Call Id
+             * @description The id of the tool call this result answers.
+             */
+            tool_call_id: string;
+            /**
+             * Status
+             * @description Whether the tool finished or failed.
+             * @enum {string}
+             */
+            status: "success" | "error";
+            /**
+             * Result
+             * @description The tool's result text when status is success, otherwise null.
+             */
+            result: string | null;
+            /**
+             * Error
+             * @description The error text when status is error, otherwise null.
+             */
+            error: string | null;
+        };
+        /**
+         * ToolResultItem
+         * @description One tool result, with the same fields as the stream's tool-result event.
+         */
+        ToolResultItem: {
+            /**
+             * @description The result of a tool call. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "tool_result";
+            /**
+             * Tool Call Id
+             * @description The id of the tool call this result answers.
+             */
+            tool_call_id: string;
+            /**
+             * Status
+             * @description Whether the tool finished or failed.
+             * @enum {string}
+             */
+            status: "success" | "error";
+            /**
+             * Result
+             * @description The tool's result text when status is success, otherwise null.
+             */
+            result: string | null;
+            /**
+             * Error
+             * @description The error text when status is error, otherwise null.
+             */
+            error: string | null;
+        };
+        /** @enum {string} */
+        ToolStatus: "success" | "error";
+        TranscriptItem: components["schemas"]["UserItem"] | components["schemas"]["AssistantItem"] | components["schemas"]["ToolCallItem"] | components["schemas"]["ToolResultItem"] | components["schemas"]["CommitItem"];
+        /**
+         * TurnStarted
+         * @description The body of a started turn when the client did not ask for the stream.
+         */
+        TurnStarted: {
+            /**
+             * Turn Id
+             * @description The turn that was started. The same id is in the Turn-Id header.
+             */
+            turn_id: string;
+        };
+        /** @enum {string} */
+        TurnStatus: "running" | "success" | "error" | "cancelled";
+        /**
+         * TurnTarget
+         * @description One group to undo: a turn, or one piece of a client's work.
+         */
+        TurnTarget: {
+            /**
+             * Thread Id
+             * @description The conversation the turn belongs to. Empty, or left out, for one piece of a client's work, which has no thread.
+             * @default
+             */
+            thread_id: string;
+            /**
+             * Run Id
+             * @description The turn's run, or the id the client gave that piece of work. Required, and not empty. This is not the run_id that marks the revert itself.
+             */
+            run_id: string;
+        };
+        /**
+         * TurnView
+         * @description One turn row. `interrupted` is derived from the heartbeat, not stored.
+         */
+        TurnView: {
+            /**
+             * Turn Id
+             * @description The turn's id. The store assigns it.
+             */
+            turn_id: string;
+            /**
+             * Conversation Id
+             * @description The conversation this turn is on.
+             */
+            conversation_id: string;
+            /**
+             * Story Id
+             * @description The story the conversation belongs to.
+             */
+            story_id: string;
+            /**
+             * User Id
+             * @description The user who started the turn.
+             */
+            user_id: string;
+            /**
+             * Run Id
+             * @description The id of this invoke, shared with the call log.
+             */
+            run_id: string;
+            /**
+             * Workflow Run Id
+             * @description The workflow run. Empty for a chat turn, which is the run.
+             */
+            workflow_run_id: string;
+            /**
+             * Instance Id
+             * @description The process that started the turn.
+             */
+            instance_id: string;
+            /** @description running, success, error, or cancelled. What happened, not what was asked. */
+            status: components["schemas"]["TurnStatus"];
+            /**
+             * Interrupted
+             * @description True when status is running and this turn's process has no heartbeat in the last 90 seconds, or no heartbeat row. False when the turn is not running. Derived on read; the stored status stays running.
+             */
+            interrupted: boolean;
+            /**
+             * Stop Requested At
+             * @description When a stop was requested. Null until then, and on a turn that was not stopped.
+             */
+            stop_requested_at: string | null;
+            /** @description stop or recursion_limit when the turn was cancelled. Null otherwise. */
+            ended_by: components["schemas"]["EndedBy"] | null;
+            /**
+             * Started At
+             * Format: date-time
+             * @description When the turn was started, in UTC.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the turn finished. Null while it is running.
+             */
+            finished_at: string | null;
+            /**
+             * Error
+             * @description The error, as Type: text, when status is error. Null otherwise. It never contains an API key.
+             */
+            error: string | null;
         };
         /** @enum {string} */
         UnresolvedCode: "no_time" | "several_spans" | "bound_absent";
@@ -2609,6 +4264,22 @@ export interface components {
             fields: components["schemas"]["NarrativeUnitPatch"];
         };
         UpdateWrite: components["schemas"]["UpdateEntity"] | components["schemas"]["UpdateProperty"] | components["schemas"]["UpdateAssertion"] | components["schemas"]["UpdateEvent"] | components["schemas"]["UpdateUnit"] | components["schemas"]["UpdateArc"];
+        /**
+         * UserItem
+         * @description What the writer typed, without the note about what they have open.
+         */
+        UserItem: {
+            /**
+             * @description A message the writer sent. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "user";
+            /**
+             * Text
+             * @description The text the writer typed.
+             */
+            text: string;
+        };
         Write: components["schemas"]["CreateWrite"] | components["schemas"]["UpdateWrite"] | components["schemas"]["DeleteWrite"] | components["schemas"]["SetStoryWrite"];
         /** @enum {string} */
         _BoundName: "start" | "end";
@@ -2681,7 +4352,18 @@ export interface operations {
     };
     get_history_api_stories__story_id__history_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Keep commits from these sources. Repeat the parameter for more than one. A value that is not a source is rejected. */
+                source?: ("user" | "tool" | "import" | "draft" | "revert" | "eval" | "api")[] | null;
+                /** @description Keep commits from this conversation. An empty value keeps commits with no thread, such as a hand edit or a client's. */
+                thread_id?: string | null;
+                /** @description Keep commits with this run id: one turn, or one piece of a client's work. An empty value keeps commits with no run id. */
+                run_id?: string | null;
+                /** @description Keep commits at or after this time. A timestamp with a time zone. A value with no zone, or that is not a timestamp, is rejected. */
+                from?: string | null;
+                /** @description Keep commits before this time. A timestamp with a time zone. A value with no zone, or that is not a timestamp, is rejected. */
+                to?: string | null;
+            };
             header?: never;
             path: {
                 /** @description The story's id. The store assigns it, and it may be opaque. */
@@ -2698,6 +4380,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommitView"][];
+                };
+            };
+            /** @description A source is not a source, or a bound is not a timestamp */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
                 };
             };
             /** @description No such story for the acting user */
@@ -2828,6 +4519,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description A turn is already running on a conversation of this story */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunningTurn"];
                 };
             };
             /** @description The store is busy; retry */
@@ -3339,7 +5039,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConflictResponse"];
                 };
             };
-            /** @description A rule refused the revert, or a commit id is not in this story */
+            /** @description A rule refused the revert, a commit id is not in this story, or the turn names nothing left to undo */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3400,6 +5100,972 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_conversations_api_stories__story_id__conversations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationList"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    create_conversation_api_stories__story_id__conversations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationCreated"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_conversation_api_conversations__conversation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The conversation's id. The store assigns it, and it is the thread id. */
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationDetail"];
+                };
+            };
+            /** @description No such conversation for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_conversation_api_conversations__conversation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The conversation's id. The store assigns it, and it is the thread id. */
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such conversation for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description A turn is already running on this conversation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunningTurn"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    start_turn_api_conversations__conversation_id__turns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The conversation's id. The store assigns it, and it is the thread id. */
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartTurn"];
+            };
+        };
+        responses: {
+            /** @description The turn was started. Turn-Id carries the id. When Accept includes text/event-stream the body is the event stream from sequence 1 instead of this object, still with status 201. */
+            201: {
+                headers: {
+                    /** @description The new turn's id. */
+                    "Turn-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnStarted"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such conversation for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description A turn is already running on this conversation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunningTurn"];
+                };
+            };
+            /** @description No OpenRouter API key is set */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_turn_api_turns__turn_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The turn's id. The store assigns it. */
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnView"];
+                };
+            };
+            /** @description No such turn for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    stream_events_api_turns__turn_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The turn's id. The store assigns it. */
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The turn's events after Last-Event-ID, or from sequence 1 when that header is missing or not a non-negative integer, then live, until a terminal event. A comment line is sent every 15 seconds while the connection is idle. When the buffer is gone, the body is one terminal event built from the row, whatever the header says. An interrupted turn's event is error. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["StreamEvent"];
+                };
+            };
+            /** @description No such turn for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    stop_turn_api_turns__turn_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The turn's id. The store assigns it. */
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnView"];
+                };
+            };
+            /** @description No such turn for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_configs_api_configs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigList"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_nodes_api_configs_nodes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeList"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    select_node_api_configs_nodes__node_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The registered node's id, such as chat or judge. */
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeSelection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeView"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The node is not registered, or the document has no config with that id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    export_configs_api_configs_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigDocument"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    import_configs_api_configs_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigDocument"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_config_api_configs__config_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The config's id. 1 to 64 characters: lowercase letters, digits, '-' and '_', starting with a letter or a digit. nodes, export, and import are reserved. */
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigView"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No config with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    save_config_route_api_configs__config_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The config's id. 1 to 64 characters: lowercase letters, digits, '-' and '_', starting with a letter or a digit. nodes, export, and import are reserved. */
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigView"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_config_route_api_configs__config_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The config's id. 1 to 64 characters: lowercase letters, digits, '-' and '_', starting with a letter or a digit. nodes, export, and import are reserved. */
+                config_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No config with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_key_api_key_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyState"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    put_key_api_key_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyState"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_key_api_key_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyState"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_models_api_models_get: {
+        parameters: {
+            query?: {
+                /** @description When true, fetch the catalog from OpenRouter again. When false or omitted, return the list kept in the process. */
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalogView"];
+                };
+            };
+            /** @description refresh is not a boolean */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The model catalog could not be fetched. A list fetched earlier is kept. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_calls_api_calls_get: {
+        parameters: {
+            query?: {
+                /** @description Keep calls with this run id. Omit it to leave the run unconstrained. */
+                run_id?: string | null;
+                /** @description Keep calls on this conversation thread. Omit it to leave the thread unconstrained. */
+                thread_id?: string | null;
+                /** @description Keep calls from this workflow run. Omit it to leave the workflow run unconstrained. */
+                workflow_run_id?: string | null;
+                /** @description Keep calls for this story. Omit it to leave the story unconstrained. */
+                story_id?: string | null;
+                /** @description Keep calls from this workflow. Omit it to leave the workflow unconstrained. */
+                workflow?: string | null;
+                /** @description Keep calls from this node. Omit it to leave the node unconstrained. */
+                node_id?: string | null;
+                /** @description Keep calls that used this config. Omit it to leave the config unconstrained. */
+                config_id?: string | null;
+                /** @description model_call or tool_call. Omit it to return both. Any other value is rejected. */
+                kind?: ("model_call" | "tool_call") | null;
+                /** @description Keep tool calls requested by this model call. Omit it to leave the parent unconstrained. */
+                parent_call_id?: string | null;
+                /** @description How many summaries to return. 100 when omitted. At least 1 and at most 500. */
+                limit?: number;
+                /** @description The next_before value from the previous page. Omit it to read the newest page. A value this service cannot read is rejected. */
+                before?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallPage"];
+                };
+            };
+            /** @description The before value cannot be read. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_calls_api_calls_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallsDeleted"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_call_api_calls__call_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The call's id. */
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallRecordView"];
+                };
+            };
+            /** @description No such call for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description The store is busy; retry */

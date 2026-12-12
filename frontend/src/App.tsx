@@ -3,10 +3,13 @@ import { Link, Outlet, RouterProvider, createBrowserRouter } from 'react-router'
 
 import { EntitiesView } from './entities/EntitiesView'
 import { GraphView } from './graph/GraphView'
+import { ChatView } from './chat/ChatView'
 import { HistoryView } from './history/HistoryView'
 import { RecordsView } from './pages/RecordsView'
 import { StoryListPage } from './pages/StoryListPage'
 import { OpenRecords, StoryLayout } from './pages/StoryLayout'
+import { CallsPage } from './calls/CallsPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { TimelineView } from './timeline/TimelineView'
 
 const router = createBrowserRouter([
@@ -14,6 +17,8 @@ const router = createBrowserRouter([
     element: <Shell />,
     children: [
       { index: true, element: <StoryListPage /> },
+      { path: 'calls', element: <CallsPage /> },
+      { path: 'settings', element: <SettingsPage /> },
       {
         path: 'stories/:storyId',
         element: <StoryLayout />,
@@ -24,6 +29,7 @@ const router = createBrowserRouter([
           { path: 'entities', element: <EntitiesView /> },
           { path: 'graph', element: <GraphView /> },
           { path: 'history', element: <HistoryView /> },
+          { path: 'chat', element: <ChatView /> },
         ],
       },
       { path: '*', element: <NoSuchPage /> },
@@ -39,10 +45,18 @@ function Shell() {
   return (
     <AppShell header={{ height: 52 }} padding="md">
       <AppShell.Header>
-        <Group h="100%" px="md">
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Anchor component={Link} to="/" fw={700} c="inherit" underline="never">
             Agentic Writing System
           </Anchor>
+          <Group gap="md">
+            <Anchor component={Link} to="/calls" fw={500} c="inherit" underline="hover">
+              Calls
+            </Anchor>
+            <Anchor component={Link} to="/settings" fw={500} c="inherit" underline="hover">
+              Settings
+            </Anchor>
+          </Group>
         </Group>
       </AppShell.Header>
       <AppShell.Main>

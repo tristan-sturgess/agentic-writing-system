@@ -90,6 +90,31 @@ export function listStories(): Promise<StorySummary[]> {
   return get('/stories')
 }
 
+/** A new empty story. The store assigns the id, and the framing starts blank. */
+export async function createStory(): Promise<Story> {
+  const response = await fetch('/api/stories', {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 201) {
+    return (await response.json()) as Story
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+/**
+ * Removes the story, its records, its history, and its conversations.
+ * A story with a running turn is `409`, and the message names that.
+ */
+export async function deleteStory(storyId: string): Promise<void> {
+  const response = await fetch(`/api/stories/${encodeURIComponent(storyId)}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 204) return
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
 export function getStory(storyId: string): Promise<Story> {
   return get(`/stories/${encodeURIComponent(storyId)}`)
 }
@@ -195,15 +220,18 @@ export async function postCommit(storyId: string, writes: readonly Write[]): Pro
   throw new ApiError(response.status, await errorMessage(response))
 }
 
+export type RevertRequest = Schemas['RevertRequest']
+export type TurnTarget = Schemas['TurnTarget']
+
 /**
- * Undo the named commits. The same four outcomes as a save. A story that is
- * gone, or a body the schema rejects, is thrown.
+ * Undo the named commits or one turn. The same four outcomes as a save. A
+ * story that is gone, or a body the schema rejects, is thrown.
  */
-export async function postRevert(storyId: string, commitIds: readonly string[]): Promise<CommitOutcome> {
+export async function postRevert(storyId: string, body: RevertRequest): Promise<CommitOutcome> {
   const response = await fetch(`/api/stories/${encodeURIComponent(storyId)}/revert`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ commit_ids: commitIds }),
+    body: JSON.stringify(body),
   })
   if (response.status === 200) {
     return { status: 'committed', result: (await response.json()) as Committed }
@@ -218,4 +246,234 @@ export async function postRevert(storyId: string, commitIds: readonly string[]):
     return { status: 'busy', message: await errorMessage(response) }
   }
   throw new ApiError(response.status, await errorMessage(response))
+}
+
+export type KeyState = Schemas['KeyState']
+export type ConfigView = Schemas['ConfigView']
+export type ConfigInput = Schemas['ConfigInput']
+export type NodeView = Schemas['NodeView']
+export type ModelCatalogView = Schemas['ModelCatalogView']
+export type CatalogModelView = Schemas['CatalogModelView']
+export type SchemaError = Schemas['SchemaError']
+
+async function putJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response))
+  }
+  return (await response.json()) as T
+}
+
+async function deleteJson<T>(path: string): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response))
+  }
+  return (await response.json()) as T
+}
+
+export function getKeyState(): Promise<KeyState> {
+  return get('/key')
+}
+
+export function putKey(key: string): Promise<KeyState> {
+  return putJson('/key', { key })
+}
+
+export function deleteKey(): Promise<KeyState> {
+  return deleteJson('/key')
+}
+
+export async function listConfigs(): Promise<ConfigView[]> {
+  const body = await get<Schemas['ConfigList']>('/configs')
+  return body.configs
+}
+
+export async function saveConfig(configId: string, body: ConfigInput): Promise<ConfigView> {
+  return putJson(`/configs/${encodeURIComponent(configId)}`, body)
+}
+
+/**
+ * A save the schema rejects. The caller puts each message on the field its
+ * `loc` names.
+ */
+export async function saveConfigChecked(
+  configId: string,
+  body: ConfigInput,
+): Promise<{ status: 'ok'; config: ConfigView } | { status: 'schema'; detail: SchemaError[] }> {
+  const response = await fetch(`/api/configs/${encodeURIComponent(configId)}`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (response.status === 200) {
+    return { status: 'ok', config: (await response.json()) as ConfigView }
+  }
+  if (response.status === 400) {
+    try {
+      const payload: unknown = await response.json()
+      if (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'detail' in payload &&
+        Array.isArray((payload as { detail: unknown }).detail)
+      ) {
+        return { status: 'schema', detail: (payload as { detail: SchemaError[] }).detail }
+      }
+    } catch {
+      // Fall through to the generic error.
+    }
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+export async function deleteConfig(configId: string): Promise<void> {
+  const response = await fetch(`/api/configs/${encodeURIComponent(configId)}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 204) return
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response))
+  }
+}
+
+export async function listNodes(): Promise<NodeView[]> {
+  const body = await get<Schemas['NodeList']>('/configs/nodes')
+  return body.nodes
+}
+
+export async function selectNode(nodeId: string, configId: string): Promise<NodeView> {
+  return putJson(`/configs/nodes/${encodeURIComponent(nodeId)}`, { config_id: configId })
+}
+
+export function getModels(refresh = false): Promise<ModelCatalogView> {
+  const suffix = refresh ? '?refresh=true' : ''
+  return get(`/models${suffix}`)
+}
+
+export type ConversationList = Schemas['ConversationList']
+export type ConversationItem = Schemas['ConversationItem']
+export type ConversationDetail = Schemas['ConversationDetail']
+export type ConversationCreated = Schemas['ConversationCreated']
+export type TranscriptItem = Schemas['TranscriptItem']
+export type StartTurn = Schemas['StartTurn']
+export type TurnStarted = Schemas['TurnStarted']
+export type TurnView = Schemas['TurnView']
+export type RunningTurn = Schemas['RunningTurn']
+
+export function listConversations(storyId: string): Promise<ConversationList> {
+  return get(`/stories/${encodeURIComponent(storyId)}/conversations`)
+}
+
+export async function createConversation(storyId: string): Promise<ConversationCreated> {
+  const response = await fetch(`/api/stories/${encodeURIComponent(storyId)}/conversations`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 201) {
+    return (await response.json()) as ConversationCreated
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+export function getConversation(conversationId: string): Promise<ConversationDetail> {
+  return get(`/conversations/${encodeURIComponent(conversationId)}`)
+}
+
+export type StartTurnOutcome =
+  | { status: 'started'; turnId: string }
+  | { status: 'running'; running: RunningTurn }
+  | { status: 'no_key'; message: string }
+
+export async function startTurn(conversationId: string, body: StartTurn): Promise<StartTurnOutcome> {
+  const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/turns`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (response.status === 201) {
+    const started = (await response.json()) as TurnStarted
+    return { status: 'started', turnId: started.turn_id }
+  }
+  if (response.status === 409) {
+    return { status: 'running', running: (await response.json()) as RunningTurn }
+  }
+  if (response.status === 422) {
+    return { status: 'no_key', message: await errorMessage(response) }
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+export function getTurn(turnId: string): Promise<TurnView> {
+  return get(`/turns/${encodeURIComponent(turnId)}`)
+}
+
+export async function stopTurnRequest(turnId: string): Promise<TurnView> {
+  const response = await fetch(`/api/turns/${encodeURIComponent(turnId)}/stop`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 202) {
+    return (await response.json()) as TurnView
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+export type CallPage = Schemas['CallPage']
+export type CallSummary = Schemas['CallSummary']
+export type ModelCallSummary = Schemas['ModelCallSummary']
+export type ToolCallSummary = Schemas['ToolCallSummary']
+export type CallRecordView = Schemas['CallRecordView']
+export type ModelCallView = Schemas['ModelCallView']
+export type ToolCallView = Schemas['ToolCallView']
+export type Tokens = Schemas['Tokens']
+export type PromptMessageView = Schemas['PromptMessageView']
+export type LoggedToolCallView = Schemas['LoggedToolCallView']
+export type CallsDeleted = Schemas['CallsDeleted']
+
+export type ListCallsQuery = {
+  run_id?: string
+  thread_id?: string
+  workflow_run_id?: string
+  story_id?: string
+  workflow?: string
+  node_id?: string
+  config_id?: string
+  kind?: 'model_call' | 'tool_call'
+  parent_call_id?: string
+  limit?: number
+  before?: string
+}
+
+function callsQueryString(query: ListCallsQuery): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value == null || value === '') continue
+    params.set(key, String(value))
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
+/** Newest-first page of call summaries. */
+export function listCalls(query: ListCallsQuery = {}): Promise<CallPage> {
+  return get(`/calls${callsQueryString(query)}`)
+}
+
+/** One call record, whole. */
+export function getCall(callId: string): Promise<CallRecordView> {
+  return get(`/calls/${encodeURIComponent(callId)}`)
+}
+
+/** Remove uncited call records for the acting user. */
+export function deleteCalls(): Promise<CallsDeleted> {
+  return deleteJson('/calls')
 }

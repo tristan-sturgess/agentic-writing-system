@@ -143,14 +143,56 @@ def main(argv: list[str] | None = None) -> int:
 
     history_p = sub.add_parser("history", help="Print a story's commits, newest first")
     history_p.add_argument("story_id")
+    history_p.add_argument(
+        "--source",
+        action="append",
+        default=None,
+        help="Keep commits from this source; repeat for more than one",
+    )
+    history_p.add_argument(
+        "--thread-id",
+        default=None,
+        help="Keep commits of this conversation; '' keeps commits with none",
+    )
+    history_p.add_argument(
+        "--run-id",
+        default=None,
+        help="Keep commits with this run id; '' keeps commits with none",
+    )
+    history_p.add_argument(
+        "--from",
+        dest="from_time",
+        default=None,
+        help="Keep commits at or after this timestamp, which names its time zone",
+    )
+    history_p.add_argument(
+        "--to",
+        dest="to_time",
+        default=None,
+        help="Keep commits before this timestamp, which names its time zone",
+    )
 
     export_p = sub.add_parser("export", help="Write the export document to a file")
     export_p.add_argument("story_id")
     export_p.add_argument("file", help="Path to write")
 
-    revert_p = sub.add_parser("revert", help="Undo one or more commits, newest first")
+    revert_p = sub.add_parser(
+        "revert", help="Undo one or more commits, newest first, or one whole turn"
+    )
     revert_p.add_argument("story_id")
-    revert_p.add_argument("commit_ids", nargs="+", help="Commit ids to undo")
+    revert_p.add_argument(
+        "commit_ids", nargs="*", help="Commit ids to undo; none with --turn-run-id"
+    )
+    revert_p.add_argument(
+        "--turn-run-id",
+        default=None,
+        help="Undo the group of commits with this run id instead of naming commits",
+    )
+    revert_p.add_argument(
+        "--turn-thread-id",
+        default=None,
+        help="The conversation of that turn; leave out for a client's piece of work",
+    )
     revert_p.add_argument(
         "--run-id",
         default=None,
@@ -243,9 +285,23 @@ def main(argv: list[str] | None = None) -> int:
             f"{API_PREFIX}/stories/{args.story_id}/in-force-stretches?{query}",
         )
     elif args.command == "history":
-        status, raw = _http(
-            "GET", base, f"{API_PREFIX}/stories/{args.story_id}/history"
+        filters: list[tuple[str, str]] = [
+            ("source", value) for value in args.source or []
+        ]
+        filters.extend(
+            (key, value)
+            for key, value in (
+                ("thread_id", args.thread_id),
+                ("run_id", args.run_id),
+                ("from", args.from_time),
+                ("to", args.to_time),
+            )
+            if value is not None
         )
+        path = f"{API_PREFIX}/stories/{args.story_id}/history"
+        if filters:
+            path = f"{path}?{urlencode(filters)}"
+        status, raw = _http("GET", base, path)
     elif args.command == "export":
         status, raw = _http("GET", base, f"{API_PREFIX}/stories/{args.story_id}/export")
         if not 200 <= status < 300:
@@ -258,7 +314,17 @@ def main(argv: list[str] | None = None) -> int:
         print(status)
         return 0
     elif args.command == "revert":
-        body: dict[str, object] = {"commit_ids": args.commit_ids}
+        # The body is what was asked for. The service says what is wrong with it.
+        body: dict[str, object] = {}
+        if args.commit_ids:
+            body["commit_ids"] = args.commit_ids
+        if args.turn_run_id is not None or args.turn_thread_id is not None:
+            turn: dict[str, str] = {}
+            if args.turn_thread_id is not None:
+                turn["thread_id"] = args.turn_thread_id
+            if args.turn_run_id is not None:
+                turn["run_id"] = args.turn_run_id
+            body["turn"] = turn
         if args.run_id is not None:
             body["run_id"] = args.run_id
         status, raw = _http(

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from copy import deepcopy
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -25,6 +26,7 @@ from agentic_writing_system.stores.story_store import (
     RecordRow,
     RowOp,
     Saved,
+    SourceKind,
     StoreBusyError,
     StoredStory,
     StoryNotFoundError,
@@ -43,6 +45,17 @@ def _as_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
+
+
+def _matches_id(column: Any, value: str) -> Any:
+    """Match a stored id. Empty matches null or an empty string.
+
+    A hand edit and a client's commit store no thread id, as null. The
+    history filter's empty string is that same absence.
+    """
+    if value == "":
+        return or_(column.is_(None), column == "")
+    return column == value
 
 
 def _row_target(op: RowOp) -> str | None:
@@ -93,15 +106,51 @@ def _busy(exc: OperationalError) -> bool:
     return "database is locked" in str(exc.orig).lower()
 
 
+# The busy timeout on the connection is five seconds. A few attempts after
+# that cover a writer that outlasts one wait. The backoff is awaited, so the
+# event loop is not held. The same numbers as the call-log store.
+_BUSY_ATTEMPTS = 3
+_BUSY_BACKOFF_S = 0.05
+
+
 class SqlStoryStore:
-    def __init__(self, engine: AsyncEngine) -> None:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        *,
+        busy_attempts: int = _BUSY_ATTEMPTS,
+        busy_backoff_s: float = _BUSY_BACKOFF_S,
+        busy_sleep: Callable[[float], Awaitable[None]] | None = None,
+    ) -> None:
         self._engine = engine
         self._reads = read_only(engine)
+        self._busy_attempts = busy_attempts
+        self._busy_backoff_s = busy_backoff_s
+        self._busy_sleep = asyncio.sleep if busy_sleep is None else busy_sleep
+
+    async def _retry[T](self, op: Callable[[], Awaitable[T]]) -> T:
+        """Run ``op`` again when the engine stays busy past its timeout.
+
+        A busy error is not a conflict and not a refusal. The attempts are
+        this call's. The sleep yields; it does not block the event loop.
+        """
+        for attempt in range(self._busy_attempts):
+            try:
+                return await op()
+            except OperationalError as exc:
+                if not _busy(exc) or attempt + 1 == self._busy_attempts:
+                    if _busy(exc):
+                        raise StoreBusyError("The story store is busy.") from exc
+                    raise
+                await self._busy_sleep(self._busy_backoff_s * (attempt + 1))
+        msg = "the story store retry loop ended without a result"
+        raise RuntimeError(msg)
 
     async def create(self, user_id: str) -> StoryRow:
         now = _utc_now()
         story_id = uuid.uuid4().hex
-        try:
+
+        async def op() -> None:
             async with self._engine.begin() as conn:
                 await conn.execute(
                     insert(stories).values(
@@ -115,10 +164,8 @@ class SqlStoryStore:
                         updated_at=now,
                     )
                 )
-        except OperationalError as exc:
-            if _busy(exc):
-                raise StoreBusyError from exc
-            raise
+
+        await self._retry(op)
         return StoryRow(
             story_id=story_id,
             owner_id=user_id,
@@ -131,7 +178,7 @@ class SqlStoryStore:
         )
 
     async def load(self, user_id: str, story_id: str) -> StoredStory:
-        try:
+        async def op() -> StoredStory:
             async with self._reads.connect() as conn:
                 story = await self._load_story(conn, user_id, story_id)
                 record_rows = await conn.execute(
@@ -143,10 +190,8 @@ class SqlStoryStore:
                     story=story,
                     records=[_record_from_row(r) for r in record_rows],
                 )
-        except OperationalError as exc:
-            if _busy(exc):
-                raise StoreBusyError from exc
-            raise
+
+        return await self._retry(op)
 
     async def save(
         self,
@@ -156,15 +201,14 @@ class SqlStoryStore:
         source: CommitSource,
     ) -> Saved | Conflict:
         _validate_changeset(changeset)
-        try:
+
+        async def op() -> Saved | Conflict:
             async with self._engine.begin() as conn:
                 return await self._save_in_transaction(
                     conn, user_id, story_id, changeset, source
                 )
-        except OperationalError as exc:
-            if _busy(exc):
-                raise StoreBusyError from exc
-            raise
+
+        return await self._retry(op)
 
     async def _save_in_transaction(
         self,
@@ -496,24 +540,42 @@ class SqlStoryStore:
             revisions=new_revisions,
         )
 
-    async def history(self, user_id: str, story_id: str) -> list[CommitRecord]:
-        try:
+    async def history(
+        self,
+        user_id: str,
+        story_id: str,
+        *,
+        sources: Sequence[SourceKind] | None = None,
+        thread_id: str | None = None,
+        run_id: str | None = None,
+        committed_from: datetime | None = None,
+        committed_to: datetime | None = None,
+    ) -> list[CommitRecord]:
+        async def op() -> list[CommitRecord]:
             async with self._reads.connect() as conn:
                 if not await self._story_owned(conn, user_id, story_id):
                     raise StoryNotFoundError(story_id)
-                result = await conn.execute(
-                    select(commits)
-                    .where(commits.c.story_id == story_id)
-                    .order_by(commits.c.seq.desc())
-                )
+                # SQLite keeps the UTC wall clock and drops the zone. Compare
+                # instants as UTC so an offset bound matches the stored row.
+                stmt = select(commits).where(commits.c.story_id == story_id)
+                if sources:
+                    stmt = stmt.where(commits.c.source.in_(tuple(sources)))
+                if thread_id is not None:
+                    stmt = stmt.where(_matches_id(commits.c.thread_id, thread_id))
+                if run_id is not None:
+                    stmt = stmt.where(_matches_id(commits.c.run_id, run_id))
+                if committed_from is not None:
+                    stmt = stmt.where(commits.c.committed_at >= _as_utc(committed_from))
+                if committed_to is not None:
+                    stmt = stmt.where(commits.c.committed_at < _as_utc(committed_to))
+                stmt = stmt.order_by(commits.c.seq.desc())
+                result = await conn.execute(stmt)
                 return [self._commit_from_row(r) for r in result]
-        except OperationalError as exc:
-            if _busy(exc):
-                raise StoreBusyError from exc
-            raise
+
+        return await self._retry(op)
 
     async def list_stories(self, user_id: str) -> list[StoryRow]:
-        try:
+        async def op() -> list[StoryRow]:
             async with self._reads.connect() as conn:
                 result = await conn.execute(
                     select(stories)
@@ -521,23 +583,19 @@ class SqlStoryStore:
                     .order_by(stories.c.created_at)
                 )
                 return [_story_from_row(r) for r in result]
-        except OperationalError as exc:
-            if _busy(exc):
-                raise StoreBusyError from exc
-            raise
+
+        return await self._retry(op)
 
     async def delete(self, user_id: str, story_id: str) -> None:
-        try:
+        async def op() -> None:
             async with self._engine.begin() as conn:
                 if not await self._story_owned(conn, user_id, story_id):
                     raise StoryNotFoundError(story_id)
                 await conn.execute(
                     delete(stories).where(stories.c.story_id == story_id)
                 )
-        except OperationalError as exc:
-            if _busy(exc):
-                raise StoreBusyError from exc
-            raise
+
+        await self._retry(op)
 
     async def _fetch_story_row(
         self, conn: AsyncConnection, story_id: str
