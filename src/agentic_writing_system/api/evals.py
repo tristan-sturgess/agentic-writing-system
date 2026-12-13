@@ -44,6 +44,7 @@ from agentic_writing_system.model_configuration.configs import UnknownConfigErro
 from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 from agentic_writing_system.stores.turn_store import TurnStore
+from agentic_writing_system.stores.users import EVAL_USER_ID
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,10 @@ def _runner(request: Request, user_id: str) -> Runner:
         instance_id=app.state.instance_id,
         user_id=user_id,
     )
+
+    async def drop_thread(thread_id: str) -> None:
+        await app.state.checkpointer.adelete_thread(thread_id)
+
     return Runner(
         store=app.state.eval_store,
         stories=app.state.story_store,
@@ -102,6 +107,7 @@ def _runner(request: Request, user_id: str) -> Runner:
         send=workflow.send,
         instance_id=app.state.instance_id,
         user_id=user_id,
+        discard_thread=drop_thread,
     )
 
 
@@ -259,9 +265,9 @@ async def stop_run(
     run = await store.request_stop(user_id, eval_id)
     if run is None:
         return JSONResponse(status_code=404, content=_RUN_NOT_FOUND)
-    for turn in await turns.list_turns(user_id, run.thread_id):
+    for turn in await turns.list_turns(EVAL_USER_ID, run.thread_id):
         if turn.status == "running":
-            await turns.request_stop(user_id, turn.turn_id)
+            await turns.request_stop(EVAL_USER_ID, turn.turn_id)
     return _view(run, liveness)
 
 
@@ -357,3 +363,5 @@ async def _complete(
     except Exception as exc:
         logger.exception("evaluation run %s failed", run.eval_id)
         await runner.abandon(run, status="error", error=str(exc))
+    finally:
+        await runner.discard(run.story_id, run.thread_id)

@@ -76,14 +76,22 @@ def turn_config(
 
 
 def turn_context(
-    binding: ModelBinding, *, story_id: str, workflow_run_id: str = ""
+    binding: ModelBinding,
+    *,
+    story_id: str,
+    workflow_run_id: str = "",
+    owner_id: str = "",
 ) -> AgentContext:
     """Attribution for one chat turn.
 
     ``workflow_run_id`` is empty when the chat is the run. A caller that has
     one, such as an evaluation run, passes it so the turn's calls group with
-    the run's other turns.
+    the run's other turns. ``owner_id`` is the story's owner when the tools
+    write a story the logging user does not own.
     """
     return binding.context(
-        story_id=story_id, workflow=WORKFLOW, workflow_run_id=workflow_run_id
+        story_id=story_id,
+        workflow=WORKFLOW,
+        workflow_run_id=workflow_run_id,
+        owner_id=owner_id,
     )

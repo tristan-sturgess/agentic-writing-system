@@ -16,7 +16,11 @@ from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_config_store import SqlConfigStore
 from agentic_writing_system.stores.sql_secrets_store import SqlSecretsStore
 from agentic_writing_system.stores.sql_story_store import SqlStoryStore
-from agentic_writing_system.stores.users import LOCAL_USER_ID, SqlUserStore
+from agentic_writing_system.stores.users import (
+    EVAL_USER_ID,
+    LOCAL_USER_ID,
+    SqlUserStore,
+)
 
 
 @pytest.fixture
@@ -43,6 +47,7 @@ async def engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
 async def user_id(engine: AsyncEngine) -> str:
     store = SqlUserStore(engine)
     await store.ensure_user(LOCAL_USER_ID)
+    await store.ensure_user(EVAL_USER_ID)
     return LOCAL_USER_ID
 
 

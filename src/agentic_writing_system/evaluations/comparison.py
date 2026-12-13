@@ -97,7 +97,9 @@ class ComparedRun(BaseModel):
     judge_error: str = Field(
         description="Why a judge call failed. Empty when scores were returned."
     )
-    story_id: str = Field(description="The story this run created.")
+    story_id: str = Field(
+        description="The story created for this run. Removed when the run finishes."
+    )
     bible_before: dict[str, object] = Field(
         description="The bible before the first message."
     )

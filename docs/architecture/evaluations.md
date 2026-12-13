@@ -53,9 +53,9 @@ The suite grows toward ten fixtures, and that ten is a regression set rather tha
 
 A run is one execution of a named workflow version against one fixture version. The runner does not build the agent's prompt. It calls the workflow adapter registered for the fixture's `workflow`. This slice registers `chat`: the same agent the product uses, the same base prompt, the same tools, and the same recursion limit. The runner does not add an instruction of its own. A later workflow is another adapter, other fixtures, and, when prose exists, the `prose` target. No prose adapter is built here.
 
-It differs from a writing session in three ways. It creates a new story, owned by the launching user. An empty starting document is that story as `create` returns it. Any other starting document is one commit of that document, under the same rules as any commit, with source `eval` and the run's `workflow_run_id`, so the story's history shows where the fixture ended and the agent's turns began. The runner does not write framing the fixture left empty. It creates a new conversation thread on that story and sends the fixture's messages in order, one invoke at a time. It mints a `workflow_run_id` and passes it on every invoke.
+It differs from a writing session in three ways. It creates a new story owned by the evaluation user in [persistence.md](persistence.md). An empty starting document is that story as `create` returns it. Any other starting document is one commit of that document, under the same rules as any commit, with source `eval` and the run's `workflow_run_id`, so the story's history shows where the fixture ended and the agent's turns began. The runner does not write framing the fixture left empty. It creates a new conversation thread on that story and sends the fixture's messages in order, one invoke at a time. It mints a `workflow_run_id` and passes it on every invoke.
 
-The logging context on those invokes is the owner's `user_id`, the new story's `story_id`, `workflow` `chat`, `node_id` `chat`, the resolved `config_id`, and that `workflow_run_id`. The interactive chat still leaves the workflow run id empty, because there the agent is the run. The logging doc is why the eval caller mints one: the calls of a multi-turn run are grouped by it.
+The logging context on those invokes is the launching user's `user_id`, the new story's `story_id`, `workflow` `chat`, `node_id` `chat`, the resolved `config_id`, and that `workflow_run_id`. The story's owner on that context is the evaluation user, and the tools write the story as that owner. The call record stays on the launching user, so the calls stay in the writer's log. The interactive chat still leaves the workflow run id empty, because there the agent is the run. The logging doc is why the eval caller mints one: the calls of a multi-turn run are grouped by it.
 
 The model is the user's saved selection for the node, unless the launch names a config. Naming a config does not change the saved selection. The caller resolves that config the way the model-configuration doc resolves any node, and builds the agent from that binding. The prefix on the binding applies, as on any other call.
 
@@ -69,7 +69,7 @@ The model is the user's saved selection for the node, unless the launch names a 
 | `workflow`, `workflow_version` | The workflow and the version string it published. The arc chat's workflow name is `chat`. |
 | `base_prompt_hash` | SHA-256 of the base prompt's UTF-8 bytes, before the prefix. |
 | `config_id`, `model`, `temperature`, `max_tokens`, `reasoning_effort`, `prefix_hash` | The resolved binding. `prefix_hash` is SHA-256 of the prefix's UTF-8 bytes, and of the empty string when the config has no prefix. |
-| `story_id`, `thread_id` | The story and conversation created for the run. |
+| `story_id`, `thread_id` | The story and conversation created for the run. Both belong to the evaluation user. They are removed when the run finishes. |
 | `workflow_run_id` | The id passed to every invoke. The logging doc's grouping key. |
 | `bible_before`, `bible_after` | Copies of the story document. The commit history records changes, not whole documents, and a copy is simpler to compare and survives a history cap. |
 | `workflow_call_ids` | The model-call `call_id`s of this `workflow_run_id`. |
@@ -83,7 +83,7 @@ The model is the user's saved selection for the node, unless the launch names a 
 
 The version string is declared beside the base prompt. It changes when the base prompt or the tool behavior changes. The hash makes a prompt change visible when the string was not bumped. A tool change that forgets the bump is not something the hash can see. The string is the label a comparison uses.
 
-`bible_before` is the document once the fixture's starting state is in place, and before the first message. `bible_after` is the document when the last invoke returns, including when the run then ends in error or is cancelled. A later edit to the live story does not change the copies. The story and the thread stay, so the result can be opened. They are ordinary rows. Whether the story list separates a run's story from stories the user started by hand is decided when the screen for runs is designed in [ui.md](../ui.md). The comparison reads the copies.
+`bible_before` is the document once the fixture's starting state is in place, and before the first message. `bible_after` is the document when the last invoke returns, including when the run then ends in error or is cancelled. The comparison reads the copies. When the run reaches a terminal status, the runner deletes that story, its conversation, and its thread. A run that is still going keeps the story until then. The writer's story list does not include it, because the writer does not own it. Each run deletes only the story whose id it stored. A delete of any other id, including a story the writer started, is refused.
 
 Status is `success` when every message was sent and each invoke returned, `error` when an invoke raises, and `cancelled` when the operator stops the run. A stop uses the arc chat's cancel, at a superstep boundary. Commits that landed stay in the story and in `bible_after`. A run left `running` because the process died is shown as interrupted under the same instance rule as a call record. The stored status stays `running`.
 
@@ -288,4 +288,4 @@ Evaluations do not run in CI.
 
 ## What stays open
 
-The judge rubric, the scale, and the suite are the ones in this doc. Whether the story list separates a run's story from stories the user started by hand is decided when the screen for runs is designed in [ui.md](../ui.md).
+The judge rubric, the scale, and the suite are the ones in this doc.

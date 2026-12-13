@@ -27,7 +27,7 @@ The resolver is an adapter chosen when the service starts:
 
 The service refuses to start with the local resolver unless it is configured as a local install. A hosted deployment that forgot to configure authentication fails at startup rather than serving every request as the implicit user.
 
-Ownership is the persistence doc's rule: a story, a conversation, a config document, a fixture, and a run belong to one user, and a store call by another user does not return them. The API reports a resource the acting user does not own as `404`. For the acting user, it does not exist.
+Ownership is the persistence doc's rule: a story, a conversation, a config document, a fixture, and a run belong to one user, and a store call by another user does not return them. The API reports a resource the acting user does not own as `404`. For the acting user, it does not exist. An evaluation run's story belongs to the evaluation user in that doc. The local resolver never returns that user, so the story list and a story read do not include the run's story.
 
 ## The contract
 
@@ -316,7 +316,7 @@ These endpoints are planned. They are built with the evaluations.
 | --- | --- |
 | `GET /fixtures`, `GET /fixtures/{fixture_id}` | The acting user's fixtures and their versions. |
 | `PUT /fixtures/{fixture_id}` | `put_fixture`: a new fixture, or a new immutable version of one. |
-| `POST /runs` | Launches a run: the fixture id and version, the workflow, and optionally a writer `config_id`, `judge_config_ids`, and `probe_config_ids`. Creates the story and the conversation, writes the run row at `running`, and starts the run task. Returns the run id. Naming a config does not change the saved selection. |
+| `POST /runs` | Launches a run: the fixture id and version, the workflow, and optionally a writer `config_id`, `judge_config_ids`, and `probe_config_ids`. Creates the story and the conversation for the evaluation user, writes the run row at `running`, and starts the run task. Returns the run id. When the run finishes, that story and its thread are removed. Naming a config does not change the saved selection. |
 | `GET /runs`, `GET /runs/{eval_id}` | Runs, newest first, with the evaluations doc's filters. A `running` run carries `interrupted`. |
 | `POST /runs/{eval_id}/stop` | Stops the run: a stop on its current turn, and no further fixture message is sent. The run's status becomes `cancelled` when that turn has ended. |
 | `POST /runs/{eval_id}/scores` | A human score on a finished run. `add_score` with source `human`. |

@@ -1442,7 +1442,7 @@ export interface components {
             judge_error: string;
             /**
              * Story Id
-             * @description The story this run created.
+             * @description The story created for this run. Removed when the run finishes.
              */
             story_id: string;
             /**
@@ -4009,7 +4009,7 @@ export interface components {
             prefix_hash: string;
             /**
              * Story Id
-             * @description The story this run created.
+             * @description The story created for this run. Removed when the run finishes.
              */
             story_id: string;
             /**

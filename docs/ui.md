@@ -40,7 +40,7 @@ A view that turns out not to suit editing is kept as a view. Editing is then rea
 
 ## The story list
 
-Built. The story list is at `/`. It is where the writer starts a story and where a story is removed. The app's agent does neither, as [architecture/agents.md](architecture/agents.md) says. The list answers:
+Built. The story list is at `/`. It is where the writer starts a story and where a story is removed. The app's agent does neither, as [architecture/agents.md](architecture/agents.md) says. A story an evaluation run creates is not in this list. [architecture/evaluations.md](architecture/evaluations.md) says who owns it and when it is removed. The list answers:
 
 - Which stories are there, and when did each last change?
 - How is an empty story started?
@@ -238,7 +238,7 @@ The page lists the fixtures already loaded. An empty list says to load them with
 
 Each run shows its writer model, its status, the checks that failed, the presence questions that failed with the probe's reason, every judge score with its note, and the median and range when more than one judge model scored a dimension. A range wider than 1 is marked to read. The writer usage, the probe usage, and the judge usage are three lines. A cost the run could not price says so. **Refresh** reads the comparison again. A run that is still going says so, and **Stop** asks it to stop. One the API reports as interrupted says that.
 
-The story list does not hide a run's story. Whether it should is still open.
+The story list does not include a run's story. The run removes that story when it finishes. The comparison reads the copies the run stored.
 
 ## Screens that are planned
 
@@ -277,5 +277,4 @@ Logic that does not render has Vitest tests: laying out resolved spans, assignin
 How a screen is drawn is design work recorded in this doc and the view docs. It is not a question in [open-questions.md](open-questions.md). The widget each view is drawn with is chosen in the view's doc. The timeline is drawn with a grid, plain marks, and Mantine. The entities view is selects and lists. The graph is Cytoscape.js with the fcose layout. The owner judged the built views good enough for now. A built view can change once it has been used, and the change is made in its doc.
 
 - What the planned screens look like. Each is designed here or in its own doc before it is built. What each must do is fixed by the doc that requires it, in [Screens that are planned](#screens-that-are-planned), and designing the screen does not change that.
-- Whether the story list separates an evaluation run's story from the stories the writer started by hand. It is decided when the screen for runs is designed.
 - What each view doc lists under its own "What stays open".

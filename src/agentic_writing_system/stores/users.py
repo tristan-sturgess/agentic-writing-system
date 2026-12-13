@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from agentic_writing_system.stores.tables import users
 
 LOCAL_USER_ID = "local"
+# Stories an evaluation run creates. A request never acts as this user.
+EVAL_USER_ID = "eval"
 
 
 class SqlUserStore:

@@ -35,7 +35,11 @@ from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 from agentic_writing_system.stores.sql_secrets_store import SqlSecretsStore
 from agentic_writing_system.stores.sql_story_store import SqlStoryStore
 from agentic_writing_system.stores.sql_turn_store import SqlTurnStore
-from agentic_writing_system.stores.users import LOCAL_USER_ID, SqlUserStore
+from agentic_writing_system.stores.users import (
+    EVAL_USER_ID,
+    LOCAL_USER_ID,
+    SqlUserStore,
+)
 from agentic_writing_system.turns.buffer import TurnBuffers
 
 logger = logging.getLogger(__name__)
@@ -149,6 +153,7 @@ def create_app(
         call_log = SqlCallLogStore(app_settings.call_log_db_path)
         try:
             await SqlUserStore(engine).ensure_user(LOCAL_USER_ID)
+            await SqlUserStore(engine).ensure_user(EVAL_USER_ID)
             app.state.engine = engine
             app.state.secrets_engine = secrets_engine
             app.state.story_store = SqlStoryStore(engine)

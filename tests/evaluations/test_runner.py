@@ -18,7 +18,9 @@ from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_conversation_store import SqlConversationStore
 from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 from agentic_writing_system.stores.sql_story_store import SqlStoryStore
+from agentic_writing_system.stores.story_store import StoryNotFoundError
 from agentic_writing_system.stores.turn_store import Turn
+from agentic_writing_system.stores.users import EVAL_USER_ID
 
 
 def _binding() -> SimpleNamespace:
@@ -162,3 +164,56 @@ async def test_two_writer_configs_print_side_by_side(
     assert "writer/alpha" in text
     assert "writer/beta" in text
     assert "entity_named:Mara" in text
+
+
+@pytest.mark.asyncio
+async def test_cleanup_deletes_only_the_story_that_run_created(
+    engine: AsyncEngine, user_id: str, settings: Settings
+) -> None:
+    evals = SqlEvalStore(engine)
+    stories = SqlStoryStore(engine)
+    kept = await stories.create(user_id)
+    fixture = await evals.put_fixture(
+        user_id,
+        "named-cast",
+        FixtureDraft(
+            title="Named cast",
+            workflow="chat",
+            judge_targets=[],
+            messages=["Create Mara."],
+            expectations=[Expectation(entity_named="Mara")],
+        ),
+    )
+
+    async def send(**kwargs: object) -> Turn:
+        return _turn(story_id=str(kwargs["story_id"]))
+
+    call_log = SqlCallLogStore(settings.call_log_db_path)
+    try:
+        runner = Runner(
+            store=evals,
+            stories=stories,
+            conversations=SqlConversationStore(engine),
+            call_log=call_log,
+            bindings=_Bindings(),  # type: ignore[arg-type]
+            send=send,
+            instance_id="instance",
+            user_id=user_id,
+        )
+        await runner.discard(kept.story_id, "a-writer-thread")
+        first = await runner.begin(fixture)
+        second = await runner.begin(fixture)
+        finished = await runner.complete(first, fixture)
+        await runner.discard(first.story_id, first.thread_id)
+        await stories.load(EVAL_USER_ID, second.story_id)
+        with pytest.raises(StoryNotFoundError):
+            await stories.load(EVAL_USER_ID, first.story_id)
+        await runner.discard(second.story_id, second.thread_id)
+    finally:
+        await call_log.aclose()
+    assert finished.bible_after is not None
+    assert [row.story_id for row in await stories.list_stories(user_id)] == [
+        kept.story_id
+    ]
+    assert await stories.list_stories(EVAL_USER_ID) == []
+    await stories.load(user_id, kept.story_id)

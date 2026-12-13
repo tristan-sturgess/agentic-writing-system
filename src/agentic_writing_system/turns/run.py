@@ -70,6 +70,10 @@ class TurnRun:
     secrets: SecretsStore
     workflow_run_id: str = ""
     recursion_limit: int = RECURSION_LIMIT
+    # The story's owner when the tools write a story this user does not own.
+    owner_id: str = ""
+    # Whose API key an error message is scrubbed with. Empty uses ``user_id``.
+    key_user_id: str = ""
 
     async def run(self) -> None:
         """Stream the agent and finish the row. Cancellation is re-raised.
@@ -102,6 +106,7 @@ class TurnRun:
                 self.binding,
                 story_id=self.story_id,
                 workflow_run_id=self.workflow_run_id,
+                owner_id=self.owner_id,
             ),
             config=config,
             stream_mode=["messages", "updates"],
@@ -177,7 +182,7 @@ class TurnRun:
     async def _public_error(self, exc: Exception) -> str:
         text = exception_text(exc)
         try:
-            key = await self.secrets.get(self.user_id)
+            key = await self.secrets.get(self.key_user_id or self.user_id)
         except Exception:
             key = None
         if key:

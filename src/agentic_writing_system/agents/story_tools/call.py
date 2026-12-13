@@ -41,10 +41,11 @@ _SKIP_ID = frozenset({"runtime", "id"})
 
 
 def story_of(runtime: ToolRuntime[AgentContext, object]) -> tuple[str, str]:
-    """The story and the user from the agent context.
+    """The story and its owner from the agent context.
 
     A missing context, or a context with no story, is a programming error. The
-    model has no argument that could supply either.
+    model has no argument that could supply either. The owner is the context's
+    ``owner_id`` when one is set, and the logging user otherwise.
     """
     context = runtime.context
     if not isinstance(context, AgentContext):
@@ -53,7 +54,8 @@ def story_of(runtime: ToolRuntime[AgentContext, object]) -> tuple[str, str]:
     if context.story_id == "":
         msg = "story_id is required"
         raise RuntimeError(msg)
-    return context.user_id, context.story_id
+    owner = context.owner_id or context.user_id
+    return owner, context.story_id
 
 
 def error_result(

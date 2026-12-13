@@ -395,7 +395,9 @@ class Run(BaseModel):
             "SHA-256 of the prefix. The hash of an empty string when there is none."
         )
     )
-    story_id: str = Field(description="The story this run created.")
+    story_id: str = Field(
+        description="The story created for this run. Removed when the run finishes."
+    )
     thread_id: str = Field(description="The conversation the messages were sent on.")
     workflow_run_id: str = Field(
         description="The id on the writer calls. Probe and judge use their own."

@@ -1,12 +1,14 @@
 """Run one fixture version: the workflow, the checks, the probes, and the judge.
 
-The runner creates the story and the conversation. It does not add an
+The runner creates the story and the conversation for the evaluation user.
+When the run finishes it deletes that story and no other. It does not add an
 instruction of its own. A failed check does not change the run's status and
 does not stop a later message.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 from collections import defaultdict
@@ -41,8 +43,13 @@ from agentic_writing_system.evaluations.probe import ask_probe, probe_results
 from agentic_writing_system.evaluations.usage import writer_usage
 from agentic_writing_system.stores.conversation_store import ConversationStore
 from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
-from agentic_writing_system.stores.story_store import CommitSource, StoryStore
+from agentic_writing_system.stores.story_store import (
+    CommitSource,
+    StoryNotFoundError,
+    StoryStore,
+)
 from agentic_writing_system.stores.turn_store import Turn
+from agentic_writing_system.stores.users import EVAL_USER_ID
 from agentic_writing_system.story_bible.commit import import_changeset
 from agentic_writing_system.story_bible.document import document_from_stored
 from agentic_writing_system.story_bible.records import StoryDocument
@@ -50,6 +57,7 @@ from agentic_writing_system.story_bible.records import StoryDocument
 logger = logging.getLogger(__name__)
 
 SendMessage = Callable[..., Awaitable[Turn]]
+DiscardThread = Callable[[str], Awaitable[None]]
 
 
 def text_hash(value: str) -> str:
@@ -71,6 +79,7 @@ class Runner:
         send: SendMessage,
         instance_id: str,
         user_id: str,
+        discard_thread: DiscardThread | None = None,
     ) -> None:
         self._store = store
         self._stories = stories
@@ -80,6 +89,7 @@ class Runner:
         self._send = send
         self._instance_id = instance_id
         self._user_id = user_id
+        self._discard_thread = discard_thread
         self._snapshots: dict[int, StoryDocument] = {}
 
     async def run(
@@ -90,20 +100,33 @@ class Runner:
         judge_config_ids: list[str] | None = None,
         probe_config_ids: list[str] | None = None,
     ) -> Run:
-        """Execute the fixture and return the stored run, scores included."""
+        """Execute the fixture and return the stored run, scores included.
+
+        The story is removed after the run is stored, including when the run
+        ends in error or is cancelled.
+        """
         started = await self.begin(
             fixture,
             config_id=config_id,
             judge_config_ids=judge_config_ids,
             probe_config_ids=probe_config_ids,
         )
-        return await self.complete(
-            started,
-            fixture,
-            config_id=config_id,
-            judge_config_ids=judge_config_ids,
-            probe_config_ids=probe_config_ids,
-        )
+        try:
+            return await self.complete(
+                started,
+                fixture,
+                config_id=config_id,
+                judge_config_ids=judge_config_ids,
+                probe_config_ids=probe_config_ids,
+            )
+        except asyncio.CancelledError:
+            await self.abandon(started, status="cancelled", error="")
+            raise
+        except Exception as exc:
+            await self.abandon(started, status="error", error=str(exc))
+            raise
+        finally:
+            await self.discard(started.story_id, started.thread_id)
 
     async def begin(
         self,
@@ -129,10 +152,37 @@ class Runner:
             await self._judge_bindings(judge_config_ids)
         workflow_run_id = str(uuid4())
         story_id = await self._create_story(fixture, workflow_run_id)
-        conversation = await self._conversations.create(self._user_id, story_id)
-        bible_before = await self._load(story_id)
-        started = datetime.now(UTC)
-        run = Run(
+        conversation = await self._conversations.create(EVAL_USER_ID, story_id)
+        try:
+            bible_before = await self._load(story_id)
+            started = datetime.now(UTC)
+            run = self._running_run(
+                fixture,
+                writer,
+                story_id=story_id,
+                thread_id=conversation.conversation_id,
+                workflow_run_id=workflow_run_id,
+                bible_before=bible_before,
+                started=started,
+            )
+            await self._store.start_run(run)
+        except Exception:
+            await self.discard(story_id, conversation.conversation_id)
+            raise
+        return run
+
+    def _running_run(
+        self,
+        fixture: Fixture,
+        writer: ModelBinding,
+        *,
+        story_id: str,
+        thread_id: str,
+        workflow_run_id: str,
+        bible_before: StoryDocument,
+        started: datetime,
+    ) -> Run:
+        return Run(
             eval_id=str(uuid4()),
             user_id=self._user_id,
             status="running",
@@ -150,14 +200,12 @@ class Runner:
             reasoning_effort=writer.config.reasoning_effort or "",
             prefix_hash=text_hash(writer.config.system_prompt_prefix),
             story_id=story_id,
-            thread_id=conversation.conversation_id,
+            thread_id=thread_id,
             workflow_run_id=workflow_run_id,
             bible_before=bible_before,
             instance_id=self._instance_id,
             started_at=started,
         )
-        await self._store.start_run(run)
-        return run
 
     async def complete(
         self,
@@ -172,7 +220,7 @@ class Runner:
         status, error, checks = await self._messages(run, fixture, config_id)
         bible_after = await self._load(run.story_id)
         model_calls, tool_calls = await self._logged(run.workflow_run_id)
-        commits = await self._stories.history(self._user_id, run.story_id)
+        commits = await self._stories.history(EVAL_USER_ID, run.story_id)
         checks.extend(structural_checks(model_calls, tool_calls, commits, bible_after))
         summary = tool_summary(
             model_calls, tool_calls, message_count=len(fixture.messages)
@@ -403,14 +451,36 @@ class Runner:
             for config_id in config_ids
         ]
 
+    async def discard(self, story_id: str, thread_id: str) -> None:
+        """Remove one evaluation story. A story `eval` does not own stays.
+
+        The thread is removed only after that delete succeeds, so a wrong id
+        cannot drop a writer's checkpoint.
+        """
+        if story_id == "":
+            return
+        try:
+            await self._stories.delete(EVAL_USER_ID, story_id)
+        except StoryNotFoundError:
+            return
+        except Exception:
+            logger.exception("could not delete evaluation story %s", story_id)
+            return
+        if self._discard_thread is None or thread_id == "":
+            return
+        try:
+            await self._discard_thread(thread_id)
+        except Exception:
+            logger.exception("could not delete the thread %s", thread_id)
+
     async def _create_story(self, fixture: Fixture, workflow_run_id: str) -> str:
-        story = await self._stories.create(self._user_id)
+        story = await self._stories.create(EVAL_USER_ID)
         document = fixture.starting_document
         if document is not None:
             changeset = import_changeset(story.revision, document)
             if changeset:
                 await self._stories.save(
-                    self._user_id,
+                    EVAL_USER_ID,
                     story.story_id,
                     changeset,
                     CommitSource(source="eval", run_id=workflow_run_id),
@@ -418,7 +488,7 @@ class Runner:
         return story.story_id
 
     async def _load(self, story_id: str) -> StoryDocument:
-        stored = await self._stories.load(self._user_id, story_id)
+        stored = await self._stories.load(EVAL_USER_ID, story_id)
         return document_from_stored(stored)
 
     async def _logged(

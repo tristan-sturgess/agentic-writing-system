@@ -33,7 +33,11 @@ from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 from agentic_writing_system.stores.sql_secrets_store import SqlSecretsStore
 from agentic_writing_system.stores.sql_story_store import SqlStoryStore
 from agentic_writing_system.stores.sql_turn_store import SqlTurnStore
-from agentic_writing_system.stores.users import LOCAL_USER_ID, SqlUserStore
+from agentic_writing_system.stores.users import (
+    EVAL_USER_ID,
+    LOCAL_USER_ID,
+    SqlUserStore,
+)
 from agentic_writing_system.turns.buffer import TurnBuffers
 
 
@@ -72,6 +76,7 @@ async def run_fixture(
     turns: SqlTurnStore | None = None
     try:
         await SqlUserStore(engine).ensure_user(LOCAL_USER_ID)
+        await SqlUserStore(engine).ensure_user(EVAL_USER_ID)
         store = SqlEvalStore(engine)
         fixture = await store.get_fixture(LOCAL_USER_ID, fixture_id, version)
         if fixture is None:
@@ -99,6 +104,10 @@ async def run_fixture(
                 instance_id=instance_id,
                 user_id=LOCAL_USER_ID,
             )
+
+            async def drop_thread(thread_id: str) -> None:
+                await checkpointer.adelete_thread(thread_id)
+
             runner = Runner(
                 store=store,
                 stories=stories,
@@ -108,6 +117,7 @@ async def run_fixture(
                 send=workflow.send,
                 instance_id=instance_id,
                 user_id=LOCAL_USER_ID,
+                discard_thread=drop_thread,
             )
             for config_id in chosen:
                 run = await runner.run(

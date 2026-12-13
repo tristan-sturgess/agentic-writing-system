@@ -78,6 +78,9 @@ def test_a_launch_finishes_and_the_comparison_lines_it_up(
     client = scripted_client
     assert client.put("/api/key", json={"key": "sk-test"}).status_code == 200
     assert client.put("/api/fixtures/named-cast", json=_DRAFT).status_code == 200
+    writer = client.post("/api/stories")
+    assert writer.status_code == 201
+    writer_id = writer.json()["id"]
     launched = client.post(
         "/api/runs",
         json={"fixture_id": "named-cast", "fixture_version": 1, "workflow": "chat"},
@@ -85,6 +88,8 @@ def test_a_launch_finishes_and_the_comparison_lines_it_up(
     assert launched.status_code == 201
     eval_id = launched.json()["eval_id"]
     assert launched.json()["status"] == "running"
+    story_id = launched.json()["story_id"]
+    assert _story_ids(client) == [writer_id]
     finished = _wait(client, eval_id)
     assert finished["status"] == "success"
     assert finished["interrupted"] is False
@@ -118,6 +123,14 @@ def test_a_launch_finishes_and_the_comparison_lines_it_up(
     missing = client.post("/api/runs/no-such/stop")
     assert missing.status_code == 404
     assert missing.json() == {"detail": "Run not found"}
+    assert _story_ids(client) == [writer_id]
+    assert client.get(f"/api/stories/{story_id}").status_code == 404
+
+
+def _story_ids(client: TestClient) -> list[str]:
+    listed = client.get("/api/stories")
+    assert listed.status_code == 200
+    return [row["id"] for row in listed.json()]
 
 
 def _wait(client: TestClient, eval_id: str) -> dict[str, Any]:
