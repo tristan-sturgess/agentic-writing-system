@@ -31,10 +31,15 @@ from agentic_writing_system.stores.migrate import run_migrations
 from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_config_store import SqlConfigStore
 from agentic_writing_system.stores.sql_conversation_store import SqlConversationStore
+from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 from agentic_writing_system.stores.sql_secrets_store import SqlSecretsStore
 from agentic_writing_system.stores.sql_story_store import SqlStoryStore
 from agentic_writing_system.stores.sql_turn_store import SqlTurnStore
-from agentic_writing_system.stores.users import LOCAL_USER_ID, SqlUserStore
+from agentic_writing_system.stores.users import (
+    EVAL_USER_ID,
+    LOCAL_USER_ID,
+    SqlUserStore,
+)
 from agentic_writing_system.turns.buffer import TurnBuffers
 
 logger = logging.getLogger(__name__)
@@ -148,6 +153,7 @@ def create_app(
         call_log = SqlCallLogStore(app_settings.call_log_db_path)
         try:
             await SqlUserStore(engine).ensure_user(LOCAL_USER_ID)
+            await SqlUserStore(engine).ensure_user(EVAL_USER_ID)
             app.state.engine = engine
             app.state.secrets_engine = secrets_engine
             app.state.story_store = SqlStoryStore(engine)
@@ -155,6 +161,7 @@ def create_app(
             app.state.secrets_store = SqlSecretsStore(secrets_engine)
             app.state.conversation_store = SqlConversationStore(engine)
             app.state.turn_store = SqlTurnStore(engine)
+            app.state.eval_store = SqlEvalStore(engine)
             app.state.call_log = call_log
             app.state.instance_id = new_instance_id()
             app.state.bindings = _bindings(
@@ -215,6 +222,7 @@ def create_app(
     # Imported here so loading the API package does not cycle through the
     # story tools, which import the API schemas.
     from agentic_writing_system.api.chat import router as chat_router
+    from agentic_writing_system.api.evals import router as evals_router
 
     app.include_router(stories_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
@@ -222,5 +230,6 @@ def create_app(
     app.include_router(key_router, prefix="/api")
     app.include_router(models_router, prefix="/api")
     app.include_router(calls_router, prefix="/api")
+    app.include_router(evals_router, prefix="/api")
     app.router.routes.append(frontend_route(settings.frontend_dir))
     return app

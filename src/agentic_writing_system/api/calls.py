@@ -27,8 +27,9 @@ from agentic_writing_system.api.errors import STORE_BUSY, ErrorDetail
 from agentic_writing_system.api.users import current_user_id
 from agentic_writing_system.call_log.heartbeat import read_liveness
 from agentic_writing_system.call_log.records import CallLogFilters, ListCursor
-from agentic_writing_system.call_log.retention import cited_call_ids, delete_uncited
+from agentic_writing_system.call_log.retention import delete_uncited
 from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
+from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 
 router = APIRouter(prefix="/calls", tags=["calls"], responses=STORE_BUSY)
 
@@ -54,6 +55,10 @@ _BEFORE_UNREADABLE = "The before value cannot be read."
 
 def get_call_log(request: Request) -> SqlCallLogStore:
     return cast(SqlCallLogStore, request.app.state.call_log)
+
+
+def get_eval_store(request: Request) -> SqlEvalStore:
+    return cast(SqlEvalStore, request.app.state.eval_store)
 
 
 def encode_before(started_at: str, call_id: str) -> str:
@@ -258,12 +263,13 @@ async def get_call(
 async def delete_calls(
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[SqlCallLogStore, Depends(get_call_log)],
+    evals: Annotated[SqlEvalStore, Depends(get_eval_store)],
 ) -> CallsDeleted:
     """The acting user's uncited records. A live running call is kept."""
     liveness = await read_liveness(store)
     deleted = await delete_uncited(
         store,
-        cited=cited_call_ids(),
+        cited=await evals.cited_call_ids(user_id),
         user_id=user_id,
         live_instance_ids=liveness.live,
     )

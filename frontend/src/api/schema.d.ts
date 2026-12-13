@@ -569,6 +569,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fixtures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Fixtures */
+        get: operations["list_fixtures_api_fixtures_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fixtures/{fixture_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Fixture */
+        get: operations["get_fixture_api_fixtures__fixture_id__get"];
+        /** Put Fixture */
+        put: operations["put_fixture_api_fixtures__fixture_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["list_runs_api_runs_get"];
+        put?: never;
+        /** Launch Run */
+        post: operations["launch_run_api_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{eval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_runs__eval_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{eval_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Run */
+        post: operations["stop_run_api_runs__eval_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{eval_id}/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Human Score */
+        post: operations["add_human_score_api_runs__eval_id__scores_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fixtures/{fixture_id}/versions/{version}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare Fixture */
+        get: operations["compare_fixture_api_fixtures__fixture_id__versions__version__comparison_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1055,6 +1176,39 @@ export interface components {
             } | null;
         };
         /**
+         * Check
+         * @description One deterministic pass or fail. A check calls no model.
+         */
+        Check: {
+            /**
+             * Check Id
+             * @description Id of this check row.
+             */
+            check_id: string;
+            /**
+             * Name
+             * @description The check name, including the predicate's argument.
+             */
+            name: string;
+            /**
+             * After Message
+             * @description The message this check follows. Empty for a structural check.
+             */
+            after_message?: number | null;
+            /**
+             * Status
+             * @description pass or fail. A fail does not change the run status.
+             * @enum {string}
+             */
+            status: "pass" | "fail";
+            /**
+             * Detail
+             * @description Why it failed. Empty on a pass.
+             * @default
+             */
+            detail: string;
+        };
+        /**
          * CommitData
          * @description A commit a tool wrote. It follows that tool's result.
          */
@@ -1191,6 +1345,141 @@ export interface components {
              * @description Each create, in order: the kind, the minted id, and the ref the create carried.
              */
             created: components["schemas"]["CreatedRecord"][];
+        };
+        /**
+         * ComparedRun
+         * @description One run, as the comparison shows it.
+         */
+        ComparedRun: {
+            /**
+             * Eval Id
+             * @description Id of this run.
+             */
+            eval_id: string;
+            /**
+             * Status
+             * @description running, success, error, or cancelled.
+             */
+            status: string;
+            /**
+             * Interrupted
+             * @description True when status is running and this run's process has no heartbeat in the last 90 seconds. Derived on read.
+             * @default false
+             */
+            interrupted: boolean;
+            /**
+             * Workflow Version
+             * @description The workflow version declared beside the base prompt.
+             */
+            workflow_version: string;
+            /**
+             * Base Prompt Hash
+             * @description SHA-256 of the base prompt.
+             */
+            base_prompt_hash: string;
+            /**
+             * Config Id
+             * @description The writer config.
+             */
+            config_id: string;
+            /**
+             * Model
+             * @description The writer model id.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description The writer temperature. Empty means the provider default.
+             */
+            temperature: number | null;
+            /**
+             * Max Tokens
+             * @description The writer output cap. Empty means no cap.
+             */
+            max_tokens: number | null;
+            /**
+             * Reasoning Effort
+             * @description The writer reasoning effort. Empty means none was sent.
+             */
+            reasoning_effort: string;
+            /**
+             * Prefix Hash
+             * @description SHA-256 of the prefix.
+             */
+            prefix_hash: string;
+            /**
+             * Checks
+             * @description Deterministic checks.
+             */
+            checks: components["schemas"]["Check"][];
+            /**
+             * Probes
+             * @description Presence answers.
+             */
+            probes: components["schemas"]["ProbeResult"][];
+            /** @description Tool counts. Not a score. */
+            tool_summary: components["schemas"]["ToolSummary"] | null;
+            /**
+             * Scores
+             * @description Each judge's scores, and any human scores.
+             */
+            scores: components["schemas"]["Score"][];
+            /**
+             * Spreads
+             * @description Median and range, when more than one judge model scored a dimension.
+             */
+            spreads: components["schemas"]["DimensionSpread"][];
+            /** @description Writer usage. Probe and judge are not in it. */
+            usage: components["schemas"]["Usage"] | null;
+            /** @description The probe calls' tokens and cost, on their own line. */
+            probe_usage?: components["schemas"]["UsageStep"] | null;
+            /** @description The judge calls' tokens and cost, on their own line. */
+            judge_usage?: components["schemas"]["UsageStep"] | null;
+            /**
+             * Judge Error
+             * @description Why a judge call failed. Empty when scores were returned.
+             */
+            judge_error: string;
+            /**
+             * Story Id
+             * @description The story created for this run. Removed when the run finishes.
+             */
+            story_id: string;
+            /**
+             * Bible Before
+             * @description The bible before the first message.
+             */
+            bible_before: {
+                [key: string]: unknown;
+            };
+            /**
+             * Bible After
+             * @description The bible after the last message that was sent.
+             */
+            bible_after: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * Comparison
+         * @description The runs of one fixture version, newest first.
+         */
+        Comparison: {
+            /**
+             * Fixture Id
+             * @description The fixture these runs share.
+             */
+            fixture_id: string;
+            /**
+             * Fixture Version
+             * @description The fixture version these runs share.
+             */
+            fixture_version: number;
+            /**
+             * Runs
+             * @description The runs of this version, newest first.
+             */
+            runs?: components["schemas"]["ComparedRun"][];
         };
         /**
          * ConfigDocument
@@ -1622,6 +1911,47 @@ export interface components {
             revision?: number | null;
         };
         /**
+         * DimensionSpread
+         * @description The median and range of one dimension across the judge models of one run.
+         */
+        DimensionSpread: {
+            /**
+             * Target
+             * @description bible, arc, or prose.
+             */
+            target: string;
+            /**
+             * Dimension
+             * @description The dimension the models scored.
+             */
+            dimension: string;
+            /**
+             * Rubric Version
+             * @description The rubric version the scores share.
+             */
+            rubric_version: string;
+            /**
+             * Median
+             * @description The median of the models' scores. Not stored on the run.
+             */
+            median: number;
+            /**
+             * Low
+             * @description The lowest score.
+             */
+            low: number;
+            /**
+             * High
+             * @description The highest score.
+             */
+            high: number;
+            /**
+             * Spread
+             * @description True when high minus low is wider than 1. A spread to read, not a winner.
+             */
+            spread: boolean;
+        };
+        /**
          * DoneData
          * @description The turn finished. The payload is empty.
          */
@@ -2038,6 +2368,196 @@ export interface components {
             revision: number;
         };
         /**
+         * Expectation
+         * @description One deterministic predicate, optionally after one message.
+         *
+         *     Exactly one predicate is set. ``property_containing`` also names the
+         *     entity the property belongs to.
+         */
+        Expectation: {
+            /**
+             * After Message
+             * @description The 1-based message this predicate follows. Empty means the last.
+             */
+            after_message?: number | null;
+            /**
+             * Entity Named
+             * @description A normalized entity name that must exist.
+             */
+            entity_named?: string | null;
+            /**
+             * Min Entities
+             * @description The least number of entities.
+             */
+            min_entities?: number | null;
+            /**
+             * Min Assertions
+             * @description The least number of assertions.
+             */
+            min_assertions?: number | null;
+            /**
+             * Min Events
+             * @description The least number of events.
+             */
+            min_events?: number | null;
+            /**
+             * Min Arcs
+             * @description The least number of arcs.
+             */
+            min_arcs?: number | null;
+            /**
+             * Assertion Linking
+             * @description Entity names one assertion must include, after normalization.
+             */
+            assertion_linking?: string[] | null;
+            /**
+             * Property Entity
+             * @description The entity that owns the property, with property_containing.
+             */
+            property_entity?: string | null;
+            /**
+             * Property Containing
+             * @description A phrase the property's statement must contain, after normalization.
+             */
+            property_containing?: string | null;
+            /**
+             * Event Titled
+             * @description A normalized event title that must exist.
+             */
+            event_titled?: string | null;
+            /**
+             * Arc Titled
+             * @description A normalized arc title that must exist.
+             */
+            arc_titled?: string | null;
+        };
+        /**
+         * Fixture
+         * @description One immutable version of a task.
+         */
+        Fixture: {
+            /**
+             * Fixture Id
+             * @description Stable id. The file name, without .json.
+             */
+            fixture_id: string;
+            /**
+             * Version
+             * @description The immutable version. A changed task is a new one.
+             */
+            version: number;
+            /**
+             * User Id
+             * @description The user who owns this version.
+             */
+            user_id: string;
+            /**
+             * Title
+             * @description A short name for the task.
+             */
+            title: string;
+            /**
+             * Note
+             * @description Why this task is in the suite.
+             * @default
+             */
+            note: string;
+            /**
+             * Workflow
+             * @description The workflow adapter. chat is the one this slice runs.
+             */
+            workflow: string;
+            /**
+             * Judge Targets
+             * @description Which rubrics run. The first suite names bible only.
+             */
+            judge_targets?: ("arc" | "bible" | "prose")[];
+            /** @description The bible the run starts from. Empty means a new empty story. */
+            starting_document?: components["schemas"]["StoryDocument"] | null;
+            /**
+             * Messages
+             * @description The user messages, in order.
+             */
+            messages: string[];
+            /**
+             * Expectations
+             * @description Deterministic predicates. They call no model.
+             */
+            expectations?: components["schemas"]["Expectation"][];
+            /**
+             * Probes
+             * @description Presence questions. Empty means no probe.
+             */
+            probes?: components["schemas"]["ProbeQuestion"][];
+        };
+        /**
+         * FixtureDraft
+         * @description The body of a new fixture version. The store assigns the version.
+         */
+        FixtureDraft: {
+            /**
+             * Title
+             * @description A short name for the task.
+             */
+            title: string;
+            /**
+             * Note
+             * @description Why this task is in the suite.
+             * @default
+             */
+            note: string;
+            /**
+             * Workflow
+             * @description The workflow adapter. chat is the one this slice runs.
+             * @default chat
+             */
+            workflow: string;
+            /**
+             * Judge Targets
+             * @description Which rubrics run. The first suite names bible only.
+             */
+            judge_targets?: ("arc" | "bible" | "prose")[];
+            /** @description The bible the run starts from. Empty means a new empty story. */
+            starting_document?: components["schemas"]["StoryDocument"] | null;
+            /**
+             * Messages
+             * @description The user messages, in order.
+             */
+            messages: string[];
+            /**
+             * Expectations
+             * @description Deterministic predicates. They call no model.
+             */
+            expectations?: components["schemas"]["Expectation"][];
+            /**
+             * Probes
+             * @description Presence questions. Empty means no probe.
+             */
+            probes?: components["schemas"]["ProbeQuestion"][];
+        };
+        /**
+         * FixtureList
+         * @description Every version the acting user owns.
+         */
+        FixtureList: {
+            /**
+             * Fixtures
+             * @description Every version the acting user owns.
+             */
+            fixtures: components["schemas"]["Fixture"][];
+        };
+        /**
+         * FixtureVersions
+         * @description Every version of one fixture, newest first.
+         */
+        FixtureVersions: {
+            /**
+             * Versions
+             * @description Every version of one fixture, newest first.
+             */
+            versions: components["schemas"]["Fixture"][];
+        };
+        /**
          * Framing
          * @description The framing fields, the story's revision, and a count per kind.
          */
@@ -2084,6 +2604,47 @@ export interface components {
             unit_ids: string[];
             /** @description How many records of each kind. */
             counts: components["schemas"]["KindCounts"];
+        };
+        /**
+         * HumanScore
+         * @description A person's score on one dimension of a finished run.
+         */
+        HumanScore: {
+            /**
+             * Target
+             * @description bible, arc, or prose.
+             * @default bible
+             * @enum {string}
+             */
+            target: "arc" | "bible" | "prose";
+            /**
+             * Dimension
+             * @description The dimension this score is for.
+             */
+            dimension: string;
+            /**
+             * Rubric Id
+             * @description Which rubric.
+             * @default bible
+             */
+            rubric_id: string;
+            /**
+             * Rubric Version
+             * @description The rubric version.
+             * @default 1
+             */
+            rubric_version: string;
+            /**
+             * Value
+             * @description 1 to 5. Empty when the person declined.
+             */
+            value?: number | null;
+            /**
+             * Note
+             * @description Why. A human score may leave it empty.
+             * @default
+             */
+            note: string;
         };
         /**
          * InForce
@@ -2220,6 +2781,43 @@ export interface components {
              * @description How many Arcs the story holds.
              */
             arc: number;
+        };
+        /**
+         * LaunchRun
+         * @description What a launch names. A config id does not change the saved selection.
+         */
+        LaunchRun: {
+            /**
+             * Fixture Id
+             * @description The fixture to run.
+             */
+            fixture_id: string;
+            /**
+             * Fixture Version
+             * @description The fixture version to run.
+             */
+            fixture_version: number;
+            /**
+             * Workflow
+             * @description Must be the fixture's workflow.
+             * @default chat
+             */
+            workflow: string;
+            /**
+             * Config Id
+             * @description Writer config. Empty uses the saved selection, which is not changed.
+             */
+            config_id?: string | null;
+            /**
+             * Judge Config Ids
+             * @description Judge configs. Empty uses the saved selection. Each writes its own scores.
+             */
+            judge_config_ids?: string[];
+            /**
+             * Probe Config Ids
+             * @description Probe configs. Empty uses the saved selection. Each answers on its own.
+             */
+            probe_config_ids?: string[];
         };
         /**
          * LoggedToolCallView
@@ -2880,6 +3478,107 @@ export interface components {
              */
             span_index: number;
         };
+        /**
+         * PriceEntry
+         * @description USD per million tokens for one model, on the day the runner read it.
+         */
+        PriceEntry: {
+            /**
+             * Model
+             * @description The model id this price is for.
+             */
+            model: string;
+            /**
+             * Input Per Million
+             * @description USD per million input tokens.
+             */
+            input_per_million?: number | null;
+            /**
+             * Output Per Million
+             * @description USD per million output tokens.
+             */
+            output_per_million?: number | null;
+            /**
+             * Cached Input Per Million
+             * @description USD per million cached input tokens.
+             */
+            cached_input_per_million?: number | null;
+            /**
+             * As Of
+             * @description When the runner read this price.
+             * @default
+             */
+            as_of: string;
+        };
+        /**
+         * ProbeQuestion
+         * @description A presence question. The probe answers it from an extract, not the bible.
+         */
+        ProbeQuestion: {
+            /**
+             * Name
+             * @description The name results line up on.
+             */
+            name: string;
+            /**
+             * Question
+             * @description The question, answered from the extract.
+             */
+            question: string;
+            /**
+             * After Message
+             * @description The 1-based message this question follows. Empty means the last.
+             */
+            after_message?: number | null;
+        };
+        /**
+         * ProbeResult
+         * @description One presence answer. Stored beside the checks, not inside them.
+         */
+        ProbeResult: {
+            /**
+             * Probe Id
+             * @description Id of this probe result.
+             */
+            probe_id: string;
+            /**
+             * Name
+             * @description The question name results line up on.
+             */
+            name: string;
+            /**
+             * After Message
+             * @description The message this question follows. Empty means the last.
+             */
+            after_message?: number | null;
+            /**
+             * Status
+             * @description pass or fail. A probe calls a model, so it is not a check.
+             * @enum {string}
+             */
+            status: "pass" | "fail";
+            /**
+             * Detail
+             * @description The reason, naming a line of the extract.
+             * @default
+             */
+            detail: string;
+            /**
+             * Config Id
+             * @description The probe config that answered.
+             */
+            config_id: string;
+            /**
+             * Model
+             * @description The model id that answered.
+             */
+            model: string;
+            /**
+             * Call Ids
+             * @description The probe's model calls. They join the cited set.
+             */
+            call_ids?: string[];
+        };
         /** Problem */
         Problem: {
             /**
@@ -3214,6 +3913,195 @@ export interface components {
             run_id?: string | null;
         };
         /**
+         * RunList
+         * @description Runs, newest first.
+         */
+        RunList: {
+            /**
+             * Runs
+             * @description Runs, newest first.
+             */
+            runs: components["schemas"]["RunView"][];
+        };
+        /**
+         * RunView
+         * @description A run plus whether its process is gone.
+         */
+        RunView: {
+            /**
+             * Eval Id
+             * @description Id of this run.
+             */
+            eval_id: string;
+            /**
+             * User Id
+             * @description The user who launched the run.
+             */
+            user_id: string;
+            /**
+             * Status
+             * @description running, success, error, or cancelled.
+             * @enum {string}
+             */
+            status: "running" | "success" | "error" | "cancelled";
+            /**
+             * Fixture Id
+             * @description The fixture this run executed.
+             */
+            fixture_id: string;
+            /**
+             * Fixture Version
+             * @description The fixture version this run executed.
+             */
+            fixture_version: number;
+            /**
+             * Fixture Messages
+             * @description The messages, copied from the fixture version.
+             */
+            fixture_messages: string[];
+            /** @description The bible the run started from, copied from the fixture. */
+            starting_document?: components["schemas"]["StoryDocument"] | null;
+            /**
+             * Workflow
+             * @description The workflow adapter. chat for this slice.
+             */
+            workflow: string;
+            /**
+             * Workflow Version
+             * @description The workflow version declared beside the base prompt.
+             */
+            workflow_version: string;
+            /**
+             * Base Prompt Hash
+             * @description SHA-256 of the base prompt.
+             */
+            base_prompt_hash: string;
+            /**
+             * Config Id
+             * @description The writer config. Naming one does not change the saved selection.
+             */
+            config_id: string;
+            /**
+             * Model
+             * @description The writer model id.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description The writer temperature. Empty means the provider default.
+             */
+            temperature?: number | null;
+            /**
+             * Max Tokens
+             * @description The writer output cap. Empty means no cap.
+             */
+            max_tokens?: number | null;
+            /**
+             * Reasoning Effort
+             * @description The writer reasoning effort. Empty means none was sent.
+             * @default
+             */
+            reasoning_effort: string;
+            /**
+             * Prefix Hash
+             * @description SHA-256 of the prefix. The hash of an empty string when there is none.
+             */
+            prefix_hash: string;
+            /**
+             * Story Id
+             * @description The story created for this run. Removed when the run finishes.
+             */
+            story_id: string;
+            /**
+             * Thread Id
+             * @description The conversation the messages were sent on.
+             */
+            thread_id: string;
+            /**
+             * Workflow Run Id
+             * @description The id on the writer calls. Probe and judge use their own.
+             */
+            workflow_run_id: string;
+            /** @description The bible before the first message. */
+            bible_before: components["schemas"]["StoryDocument"];
+            /** @description The bible after the last message that was sent. */
+            bible_after?: components["schemas"]["StoryDocument"] | null;
+            /**
+             * Workflow Call Ids
+             * @description The writer run's model-call ids.
+             */
+            workflow_call_ids?: string[];
+            /** @description Writer usage. Probe and judge are not in it. */
+            usage?: components["schemas"]["Usage"] | null;
+            /**
+             * Price Snapshot
+             * @description Prices read for this run. Empty when none were available.
+             */
+            price_snapshot?: components["schemas"]["PriceEntry"][];
+            /** @description Tool counts. Not a score, and not a failing check. */
+            tool_summary?: components["schemas"]["ToolSummary"] | null;
+            /**
+             * Checks
+             * @description Deterministic checks. A check calls no model.
+             */
+            checks?: components["schemas"]["Check"][];
+            /**
+             * Probes
+             * @description Presence answers, stored beside the checks.
+             */
+            probes?: components["schemas"]["ProbeResult"][];
+            /**
+             * Scores
+             * @description Judge and human scores. No stored aggregate.
+             */
+            scores?: components["schemas"]["Score"][];
+            /**
+             * Instance Id
+             * @description The process that started the run.
+             */
+            instance_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             * @description When the run row was written.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the status left running.
+             */
+            finished_at?: string | null;
+            /**
+             * Duration Ms
+             * @description How long the run took, once it finished.
+             */
+            duration_ms?: number | null;
+            /**
+             * Error
+             * @description The exception text when status is error.
+             * @default
+             */
+            error: string;
+            /**
+             * Judge Error
+             * @description Why a judge call failed. Empty when the judge returned scores.
+             * @default
+             */
+            judge_error: string;
+            /**
+             * Stop Requested
+             * @description Stop was asked. Cancelled is written when the turn ends.
+             * @default false
+             */
+            stop_requested: boolean;
+            /**
+             * Interrupted
+             * @description True when status is running and this run's process has no heartbeat in the last 90 seconds. Derived on read.
+             * @default false
+             */
+            interrupted: boolean;
+        };
+        /**
          * RunningTurn
          * @description A turn is already running, so this one was not started.
          */
@@ -3260,6 +4148,72 @@ export interface components {
              * @description One entry per rejected value. An entry does not echo the request.
              */
             detail: components["schemas"]["SchemaError"][];
+        };
+        /**
+         * Score
+         * @description One dimension of one judge, or a person's score on that dimension.
+         */
+        Score: {
+            /**
+             * Score Id
+             * @description Id of this score row.
+             */
+            score_id: string;
+            /**
+             * Target
+             * @description bible, arc, or prose. The first suite scores bible.
+             * @enum {string}
+             */
+            target: "arc" | "bible" | "prose";
+            /**
+             * Subject
+             * @description The record the score is about. Empty for the whole bible.
+             * @default
+             */
+            subject: string;
+            /**
+             * Dimension
+             * @description One rubric dimension. Scores are not averaged.
+             */
+            dimension: string;
+            /**
+             * Rubric Id
+             * @description Which rubric. bible for the first suite.
+             */
+            rubric_id: string;
+            /**
+             * Rubric Version
+             * @description The rubric version, so a changed rubric does not mix.
+             */
+            rubric_version: string;
+            /**
+             * Value
+             * @description 1 to 5. Empty only when a person declined.
+             */
+            value?: number | null;
+            /**
+             * Source
+             * @description judge or human.
+             * @enum {string}
+             */
+            source: "judge" | "human";
+            /**
+             * Note
+             * @description The reason, naming a feature of the artifact.
+             * @default
+             */
+            note: string;
+            /**
+             * Judge Call Ids
+             * @description The judge's model calls. Empty for a human score.
+             */
+            judge_call_ids?: string[];
+            /**
+             * Judge Model
+             * @description The model that wrote the score. Empty for a human score.
+             * @default
+             */
+            judge_model: string;
         };
         /** SetStoryWrite */
         SetStoryWrite: {
@@ -3969,6 +4923,30 @@ export interface components {
         };
         /** @enum {string} */
         ToolStatus: "success" | "error";
+        /**
+         * ToolSummary
+         * @description Counts from the tool records. Not a score, and not a failing check.
+         */
+        ToolSummary: {
+            /**
+             * Tool Calls
+             * @description How many tool calls the run made.
+             * @default 0
+             */
+            tool_calls: number;
+            /**
+             * Errors
+             * @description How many tool results were errors, including ones later corrected.
+             * @default 0
+             */
+            errors: number;
+            /**
+             * Messages Without Tool Calls
+             * @description Fixture messages whose turn made no tool call.
+             * @default 0
+             */
+            messages_without_tool_calls: number;
+        };
         TranscriptItem: components["schemas"]["UserItem"] | components["schemas"]["AssistantItem"] | components["schemas"]["ToolCallItem"] | components["schemas"]["ToolResultItem"] | components["schemas"]["CommitItem"];
         /**
          * TurnStarted
@@ -4264,6 +5242,71 @@ export interface components {
             fields: components["schemas"]["NarrativeUnitPatch"];
         };
         UpdateWrite: components["schemas"]["UpdateEntity"] | components["schemas"]["UpdateProperty"] | components["schemas"]["UpdateAssertion"] | components["schemas"]["UpdateEvent"] | components["schemas"]["UpdateUnit"] | components["schemas"]["UpdateArc"];
+        /**
+         * Usage
+         * @description The writer run's usage. Probe and judge calls are not steps of it.
+         */
+        Usage: {
+            /**
+             * Steps
+             * @description One step per node in the writer run.
+             */
+            steps?: components["schemas"]["UsageStep"][];
+            /** @description The writer run's tokens and cost. Probe and judge are not in it. */
+            total: components["schemas"]["UsageStep"];
+        };
+        /**
+         * UsageStep
+         * @description Token sums and cost for one node, or for the writer total.
+         */
+        UsageStep: {
+            /**
+             * Node Id
+             * @description The node, or total for the sum.
+             */
+            node_id: string;
+            /**
+             * Call Count
+             * @description How many model calls this step counts.
+             * @default 0
+             */
+            call_count: number;
+            /**
+             * Input Tokens
+             * @description Input tokens. Empty when unknown.
+             */
+            input_tokens?: number | null;
+            /**
+             * Output Tokens
+             * @description Output tokens. Empty when unknown.
+             */
+            output_tokens?: number | null;
+            /**
+             * Reasoning Tokens
+             * @description Reasoning tokens, counted inside output when the provider does.
+             */
+            reasoning_tokens?: number | null;
+            /**
+             * Cached Input Tokens
+             * @description Cached input tokens. Empty when unknown.
+             */
+            cached_input_tokens?: number | null;
+            /**
+             * Total Tokens
+             * @description Total tokens. Empty when unknown.
+             */
+            total_tokens?: number | null;
+            /**
+             * Duration Ms
+             * @description Sum of the calls' durations.
+             */
+            duration_ms?: number | null;
+            /**
+             * Cost Usd
+             * @description USD from the price snapshot. Empty when the model was not priced.
+             */
+            cost_usd?: number | null;
+        };
         /**
          * UserItem
          * @description What the writer typed, without the note about what they have open.
@@ -6060,6 +7103,425 @@ export interface operations {
                 };
             };
             /** @description No such call for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_fixtures_api_fixtures_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureList"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_fixture_api_fixtures__fixture_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The fixture id. */
+                fixture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureVersions"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    put_fixture_api_fixtures__fixture_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The fixture id. */
+                fixture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixtureDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureVersions"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_runs_api_runs_get: {
+        parameters: {
+            query?: {
+                /** @description Only runs of this fixture. */
+                fixture_id?: string | null;
+                /** @description Only runs of this fixture version. */
+                fixture_version?: number | null;
+                /** @description Only runs of this workflow version. */
+                workflow_version?: string | null;
+                /** @description Only runs of this writer model. */
+                model?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunList"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    launch_run_api_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchRun"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The launch was refused. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_run_api_runs__eval_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run id. */
+                eval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    stop_run_api_runs__eval_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run id. */
+                eval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    add_human_score_api_runs__eval_id__scores_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run id. */
+                eval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HumanScore"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The run has not finished. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    compare_fixture_api_fixtures__fixture_id__versions__version__comparison_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The fixture id. */
+                fixture_id: string;
+                /** @description The fixture version. */
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
             404: {
                 headers: {
                     [name: string]: unknown;

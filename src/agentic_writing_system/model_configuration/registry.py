@@ -32,8 +32,17 @@ NODES: tuple[Node, ...] = (
     Node(
         node_id="judge",
         label="Evaluation judge",
-        description=("Scores an evaluation run's arcs and Story Bible construction."),
+        description=(
+            "Scores the judge targets a fixture names. The first fixtures "
+            "ask it to score Story Bible construction."
+        ),
         default_config_id="judgment",
+    ),
+    Node(
+        node_id="probe",
+        label="Presence probe",
+        description=("Answers present or absent about an extract of a Story Bible."),
+        default_config_id="structure",
     ),
 )
 

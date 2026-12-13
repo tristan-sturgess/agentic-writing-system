@@ -9,6 +9,7 @@ import { RecordsView } from './pages/RecordsView'
 import { StoryListPage } from './pages/StoryListPage'
 import { OpenRecords, StoryLayout } from './pages/StoryLayout'
 import { CallsPage } from './calls/CallsPage'
+import { EvaluationsPage } from './evaluations/EvaluationsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TimelineView } from './timeline/TimelineView'
 
@@ -18,6 +19,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <StoryListPage /> },
       { path: 'calls', element: <CallsPage /> },
+      { path: 'evaluations', element: <EvaluationsPage /> },
       { path: 'settings', element: <SettingsPage /> },
       {
         path: 'stories/:storyId',
@@ -50,6 +52,9 @@ function Shell() {
             Agentic Writing System
           </Anchor>
           <Group gap="md">
+            <Anchor component={Link} to="/evaluations" fw={500} c="inherit" underline="hover">
+              Evaluations
+            </Anchor>
             <Anchor component={Link} to="/calls" fw={500} c="inherit" underline="hover">
               Calls
             </Anchor>

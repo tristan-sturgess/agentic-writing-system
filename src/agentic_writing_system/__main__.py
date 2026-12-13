@@ -1,4 +1,4 @@
-"""CLI entry: the local server, the OpenAPI document, one model call, and chat."""
+"""CLI entry: the server, the OpenAPI document, one model call, chat, and evals."""
 
 from __future__ import annotations
 
@@ -49,6 +49,7 @@ from agentic_writing_system.call_log.records import (
     ToolCallRecord,
 )
 from agentic_writing_system.call_log.store import CallLogStore
+from agentic_writing_system.evaluations.command import load_fixtures, run_fixture
 from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.checkpointer import open_checkpointer
 from agentic_writing_system.stores.engine import create_app_engine, create_sqlite_engine
@@ -100,6 +101,23 @@ def main(
         action="store_true",
         help="Start a new conversation instead of continuing the latest one",
     )
+    evaluate = sub.add_parser("eval", help="Load fixtures or run one and print it")
+    eval_sub = evaluate.add_subparsers(dest="eval_command", required=True)
+    eval_sub.add_parser("load", help="Load samples/evals into the application database")
+    eval_run = eval_sub.add_parser("run", help="Run a fixture and print the comparison")
+    eval_run.add_argument("fixture_id")
+    eval_run.add_argument("--version", type=int, default=None)
+    eval_run.add_argument(
+        "--config",
+        action="append",
+        default=[],
+        help=(
+            "Writer config id. Repeat for one run per config. "
+            "Omitted uses the saved chat selection."
+        ),
+    )
+    eval_run.add_argument("--judge-config", action="append", default=[])
+    eval_run.add_argument("--probe-config", action="append", default=[])
     args = parser.parse_args(argv)
     settings = replace(Settings.from_env(), install="local")
     if args.command == "serve":
@@ -160,6 +178,28 @@ def main(
             raise SystemExit(1) from None
         if code != 0:
             raise SystemExit(code)
+    elif args.command == "eval":
+        try:
+            if args.eval_command == "load":
+                text = asyncio.run(load_fixtures(settings))
+            else:
+                text = asyncio.run(
+                    run_fixture(
+                        settings,
+                        fixture_id=args.fixture_id,
+                        version=args.version,
+                        config_ids=args.config,
+                        judge_config_ids=args.judge_config,
+                        probe_config_ids=args.probe_config,
+                        chat_model_factory=chat_model_factory,
+                    )
+                )
+        except MissingApiKeyError:
+            _emit(_KEY_MESSAGE)
+            raise SystemExit(1) from None
+        _emit(text)
+        if text.startswith("No fixture"):
+            raise SystemExit(1)
 
 
 async def _run_call(

@@ -49,6 +49,7 @@ from agentic_writing_system.stores.story_store import (
     StoryNotFoundError,
     StoryRow,
 )
+from agentic_writing_system.stores.users import EVAL_USER_ID
 from agentic_writing_system.story_bible.commit import Committed, commit
 from agentic_writing_system.story_bible.document import document_from_stored
 from agentic_writing_system.story_bible.records import (
@@ -307,6 +308,45 @@ def _property_names(schema: object, found: set[str]) -> None:
         if isinstance(defs, dict):
             for value in defs.values():
                 _property_names(value, found)
+
+
+async def test_a_tool_writes_the_evaluation_story_and_the_call_stays_with_the_writer(
+    config_store: SqlConfigStore,
+    secrets_store: SqlSecretsStore,
+    user_id: str,
+    story_store: SqlStoryStore,
+    call_log_store: SqlCallLogStore,
+) -> None:
+    story_id = (await story_store.create(EVAL_USER_ID)).story_id
+    binding, _model = await _binding(
+        config_store,
+        secrets_store,
+        user_id,
+        call_log_store,
+        [
+            _call(
+                "create_entity",
+                {"name": "Mara", "notes": "a cartographer"},
+                "call-mara",
+            ),
+            _done(),
+        ],
+    )
+    await _agent(binding, story_store).ainvoke(
+        {"messages": [HumanMessage(content="go")]},
+        context=binding.context(
+            story_id=story_id, workflow="planning", owner_id=EVAL_USER_ID
+        ),
+        config=_config("run-owner", "thread-owner"),
+    )
+    document = document_from_stored(await story_store.load(EVAL_USER_ID, story_id))
+    assert [entity.name for entity in document.entities] == ["Mara"]
+    with pytest.raises(StoryNotFoundError):
+        await story_store.load(user_id, story_id)
+    assert all(
+        row.story_id != story_id for row in await story_store.list_stories(user_id)
+    )
+    assert await call_log_store.alist(user_id, CallLogFilters(run_id="run-owner"))
 
 
 async def test_a_scripted_turn_stores_what_it_writes_and_records_the_three_ids(

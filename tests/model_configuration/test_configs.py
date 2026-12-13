@@ -58,7 +58,11 @@ def test_roles_come_first_then_custom_configs_by_name() -> None:
         "bravo",
     ]
     assert result.configs[0] == edited
-    assert result.selections == {"chat": "alpha", "judge": "judgment"}
+    assert result.selections == {
+        "chat": "alpha",
+        "judge": "judgment",
+        "probe": "structure",
+    }
 
 
 def test_delete_role_restores_the_seed() -> None:
@@ -122,6 +126,7 @@ def test_import_fills_roles_keeps_values_and_drops_bad_selections() -> None:
     assert "scene" not in result.selections
     assert result.selections["chat"] == "orchestration"
     assert result.selections["judge"] == "judgment"
+    assert result.selections["probe"] == "structure"
 
 
 @pytest.mark.parametrize(

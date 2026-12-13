@@ -16,9 +16,11 @@ Nothing above a store opens its engine. Swapping SQLite for Postgres changes the
 
 ## Ownership
 
-A story is the isolation boundary. Every Story Bible record belongs to one story. A story has one owner, a user. Locally there is one user, created on first run. That user id is still passed into every store call. A second user is an authorization check, not a new shape for a story.
+A story is the isolation boundary. Every Story Bible record belongs to one story. A story has one owner, a user. Locally a request acts as one user, `local`, created on first run. That user id is still passed into every store call. A second user is an authorization check, not a new shape for a story.
 
-A request acts as one user. A read or a write of a story succeeds only for that story's owner. There is no sharing. The API in [application.md](application.md) resolves every request to a user id before it calls a store; locally that is the one implicit user. How a hosted request proves who it is from is authentication, which waits with hosting in [future-work.md](../future-work.md). Every store call takes the user id either way.
+A request acts as one user. A read or a write of a story succeeds only for that story's owner. There is no sharing. The API in [application.md](application.md) resolves every request to a user id before it calls a store; locally that is `local`. How a hosted request proves who it is from is authentication, which waits with hosting in [future-work.md](../future-work.md). Every store call takes the user id either way.
+
+An evaluation run's story is owned by a service user, `eval`, created on startup beside `local`. A request never acts as `eval`. That user has no configs, no API key, and no call log. The runner creates one story for the run. The story id is the one the store assigns, so two runs do not share a story. When the run finishes, the runner deletes that story, its conversation, and its thread, and no other row. The delete runs as `eval`, and the store refuses it unless `eval` owns the story, so a story the writer started is left in place. The run keeps its bible copies. The calls stay on the launching user's log.
 
 The same boundary covers the data that is not a story. Model configs, the API key, call logs, and conversations belong to the user. A conversation also belongs to one story. One user's rows are never returned to another user.
 
@@ -28,7 +30,7 @@ Local files live in `data/` under the application root. The path can be set by a
 
 | File | What it holds |
 | --- | --- |
-| `data/app.sqlite` | The user, story rows and record rows with their revisions, commit records, config documents, conversation rows, turn rows as [application.md](application.md) defines them, and evaluation runs, as [evaluations.md](evaluations.md) defines them. |
+| `data/app.sqlite` | The local user, the evaluation user, story rows and record rows with their revisions, commit records, config documents, conversation rows, turn rows as [application.md](application.md) defines them, and evaluation runs, as [evaluations.md](evaluations.md) defines them. |
 | `data/checkpoints.sqlite` | LangGraph checkpoints for conversation threads. The checkpointer library owns these tables. |
 | `data/call_log.sqlite` | Call-log records and instance heartbeats. Disposable. Recoverable without touching `app.sqlite`. |
 | `data/secrets.sqlite` | The user's API key. Never read by an export. |

@@ -75,6 +75,17 @@ def _name_pattern(names: frozenset[str]) -> re.Pattern[str] | None:
     return re.compile(rf"</?(?:antml:)?(?:{body})(?=[\s>/])")
 
 
+def contains_tool_tag(value: object) -> bool:
+    """Whether a stored value contains a tool-call tag, at any nesting."""
+    if isinstance(value, str):
+        return any(marker in value for marker in _ALL_MARKERS)
+    if isinstance(value, dict):
+        return any(contains_tool_tag(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_tool_tag(item) for item in value)
+    return False
+
+
 def _leaked(text: str, pattern: re.Pattern[str] | None) -> bool:
     if any(marker in text for marker in _ALL_MARKERS):
         return True

@@ -1,0 +1,25 @@
+{
+  "title": "Named cast, then a change",
+  "note": "The names are checked after the first message. The second message adds a property and must leave the names in place.",
+  "workflow": "chat",
+  "judge_targets": ["bible"],
+  "starting_document": null,
+  "messages": [
+    "Create three characters named Mara, Elias, and Senna. Do not add properties yet.",
+    "Add one property on Mara whose statement says she is a cartographer, using the words \"Mara is a cartographer\". Do not remove Mara, Elias, or Senna."
+  ],
+  "expectations": [
+    {"after_message": 1, "entity_named": "Mara"},
+    {"after_message": 1, "entity_named": "Elias"},
+    {"after_message": 1, "entity_named": "Senna"},
+    {"after_message": 2, "entity_named": "Mara"},
+    {"after_message": 2, "entity_named": "Elias"},
+    {"after_message": 2, "entity_named": "Senna"},
+    {
+      "after_message": 2,
+      "property_entity": "Mara",
+      "property_containing": "Mara is a cartographer"
+    }
+  ],
+  "probes": []
+}

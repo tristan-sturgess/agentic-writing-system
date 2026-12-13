@@ -136,11 +136,13 @@ class ModelBinding:
         story_id: str = "",
         workflow: str = "",
         workflow_run_id: str = "",
+        owner_id: str = "",
     ) -> AgentContext:
         """Attribution for an invoke of an agent this binding builds.
 
         The user, the node, and the config come from the binding. The caller
         supplies the story and the workflow, which resolution does not know.
+        ``owner_id`` is the story's owner when that is not the logging user.
         """
         return AgentContext(
             user_id=self.user_id,
@@ -149,6 +151,7 @@ class ModelBinding:
             workflow_run_id=workflow_run_id,
             node_id=self.node_id,
             config_id=self.config.id,
+            owner_id=owner_id,
         )
 
     def build_agent(
@@ -226,6 +229,18 @@ class ModelBindings:
         build a chat model in that case.
         """
         config = await self._config_store.resolve(user_id, node_id)
+        return await self._bind(user_id, node_id, config)
+
+    async def resolve_config(
+        self, user_id: str, node_id: str, config_id: str
+    ) -> ModelBinding:
+        """The binding for a named config. The saved selection is not changed."""
+        config = await self._config_store.get(user_id, config_id)
+        return await self._bind(user_id, node_id, config)
+
+    async def _bind(
+        self, user_id: str, node_id: str, config: ModelConfig
+    ) -> ModelBinding:
         api_key = await self._secrets_store.get(user_id)
         if api_key is None:
             raise MissingApiKeyError(user_id)

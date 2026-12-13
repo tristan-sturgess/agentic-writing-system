@@ -17,6 +17,8 @@ _APP_TABLES = {
     "config_documents",
     "conversations",
     "turns",
+    "fixtures",
+    "runs",
 }
 _SECRETS_TABLES = {"alembic_version", "api_keys"}
 _CALL_LOG_TABLES = {"alembic_version", "calls", "heartbeats"}
@@ -40,7 +42,7 @@ def _versions(path: Path) -> set[str]:
 def test_each_database_file_has_only_its_own_tables(settings: Settings) -> None:
     run_migrations(settings)
     assert _tables(settings.app_db_path) == _APP_TABLES
-    assert _versions(settings.app_db_path) == {"0004_turns"}
+    assert _versions(settings.app_db_path) == {"0005_evaluations"}
     assert _tables(settings.secrets_db_path) == _SECRETS_TABLES
     assert _versions(settings.secrets_db_path) == {"secrets_0001_api_keys"}
     assert _tables(settings.call_log_db_path) == _CALL_LOG_TABLES
@@ -67,10 +69,12 @@ def test_an_app_database_stamped_at_0001_upgrades(settings: Settings) -> None:
 
     run_migrations(settings)
 
-    assert _versions(settings.app_db_path) == {"0004_turns"}
+    assert _versions(settings.app_db_path) == {"0005_evaluations"}
     assert "config_documents" in _tables(settings.app_db_path)
     assert "conversations" in _tables(settings.app_db_path)
     assert "turns" in _tables(settings.app_db_path)
+    assert "fixtures" in _tables(settings.app_db_path)
+    assert "runs" in _tables(settings.app_db_path)
     assert "api_keys" not in _tables(settings.app_db_path)
     with sqlite3.connect(settings.app_db_path) as conn:
         row = conn.execute("SELECT user_id FROM users").fetchone()
