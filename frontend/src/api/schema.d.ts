@@ -2480,6 +2480,21 @@ export interface components {
              */
             min_arcs?: number | null;
             /**
+             * Min Units
+             * @description The least number of Narrative Units.
+             */
+            min_units?: number | null;
+            /**
+             * Leaf Depicts
+             * @description A name or title a leaf's subject must match, after normalization.
+             */
+            leaf_depicts?: string | null;
+            /**
+             * Unit Brief Containing
+             * @description A phrase some unit's brief must contain, after normalization.
+             */
+            unit_brief_containing?: string | null;
+            /**
              * Assertion Linking
              * @description Entity names one assertion must include, after normalization.
              */
@@ -2538,7 +2553,7 @@ export interface components {
             note: string;
             /**
              * Workflow
-             * @description The workflow adapter. chat is the one this slice runs.
+             * @description The workflow: chat, narrative, or scene.
              */
             workflow: string;
             /**
@@ -2550,7 +2565,7 @@ export interface components {
             starting_document?: components["schemas"]["StoryDocument"] | null;
             /**
              * Messages
-             * @description The user messages, in order.
+             * @description The user messages, in order. Empty for a scene fixture, which sends none.
              */
             messages: string[];
             /**
@@ -2582,7 +2597,7 @@ export interface components {
             note: string;
             /**
              * Workflow
-             * @description The workflow adapter. chat is the one this slice runs.
+             * @description The workflow: chat, narrative, or scene.
              * @default chat
              */
             workflow: string;
@@ -2595,7 +2610,7 @@ export interface components {
             starting_document?: components["schemas"]["StoryDocument"] | null;
             /**
              * Messages
-             * @description The user messages, in order.
+             * @description The user messages, in order. Empty for a scene fixture, which sends none.
              */
             messages: string[];
             /**

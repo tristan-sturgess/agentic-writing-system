@@ -1,8 +1,8 @@
-"""The bible-construction judge. One structured call, three scores, no aggregate.
+"""The judge. One structured call, three scores, no aggregate.
 
-Arc and prose rubrics stay specified in the evaluations doc and are not run.
-The node is ``judge``. A launch may name several configs. Each writes its
-own score rows.
+The node is ``judge``. A fixture that names ``bible`` is judged as
+construction. A fixture that names ``prose`` is judged as a scene. A launch
+may name several configs. Each writes its own score rows.
 """
 
 from __future__ import annotations
@@ -159,6 +159,164 @@ def bible_scores(
             )
         )
     return rows
+
+
+PROSE_RUBRIC_ID = "prose"
+PROSE_RUBRIC_VERSION = "1"
+
+ProseDimension = Literal["coherence", "prose_quality", "scene_effectiveness"]
+
+PROSE_JUDGE_PROMPT = """\
+You score one scene's prose. You are not scoring literary merit, and a \
+small difference is not a conclusion.
+
+Score these three dimensions independently, from 1 to 5. A strong impression \
+on one does not raise the others.
+
+- coherence: Are the events, dialogue, actions, and transitions \
+understandable and consistent with each other?
+- prose_quality: Is the prose clear, fluent, and in the tone and style the \
+brief asked for?
+- scene_effectiveness: Does the scene do the narrative job the brief set, \
+such as a conflict, a revelation, or an atmosphere?
+
+The scene is not required to have a conventional beginning, middle, and end. \
+The question is whether it does the job it was given.
+
+The scale: 1 fundamentally unsuccessful. 2 significant problems. 3 adequate, \
+and noticeably weak. 4 good, with minor weaknesses. 5 the criterion is met \
+very well.
+
+Score the artifact as it was written, not a revision you wish it were. Score \
+it against the genre, style, purpose, and scope the brief asked for. Do not \
+reward length, complexity, or extra detail. Accept ambiguity, partial \
+specification, an unconventional shape, and tension the brief left unresolved.
+
+For each dimension return the integer score and a short reason that names a \
+concrete feature of the artifact. You are not told which model wrote it.
+"""
+
+
+class ProseDimensionScore(BaseModel):
+    """One prose dimension. The reason is the score's note."""
+
+    model_config = _FORBID
+
+    dimension: ProseDimension
+    value: int = Field(ge=1, le=5)
+    reason: str
+
+
+class ProseJudgment(BaseModel):
+    """The three prose dimensions, each on its own."""
+
+    model_config = _FORBID
+
+    scores: list[ProseDimensionScore]
+
+
+def prose_user_message(before: StoryDocument, after: StoryDocument) -> str:
+    """The leaf's brief, what it depicts, and the prose that was written."""
+    leaves = [unit for unit in before.units if not unit.child_ids]
+    if len(leaves) != 1:
+        msg = "a prose judgment needs exactly one leaf"
+        raise ValueError(msg)
+    leaf = leaves[0]
+    written = next((unit.prose for unit in after.units if unit.id == leaf.id), "")
+    labels = _record_text(before)
+    depicted = "\n\n".join(
+        labels[subject_id] for subject_id in leaf.subject_ids if subject_id in labels
+    )
+    return (
+        "Brief:\n"
+        f"{leaf.brief}\n\n"
+        "Writing style:\n"
+        f"{before.writing_style}\n\n"
+        "Records the scene depicts:\n"
+        f"{depicted or 'None'}\n\n"
+        "Prose:\n"
+        f"{written}"
+    )
+
+
+def _record_text(document: StoryDocument) -> dict[str, str]:
+    labels: dict[str, str] = {}
+    for entity in document.entities:
+        labels[entity.id] = f"Entity {entity.name}\n{entity.notes}".strip()
+    for event in document.events:
+        labels[event.id] = f"Event {event.title}\n{event.description}".strip()
+    for arc in document.arcs:
+        labels[arc.id] = f"Arc {arc.title}\n{arc.description}".strip()
+    return labels
+
+
+async def judge_prose(
+    binding: ModelBinding,
+    *,
+    before: StoryDocument,
+    after: StoryDocument,
+    story_id: str,
+    workflow_run_id: str,
+) -> Any:
+    """Invoke the prose judge. The caller reads the call ids from the log."""
+    agent = binding.build_agent(
+        base_prompt=PROSE_JUDGE_PROMPT,
+        response_format=ProseJudgment,
+    )
+    return await agent.ainvoke(
+        {"messages": [HumanMessage(content=prose_user_message(before, after))]},
+        context=binding.context(
+            story_id=story_id,
+            workflow=JUDGE_WORKFLOW,
+            workflow_run_id=workflow_run_id,
+        ),
+        config={"run_id": uuid4()},
+    )
+
+
+def prose_scores(
+    state: object,
+    *,
+    judge_model: str,
+    call_ids: list[str],
+) -> list[Score]:
+    """One score row per prose dimension the reply included."""
+    judgment = _prose_judgment(state)
+    if judgment is None:
+        return []
+    rows: list[Score] = []
+    seen: set[str] = set()
+    for item in judgment.scores:
+        if item.dimension in seen:
+            continue
+        seen.add(item.dimension)
+        rows.append(
+            Score(
+                score_id=str(uuid4()),
+                target="prose",
+                dimension=item.dimension,
+                rubric_id=PROSE_RUBRIC_ID,
+                rubric_version=PROSE_RUBRIC_VERSION,
+                value=item.value,
+                source="judge",
+                note=item.reason,
+                judge_call_ids=list(call_ids),
+                judge_model=judge_model,
+            )
+        )
+    return rows
+
+
+def _prose_judgment(state: object) -> ProseJudgment | None:
+    if not isinstance(state, dict):
+        return None
+    raw = state.get("structured_response")
+    if isinstance(raw, ProseJudgment):
+        return raw
+    try:
+        return ProseJudgment.model_validate(raw)
+    except ValueError:
+        return None
 
 
 def _judgment(state: object) -> BibleJudgment | None:

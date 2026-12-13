@@ -86,6 +86,46 @@ def structural_checks(
     ]
 
 
+def no_prose_check(bible_after: StoryDocument) -> Check:
+    """`no_prose`: the narrative planner wrote no scene text."""
+    filled = [unit.id for unit in bible_after.units if unit.prose]
+    detail = ""
+    if filled:
+        detail = f"Prose was written on {', '.join(filled)}."
+    return _check("no_prose", [detail] if detail else [])
+
+
+def prose_only_check(before: StoryDocument, after: StoryDocument) -> Check:
+    """`prose_only`: only the one leaf's prose changed, and it is a scene."""
+    return _check("prose_only", _prose_only_problems(before, after))
+
+
+def _prose_only_problems(before: StoryDocument, after: StoryDocument) -> list[str]:
+    leaves = [unit for unit in after.units if not unit.child_ids]
+    if len(leaves) != 1:
+        return [f"Expected one leaf. Found {len(leaves)}."]
+    leaf = leaves[0]
+    if not leaf.prose.strip():
+        return ["The leaf's prose is empty."]
+    if contains_tool_tag(leaf.prose):
+        return ["The leaf's prose contains a tool-call tag."]
+    before_rest = _without_prose(before, leaf.id)
+    after_rest = _without_prose(after, leaf.id)
+    if before_rest != after_rest:
+        return ["The story changed outside the leaf's prose."]
+    return []
+
+
+def _without_prose(document: StoryDocument, unit_id: str) -> dict[str, Any]:
+    dumped = document.model_dump(mode="json")
+    units = dumped.get("units")
+    if isinstance(units, list):
+        for unit in units:
+            if isinstance(unit, dict) and unit.get("id") == unit_id:
+                unit["prose"] = ""
+    return dumped
+
+
 def _check(name: str, problems: list[str]) -> Check:
     return Check(
         check_id=str(uuid4()),

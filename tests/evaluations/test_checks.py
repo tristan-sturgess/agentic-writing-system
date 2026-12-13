@@ -10,9 +10,19 @@ from agentic_writing_system.call_log.records import (
     ToolCallRecord,
     ToolStatus,
 )
-from agentic_writing_system.evaluations.checks import structural_checks, tool_summary
+from agentic_writing_system.evaluations.checks import (
+    no_prose_check,
+    prose_only_check,
+    structural_checks,
+    tool_summary,
+)
 from agentic_writing_system.stores.story_store import Change, CommitRecord
-from agentic_writing_system.story_bible.records import Entity, Property, StoryDocument
+from agentic_writing_system.story_bible.records import (
+    Entity,
+    NarrativeUnit,
+    Property,
+    StoryDocument,
+)
 
 
 def _model(call_id: str = "m1") -> ModelCallRecord:
@@ -116,3 +126,43 @@ def test_a_corrected_error_still_counts() -> None:
     assert summary.errors == 1
     assert summary.tool_calls == 1
     assert summary.messages_without_tool_calls == 1
+
+
+def _scene(prose: str = "", brief: str = "Mara leaves.") -> StoryDocument:
+    return StoryDocument(
+        entities=[Entity(id="mara", name="Mara")],
+        units=[
+            NarrativeUnit(
+                id="dock",
+                title="The dock",
+                brief=brief,
+                subject_ids=["mara"],
+                prose=prose,
+            )
+        ],
+        unit_ids=["dock"],
+    )
+
+
+def test_prose_only_passes_when_only_the_leaf_prose_changed() -> None:
+    check = prose_only_check(_scene(), _scene("She left."))
+    assert check.status == "pass"
+    assert check.name == "prose_only"
+
+
+def test_prose_only_fails_when_the_prose_is_empty_or_the_brief_changes() -> None:
+    empty = prose_only_check(_scene(), _scene())
+    assert empty.status == "fail"
+    assert "empty" in empty.detail
+    brief = prose_only_check(_scene("She left."), _scene("She left.", brief="Stay."))
+    assert brief.status == "fail"
+    tagged = prose_only_check(_scene(), _scene("She left <tool_call"))
+    assert tagged.status == "fail"
+    assert "tool-call" in tagged.detail
+
+
+def test_no_prose_fails_when_a_unit_has_prose() -> None:
+    assert no_prose_check(_scene()).status == "pass"
+    written = no_prose_check(_scene("She left."))
+    assert written.status == "fail"
+    assert "dock" in written.detail

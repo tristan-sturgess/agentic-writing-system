@@ -50,6 +50,19 @@ class Expectation(BaseModel):
     min_arcs: int | None = Field(
         default=None, ge=0, description="The least number of arcs."
     )
+    min_units: int | None = Field(
+        default=None, ge=0, description="The least number of Narrative Units."
+    )
+    leaf_depicts: str | None = Field(
+        default=None,
+        description=(
+            "A name or title a leaf's subject must match, after normalization."
+        ),
+    )
+    unit_brief_containing: str | None = Field(
+        default=None,
+        description=("A phrase some unit's brief must contain, after normalization."),
+    )
     assertion_linking: list[str] | None = Field(
         default=None,
         description="Entity names one assertion must include, after normalization.",
@@ -79,6 +92,9 @@ class Expectation(BaseModel):
             self.min_assertions is not None,
             self.min_events is not None,
             self.min_arcs is not None,
+            self.min_units is not None,
+            self.leaf_depicts is not None,
+            self.unit_brief_containing is not None,
             self.assertion_linking is not None,
             self.property_containing is not None,
             self.event_titled is not None,
@@ -115,6 +131,17 @@ class ProbeQuestion(BaseModel):
     )
 
 
+def _require_messages(workflow: str, messages: list[str]) -> None:
+    if workflow == "scene":
+        if messages:
+            msg = "a scene fixture sends no messages"
+            raise ValueError(msg)
+        return
+    if not messages:
+        msg = "the fixture sends at least one message"
+        raise ValueError(msg)
+
+
 class Fixture(BaseModel):
     """One immutable version of a task."""
 
@@ -127,9 +154,7 @@ class Fixture(BaseModel):
     user_id: str = Field(description="The user who owns this version.")
     title: str = Field(description="A short name for the task.")
     note: str = Field(default="", description="Why this task is in the suite.")
-    workflow: str = Field(
-        description="The workflow adapter. chat is the one this slice runs."
-    )
+    workflow: str = Field(description="The workflow: chat, narrative, or scene.")
     judge_targets: list[JudgeTarget] = Field(
         default_factory=list,
         description="Which rubrics run. The first suite names bible only.",
@@ -139,7 +164,9 @@ class Fixture(BaseModel):
         description="The bible the run starts from. Empty means a new empty story.",
     )
     messages: list[str] = Field(
-        min_length=1, description="The user messages, in order."
+        description=(
+            "The user messages, in order. Empty for a scene fixture, which sends none."
+        ),
     )
     expectations: list[Expectation] = Field(
         default_factory=list,
@@ -148,6 +175,11 @@ class Fixture(BaseModel):
     probes: list[ProbeQuestion] = Field(
         default_factory=list, description="Presence questions. Empty means no probe."
     )
+
+    @model_validator(mode="after")
+    def messages_match_the_workflow(self) -> Fixture:
+        _require_messages(self.workflow, self.messages)
+        return self
 
 
 class FixtureDraft(BaseModel):
@@ -159,7 +191,7 @@ class FixtureDraft(BaseModel):
     note: str = Field(default="", description="Why this task is in the suite.")
     workflow: str = Field(
         default="chat",
-        description="The workflow adapter. chat is the one this slice runs.",
+        description="The workflow: chat, narrative, or scene.",
     )
     judge_targets: list[JudgeTarget] = Field(
         default_factory=list,
@@ -170,7 +202,9 @@ class FixtureDraft(BaseModel):
         description="The bible the run starts from. Empty means a new empty story.",
     )
     messages: list[str] = Field(
-        min_length=1, description="The user messages, in order."
+        description=(
+            "The user messages, in order. Empty for a scene fixture, which sends none."
+        ),
     )
     expectations: list[Expectation] = Field(
         default_factory=list,
@@ -179,6 +213,11 @@ class FixtureDraft(BaseModel):
     probes: list[ProbeQuestion] = Field(
         default_factory=list, description="Presence questions. Empty means no probe."
     )
+
+    @model_validator(mode="after")
+    def messages_match_the_workflow(self) -> FixtureDraft:
+        _require_messages(self.workflow, self.messages)
+        return self
 
     def same_task(self, fixture: Fixture) -> bool:
         """Whether this draft is the same task as an existing version."""

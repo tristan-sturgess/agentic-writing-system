@@ -1,0 +1,36 @@
+{
+  "title": "Depict the events",
+  "note": "Named events are already in the bible. A leaf should depict each one, and the planner writes no prose.",
+  "workflow": "narrative",
+  "judge_targets": [],
+  "starting_document": {
+    "title": "The harbor",
+    "writing_style": "Plain and close to the characters.",
+    "entities": [
+      {"id": "entity_mara", "name": "Mara"},
+      {"id": "entity_elias", "name": "Elias"}
+    ],
+    "events": [
+      {
+        "id": "event_departure",
+        "title": "The departure",
+        "description": "Mara leaves the harbor.",
+        "entity_ids": ["entity_mara"]
+      },
+      {
+        "id": "event_letter",
+        "title": "The letter",
+        "description": "Elias reads what Mara left.",
+        "entity_ids": ["entity_elias"]
+      }
+    ]
+  },
+  "messages": [
+    "Build acts and scenes that depict the events already in the bible. A leaf should depict The departure, and a leaf should depict The letter. Do not write prose."
+  ],
+  "expectations": [
+    {"leaf_depicts": "The departure"},
+    {"leaf_depicts": "The letter"}
+  ],
+  "probes": []
+}

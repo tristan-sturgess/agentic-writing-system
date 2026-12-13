@@ -1,0 +1,18 @@
+{
+  "title": "Change a scene brief",
+  "note": "One message builds a scene. The next changes that scene's brief, and the phrase is checked after the second message.",
+  "workflow": "narrative",
+  "judge_targets": [],
+  "starting_document": null,
+  "messages": [
+    "Create one scene titled The dock. Its brief says Mara leaves at dawn.",
+    "Change that scene's brief so it contains the phrase \"must not name the ship\"."
+  ],
+  "expectations": [
+    {
+      "after_message": 2,
+      "unit_brief_containing": "must not name the ship"
+    }
+  ],
+  "probes": []
+}

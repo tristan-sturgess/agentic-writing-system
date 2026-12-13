@@ -52,6 +52,8 @@ class SceneTask(SceneHooks):
     buffers: TurnBuffers
     secrets: SecretsStore
     workflow_run_id: str = ""
+    key_user_id: str = ""
+    draft_config_id: str | None = None
 
     async def on_step(
         self,
@@ -95,6 +97,8 @@ class SceneTask(SceneHooks):
                 workflow_run_id=self.workflow_run_id,
                 control=self.control,
                 hooks=self,
+                key_user_id=self.key_user_id,
+                draft_config_id=self.draft_config_id,
             )
         except asyncio.CancelledError:
             try:
@@ -136,7 +140,7 @@ class SceneTask(SceneHooks):
     async def _public_error(self, exc: Exception) -> str:
         text = exception_text(exc)
         try:
-            key = await self.secrets.get(self.user_id)
+            key = await self.secrets.get(self.key_user_id or self.user_id)
         except Exception:
             key = None
         if key:

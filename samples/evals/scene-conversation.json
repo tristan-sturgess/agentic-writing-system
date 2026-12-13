@@ -1,0 +1,26 @@
+{
+  "title": "A conversation on the dock",
+  "note": "One leaf. The brief asks for a conversation between two named people in which Mara says she is leaving.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The harbor",
+    "writing_style": "Plain and close to the characters, in the present tense.",
+    "entities": [
+      {"id": "entity_mara", "name": "Mara"},
+      {"id": "entity_elias", "name": "Elias"}
+    ],
+    "units": [
+      {
+        "id": "unit_dock",
+        "title": "The dock",
+        "brief": "Mara and Elias talk on the dock. Mara tells Elias she is leaving tonight. Elias asks her to stay.",
+        "subject_ids": ["entity_mara", "entity_elias"]
+      }
+    ],
+    "unit_ids": ["unit_dock"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

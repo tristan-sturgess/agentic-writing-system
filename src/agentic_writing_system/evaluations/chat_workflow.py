@@ -6,6 +6,8 @@ The runner does not build the prompt. This adapter does, through
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
 from uuid import uuid4
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -36,6 +38,9 @@ class ChatWorkflow:
         buffers: TurnBuffers,
         instance_id: str,
         user_id: str,
+        node_id: str = "chat",
+        workflow: str = "chat",
+        build_agent: Callable[..., Any] = build_chat_agent,
     ) -> None:
         self._story_store = story_store
         self._turns = turns
@@ -45,6 +50,9 @@ class ChatWorkflow:
         self._buffers = buffers
         self._instance_id = instance_id
         self._user_id = user_id
+        self._node_id = node_id
+        self._workflow = workflow
+        self._build_agent = build_agent
 
     async def send(
         self,
@@ -63,12 +71,12 @@ class ChatWorkflow:
         """
         if config_id:
             binding = await self._bindings.resolve_config(
-                self._user_id, "chat", config_id
+                self._user_id, self._node_id, config_id
             )
         else:
-            binding = await self._bindings.resolve(self._user_id, "chat")
+            binding = await self._bindings.resolve(self._user_id, self._node_id)
         control = TurnControl(self._turns, EVAL_USER_ID)
-        agent = build_chat_agent(
+        agent = self._build_agent(
             binding, self._story_store, self._checkpointer, control
         )
         run_id = uuid4()
@@ -80,6 +88,7 @@ class ChatWorkflow:
             workflow_run_id=workflow_run_id,
             instance_id=self._instance_id,
             live_instance_ids={self._instance_id},
+            workflow=self._workflow,
         )
         control.turn_id = turn.turn_id
         buffer = TurnBuffer()
@@ -101,6 +110,7 @@ class ChatWorkflow:
             workflow_run_id=workflow_run_id,
             owner_id=EVAL_USER_ID,
             key_user_id=self._user_id,
+            workflow=self._workflow,
         )
         await run.run()
         finished = await self._turns.get_turn(EVAL_USER_ID, turn.turn_id)

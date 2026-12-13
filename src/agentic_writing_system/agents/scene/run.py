@@ -130,13 +130,16 @@ async def run_scene(
     workflow_run_id: str = "",
     control: TurnControl | None = None,
     hooks: SceneHooks | None = None,
+    key_user_id: str | None = None,
+    draft_config_id: str | None = None,
 ) -> SceneResult:
     """Run the scene graph on one unit.
 
     A unit with children, or prose that this run was not told to replace, is
     refused before any model is resolved. ``turn_id`` is the scene turn id
     stored on each prose commit as ``thread_id``. ``run_id`` is passed to
-    every node so the call list groups them.
+    every node so the call list groups them. ``key_user_id`` is whose saved
+    key and model selection the nodes use, when that is not the story's owner.
     """
     stored = await story_store.load(user_id, story_id)
     ready = _ready(stored, unit_id, replace=replace)
@@ -145,10 +148,17 @@ async def run_scene(
     if control is None:
         control = TurnControl(None, user_id)
 
-    outline_binding = await bindings.resolve(user_id, OUTLINE_NODE)
-    draft_binding = await bindings.resolve(user_id, DRAFT_NODE)
-    critique_binding = await bindings.resolve(user_id, CRITIQUE_NODE)
-    rewrite_binding = await bindings.resolve(user_id, REWRITE_NODE)
+    key_user = key_user_id or user_id
+    owner_id = user_id if key_user != user_id else ""
+    outline_binding = await bindings.resolve(key_user, OUTLINE_NODE)
+    if draft_config_id:
+        draft_binding = await bindings.resolve_config(
+            key_user, DRAFT_NODE, draft_config_id
+        )
+    else:
+        draft_binding = await bindings.resolve(key_user, DRAFT_NODE)
+    critique_binding = await bindings.resolve(key_user, CRITIQUE_NODE)
+    rewrite_binding = await bindings.resolve(key_user, REWRITE_NODE)
     config: RunnableConfig = {"run_id": run_id}
     source = CommitSource(
         source="workflow",
@@ -169,6 +179,7 @@ async def run_scene(
         workflow_run_id=workflow_run_id,
         config=config,
         control=control,
+        owner_id=owner_id,
     )
     if outline is None:
         if await _stopped(control):
@@ -186,6 +197,7 @@ async def run_scene(
         workflow_run_id=workflow_run_id,
         config=config,
         control=control,
+        owner_id=owner_id,
     )
     if draft_error is not None or draft is None:
         if await _stopped(control):
@@ -218,6 +230,7 @@ async def run_scene(
         workflow_run_id=workflow_run_id,
         config=config,
         control=control,
+        owner_id=owner_id,
     )
     if critique is None:
         if await _stopped(control):
@@ -242,6 +255,7 @@ async def run_scene(
         config=config,
         control=control,
         hooks=hooks,
+        owner_id=owner_id,
     )
     planned: list[str | None] = []
     prose = draft
@@ -376,6 +390,7 @@ async def _structured[SchemaT: BaseModel](
     workflow_run_id: str,
     config: RunnableConfig,
     control: TurnControl,
+    owner_id: str = "",
 ) -> tuple[SchemaT | None, str | None]:
     agent = binding.build_agent(
         base_prompt=prompt,
@@ -389,6 +404,7 @@ async def _structured[SchemaT: BaseModel](
                 story_id=story_id,
                 workflow=SCENE_WORKFLOW,
                 workflow_run_id=workflow_run_id,
+                owner_id=owner_id,
             ),
             config=config,
         )
@@ -408,6 +424,7 @@ async def _draft_text(
     workflow_run_id: str,
     config: RunnableConfig,
     control: TurnControl,
+    owner_id: str = "",
 ) -> tuple[str | None, str | None]:
     """The finished reply, or an error. A partial reply is not returned."""
     agent = binding.build_agent(
@@ -424,6 +441,7 @@ async def _draft_text(
                 story_id=story_id,
                 workflow=SCENE_WORKFLOW,
                 workflow_run_id=workflow_run_id,
+                owner_id=owner_id,
             ),
             config=config,
             stream_mode="messages",
@@ -464,6 +482,7 @@ async def _rewrites(
     config: RunnableConfig,
     control: TurnControl,
     hooks: SceneHooks | None = None,
+    owner_id: str = "",
 ) -> list[str | None]:
     agent = binding.build_agent(
         base_prompt=REWRITE_PROMPT,
@@ -489,6 +508,7 @@ async def _rewrites(
                     story_id=story_id,
                     workflow=SCENE_WORKFLOW,
                     workflow_run_id=workflow_run_id,
+                    owner_id=owner_id,
                 ),
                 config=config,
             )
