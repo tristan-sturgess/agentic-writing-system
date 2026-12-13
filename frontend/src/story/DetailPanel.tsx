@@ -397,7 +397,11 @@ function StoredFields({
             Brief: {unit.brief}
           </Text>
         )}
-        {unit.prose && <Prose>{unit.prose}</Prose>}
+        {unit.prose && (
+          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+            Prose: {unit.prose}
+          </Text>
+        )}
         {!unit.summary && !unit.notes && !unit.brief && !unit.prose && (
           <Empty>No summary, notes, brief, or prose</Empty>
         )}

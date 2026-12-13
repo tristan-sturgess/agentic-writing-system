@@ -74,6 +74,11 @@ function UnitList({
                 Brief: {unit.brief}
               </Text>
             )}
+            {unit.prose && (
+              <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+                Prose: {unit.prose}
+              </Text>
+            )}
             {unit.subject_ids.length > 0 && (
               <Group gap="xs" mt={4}>
                 <Text size="sm" c="dimmed">
