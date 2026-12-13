@@ -14,22 +14,35 @@ from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any, cast
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent, format_sse_event
 
 from agentic_writing_system.agents.arc_chat.agent import NODE_ID, build_chat_agent
 from agentic_writing_system.agents.binding import MissingApiKeyError, ModelBindings
+from agentic_writing_system.agents.narrative.agent import NODE_ID as NARRATIVE_NODE_ID
+from agentic_writing_system.agents.narrative.agent import build_narrative_agent
 from agentic_writing_system.agents.stop import TurnControl
 from agentic_writing_system.api.chat_schemas import (
     ConversationCreated,
     ConversationDetail,
     ConversationItem,
     ConversationList,
+    CreateConversation,
     RunningTurn,
     StartTurn,
     TurnStarted,
     TurnView,
+    WorkflowName,
     turn_view,
 )
 from agentic_writing_system.api.errors import (
@@ -202,7 +215,7 @@ def _json(status_code: int, body: ErrorDetail | RunningTurn | TurnView) -> JSONR
 @router.get(
     "/stories/{story_id}/conversations",
     response_model=ConversationList,
-    responses=NOT_FOUND,
+    responses={**NOT_FOUND, **BAD_REQUEST},
 )
 async def list_conversations(
     story_id: StoryId,
@@ -210,15 +223,22 @@ async def list_conversations(
     user_id: Annotated[str, Depends(current_user_id)],
     stories: Annotated[StoryStore, Depends(_stories)],
     store: Annotated[ConversationStore, Depends(_conversations)],
+    workflow: Annotated[
+        WorkflowName | None,
+        Query(
+            description=("Keep conversations of this agent. Omit it to return both.")
+        ),
+    ] = None,
 ) -> ConversationList:
     """The acting user's conversations on the story, newest first."""
     await stories.load(user_id, story_id)
-    rows = await store.list_for_story(user_id, story_id)
+    rows = await store.list_for_story(user_id, story_id, workflow=workflow)
     liveness = await read_liveness(_heartbeats(request))
     return ConversationList(
         conversations=[
             ConversationItem(
                 conversation_id=row.conversation_id,
+                workflow=_workflow_name(row.workflow),
                 created_at=row.created_at,
                 turn_id=row.turn_id,
                 turn_status=row.turn_status,
@@ -235,15 +255,21 @@ async def list_conversations(
     "/stories/{story_id}/conversations",
     response_model=ConversationCreated,
     status_code=status.HTTP_201_CREATED,
-    responses=NOT_FOUND,
+    responses={**NOT_FOUND, **BAD_REQUEST},
 )
 async def create_conversation(
     story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[ConversationStore, Depends(_conversations)],
+    body: CreateConversation | None = None,
 ) -> ConversationCreated:
-    """A new conversation on a story the acting user owns."""
-    created = await store.create(user_id, story_id)
+    """A new conversation on a story the acting user owns.
+
+    A body left out starts an arc conversation, as a client written before
+    the workflow field does.
+    """
+    workflow = "chat" if body is None else body.workflow
+    created = await store.create(user_id, story_id, workflow=workflow)
     return _created(created)
 
 
@@ -271,6 +297,7 @@ async def get_conversation(
     return ConversationDetail(
         conversation_id=conversation.conversation_id,
         story_id=conversation.story_id,
+        workflow=_workflow_name(conversation.workflow),
         created_at=conversation.created_at,
         turn_id=latest.turn_id if latest is not None else None,
         turn_status=latest.status if latest is not None else None,
@@ -355,17 +382,27 @@ async def start_turn(
     blocking = _blocking_turn(listed, liveness)
     if blocking is not None:
         return _running(blocking)
+    workflow = _workflow_name(conversation.workflow)
+    node_id = NARRATIVE_NODE_ID if workflow == "narrative" else NODE_ID
     try:
-        binding = await bindings.resolve(user_id, NODE_ID)
+        binding = await bindings.resolve(user_id, node_id)
     except MissingApiKeyError:
         return _json(status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorDetail(detail=_NO_KEY))
     control = TurnControl(turns, user_id)
-    agent = build_chat_agent(
-        binding,
-        request.app.state.story_store,
-        request.app.state.checkpointer,
-        control,
-    )
+    if workflow == "narrative":
+        agent = build_narrative_agent(
+            binding,
+            request.app.state.story_store,
+            request.app.state.checkpointer,
+            control,
+        )
+    else:
+        agent = build_chat_agent(
+            binding,
+            request.app.state.story_store,
+            request.app.state.checkpointer,
+            control,
+        )
     run_id = uuid4()
     try:
         turn = await turns.start_turn(
@@ -403,6 +440,7 @@ async def start_turn(
         buffers=buffers,
         secrets=request.app.state.secrets_store,
         workflow_run_id=turn.workflow_run_id,
+        workflow=workflow,
     )
     task = asyncio.create_task(run.run(), name=f"turn-{turn.turn_id}")
     tasks: set[asyncio.Task[None]] = request.app.state.turn_tasks
@@ -486,10 +524,21 @@ async def stop_turn(
     return _view(turn, await read_liveness(_heartbeats(request)))
 
 
+def _workflow_name(value: str) -> WorkflowName:
+    """The stored workflow, which the store only writes as chat or narrative."""
+    if value == "narrative":
+        return "narrative"
+    if value == "chat":
+        return "chat"
+    msg = f"conversation workflow {value} is not chat or narrative"
+    raise RuntimeError(msg)
+
+
 def _created(conversation: Conversation) -> ConversationCreated:
     return ConversationCreated(
         conversation_id=conversation.conversation_id,
         story_id=conversation.story_id,
+        workflow=_workflow_name(conversation.workflow),
         created_at=conversation.created_at,
     )
 

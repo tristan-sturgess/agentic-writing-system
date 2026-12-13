@@ -1067,3 +1067,110 @@ async def test_shutdown_leaves_a_turn_running_when_it_misses_the_grace(
     assert row.error is None
     assert row.finished_at is None
     assert row.stop_requested_at is not None
+
+
+def _tool_names(model: ScriptedChatModel) -> set[str]:
+    names: set[str] = set()
+    for recorded in model.calls:
+        for tool in recorded.tools:
+            if isinstance(tool, dict):
+                function = tool.get("function")
+                if isinstance(function, dict) and isinstance(function.get("name"), str):
+                    names.add(function["name"])
+                continue
+            name = getattr(tool, "name", None)
+            if isinstance(name, str):
+                names.add(name)
+    return names
+
+
+@pytest.mark.asyncio
+async def test_a_conversation_belongs_to_one_agent(client: AsyncClient) -> None:
+    story_id = await _story(client)
+    omitted = await client.post(f"/api/stories/{story_id}/conversations")
+    assert omitted.status_code == 201
+    assert omitted.json()["workflow"] == "chat"
+    narrative = await client.post(
+        f"/api/stories/{story_id}/conversations",
+        json={"workflow": "narrative"},
+    )
+    assert narrative.status_code == 201
+    assert narrative.json()["workflow"] == "narrative"
+    refused = await client.post(
+        f"/api/stories/{story_id}/conversations",
+        json={"workflow": "scene"},
+    )
+    assert refused.status_code == 400
+    chat_list = await client.get(
+        f"/api/stories/{story_id}/conversations", params={"workflow": "chat"}
+    )
+    narrative_list = await client.get(
+        f"/api/stories/{story_id}/conversations", params={"workflow": "narrative"}
+    )
+    assert chat_list.status_code == 200
+    assert narrative_list.status_code == 200
+    assert [row["conversation_id"] for row in chat_list.json()["conversations"]] == [
+        omitted.json()["conversation_id"]
+    ]
+    assert [row["workflow"] for row in chat_list.json()["conversations"]] == ["chat"]
+    assert [
+        row["conversation_id"] for row in narrative_list.json()["conversations"]
+    ] == [narrative.json()["conversation_id"]]
+    detail = await client.get(
+        f"/api/conversations/{narrative.json()['conversation_id']}"
+    )
+    assert detail.json()["workflow"] == "narrative"
+    bad_filter = await client.get(
+        f"/api/stories/{story_id}/conversations", params={"workflow": "scene"}
+    )
+    assert bad_filter.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_a_narrative_turn_uses_the_narrative_agent(
+    client: AsyncClient, holder: Holder, app: Any
+) -> None:
+    await _key(client)
+    story_id = await _story(client)
+    narrative_id = (
+        await client.post(
+            f"/api/stories/{story_id}/conversations",
+            json={"workflow": "narrative"},
+        )
+    ).json()["conversation_id"]
+    chat_id = await _conversation(client, story_id)
+    holder.model = ScriptedChatModel([AIMessage(content="An act.")])
+    started = await client.post(
+        f"/api/conversations/{narrative_id}/turns",
+        json={"message": "Plan the acts."},
+    )
+    assert started.status_code == 201
+    row = await _until(client, started.json()["turn_id"], "success")
+    narrative_tools = _tool_names(holder.model)
+    assert "create_unit" in narrative_tools
+    assert "create_entity" not in narrative_tools
+    system = holder.model.calls[0].messages[0].content
+    rendered = system if isinstance(system, str) else json.dumps(system)
+    assert "narrative-planning assistant" in rendered
+    records = await app.state.call_log.alist(
+        LOCAL_USER_ID, CallLogFilters(run_id=row["run_id"])
+    )
+    assert records
+    assert {record.node_id for record in records} == {"narrative"}
+    assert {record.workflow for record in records} == {"narrative"}
+    assert {record.config_id for record in records} == {"orchestration"}
+
+    holder.model = ScriptedChatModel([AIMessage(content="An arc.")])
+    chat_started = await client.post(
+        f"/api/conversations/{chat_id}/turns", json={"message": "Plan the arcs."}
+    )
+    assert chat_started.status_code == 201
+    chat_row = await _until(client, chat_started.json()["turn_id"], "success")
+    arc_tools = _tool_names(holder.model)
+    assert "create_entity" in arc_tools
+    assert "create_unit" not in arc_tools
+    chat_records = await app.state.call_log.alist(
+        LOCAL_USER_ID, CallLogFilters(run_id=chat_row["run_id"])
+    )
+    assert {record.node_id for record in chat_records} == {"chat"}
+    assert {record.workflow for record in chat_records} == {"chat"}

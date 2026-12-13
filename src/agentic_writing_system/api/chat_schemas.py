@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -14,6 +14,9 @@ from agentic_writing_system.turns.transcript import TranscriptItem
 _SENT_WHOLE = ConfigDict(
     extra="forbid", json_schema_serialization_defaults_required=True
 )
+
+# A conversation belongs to one agent. The two do not share a thread.
+WorkflowName = Literal["chat", "narrative"]
 
 
 class StartTurn(BaseModel):
@@ -110,6 +113,20 @@ class RunningTurn(BaseModel):
     turn_id: str = Field(description="The turn that is running.")
 
 
+class CreateConversation(BaseModel):
+    """Which agent the new conversation belongs to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workflow: WorkflowName = Field(
+        default="chat",
+        description=(
+            "chat or narrative. Omitted, the conversation is an arc-planning "
+            "one, so a client written before the field still starts one."
+        ),
+    )
+
+
 class ConversationCreated(BaseModel):
     """A new conversation."""
 
@@ -119,6 +136,9 @@ class ConversationCreated(BaseModel):
         description="The conversation's id. It is the thread id."
     )
     story_id: str = Field(description="The story the conversation belongs to.")
+    workflow: WorkflowName = Field(
+        description="The agent this conversation belongs to: chat or narrative."
+    )
     created_at: datetime = Field(
         description="When the conversation was created, in UTC."
     )
@@ -131,6 +151,9 @@ class ConversationItem(BaseModel):
 
     conversation_id: str = Field(
         description="The conversation's id. It is the thread id."
+    )
+    workflow: WorkflowName = Field(
+        description="The agent this conversation belongs to: chat or narrative."
     )
     created_at: datetime = Field(
         description="When the conversation was created, in UTC."
@@ -171,6 +194,9 @@ class ConversationDetail(BaseModel):
         description="The conversation's id. It is the thread id."
     )
     story_id: str = Field(description="The story the conversation belongs to.")
+    workflow: WorkflowName = Field(
+        description="The agent this conversation belongs to: chat or narrative."
+    )
     created_at: datetime = Field(
         description="When the conversation was created, in UTC."
     )

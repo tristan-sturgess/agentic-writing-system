@@ -262,7 +262,7 @@ export function StoryLayout() {
   const index = loaded ? indexRecords(loaded) : null
   // Hooks run on every render; the chat hook only subscribes once the story id is set.
   const chat = useChat(storyId, reload)
-  const turnRunning = chat.load.status === 'ready' && chat.load.turnRunning
+  const turnRunning = chat.agentRunning
   const outlet = loaded ? (
     <Outlet
       context={

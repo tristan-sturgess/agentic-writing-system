@@ -277,6 +277,9 @@ export interface paths {
         /**
          * Create Conversation
          * @description A new conversation on a story the acting user owns.
+         *
+         *     A body left out starts an arc conversation, as a client written before
+         *     the workflow field does.
          */
         post: operations["create_conversation_api_stories__story_id__conversations_post"];
         delete?: never;
@@ -1655,6 +1658,12 @@ export interface components {
              */
             story_id: string;
             /**
+             * Workflow
+             * @description The agent this conversation belongs to: chat or narrative.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative";
+            /**
              * Created At
              * Format: date-time
              * @description When the conversation was created, in UTC.
@@ -1676,6 +1685,12 @@ export interface components {
              * @description The story the conversation belongs to.
              */
             story_id: string;
+            /**
+             * Workflow
+             * @description The agent this conversation belongs to: chat or narrative.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative";
             /**
              * Created At
              * Format: date-time
@@ -1710,6 +1725,12 @@ export interface components {
              * @description The conversation's id. It is the thread id.
              */
             conversation_id: string;
+            /**
+             * Workflow
+             * @description The agent this conversation belongs to: chat or narrative.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative";
             /**
              * Created At
              * Format: date-time
@@ -1783,6 +1804,19 @@ export interface components {
              * @description A label later writes in this body use as @label. The commit replaces it with the minted id before it checks the rules.
              */
             ref?: string | null;
+        };
+        /**
+         * CreateConversation
+         * @description Which agent the new conversation belongs to.
+         */
+        CreateConversation: {
+            /**
+             * Workflow
+             * @description chat or narrative. Omitted, the conversation is an arc-planning one, so a client written before the field still starts one.
+             * @default chat
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative";
         };
         /** CreateEntity */
         CreateEntity: {
@@ -6188,7 +6222,10 @@ export interface operations {
     };
     list_conversations_api_stories__story_id__conversations_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Keep conversations of this agent. Omit it to return both. */
+                workflow?: ("chat" | "narrative") | null;
+            };
             header?: never;
             path: {
                 /** @description The story's id. The store assigns it, and it may be opaque. */
@@ -6205,6 +6242,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationList"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
                 };
             };
             /** @description No such story for the acting user */
@@ -6237,7 +6283,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateConversation"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {
@@ -6246,6 +6296,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationCreated"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
                 };
             };
             /** @description No such story for the acting user */

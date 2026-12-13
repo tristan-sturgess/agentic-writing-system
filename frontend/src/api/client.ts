@@ -369,14 +369,25 @@ export type TurnStarted = Schemas['TurnStarted']
 export type TurnView = Schemas['TurnView']
 export type RunningTurn = Schemas['RunningTurn']
 
-export function listConversations(storyId: string): Promise<ConversationList> {
-  return get(`/stories/${encodeURIComponent(storyId)}/conversations`)
+/** The chat view's two agents. A conversation belongs to one of them. */
+export type AgentWorkflow = 'chat' | 'narrative'
+
+export function listConversations(
+  storyId: string,
+  workflow?: AgentWorkflow,
+): Promise<ConversationList> {
+  const query = workflow ? `?workflow=${workflow}` : ''
+  return get(`/stories/${encodeURIComponent(storyId)}/conversations${query}`)
 }
 
-export async function createConversation(storyId: string): Promise<ConversationCreated> {
+export async function createConversation(
+  storyId: string,
+  workflow: AgentWorkflow = 'chat',
+): Promise<ConversationCreated> {
   const response = await fetch(`/api/stories/${encodeURIComponent(storyId)}/conversations`, {
     method: 'POST',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workflow }),
   })
   if (response.status === 201) {
     return (await response.json()) as ConversationCreated
