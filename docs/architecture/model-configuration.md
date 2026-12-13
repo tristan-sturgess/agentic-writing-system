@@ -54,15 +54,22 @@ Nodes select a config through a registry. The UI does not hard-code model ids, a
 | `description` | One sentence on what the node does, shown with the selector. |
 | `default_config_id` | Role used when the user has no selection for this node. |
 
-The registry starts with the arc-planning conversation, the evaluation judge, and the presence probe:
+The registry holds the chat agents, the scene graph's nodes, the evaluation judge, and the presence probe:
 
 | `node_id` | Label | Description | Default |
 | --- | --- | --- | --- |
 | `chat` | Arc-planning chat | Turns the user's description into arcs and the Story Bible records they need. | `orchestration` |
-| `judge` | Evaluation judge | Scores the judge targets a fixture names. The first fixtures ask it to score Story Bible construction. | `judgment` |
+| `narrative` | Narrative planning | Builds the story's Narrative Units and assigns records already in the bible to them. | `orchestration` |
+| `scene_outline` | Scene outline | Writes the outline for one scene from its brief and the material gathered for it. | `structure` |
+| `scene_draft` | Scene draft | Writes the scene's prose from that outline. | `writing` |
+| `scene_critique` | Scene critique | Judges the draft against the brief and names the sections to rewrite. | `judgment` |
+| `scene_rewrite` | Scene rewrite | Rewrites one quoted section of the draft. | `judgment` |
+| `judge` | Evaluation judge | Scores the judge targets a fixture names. | `judgment` |
 | `probe` | Presence probe | Answers present or absent about an extract of a Story Bible. | `structure` |
 
-Add a registry entry, with a role as its default, before the UI exposes a selector for that node. Version 2's scene-writing nodes and intimacy nodes are not in this registry. When the prose workflow adds model calls, those nodes are classified then. An imported version 2 config file keeps the four roles and a `chat` selection. Selections for nodes this registry does not have are dropped.
+The outline node defaults to `structure` because it writes one constrained text and the draft is the prose. The rewrite node defaults to `judgment` because a targeted revision is that role, as [model-selection/roles.md](../model-selection/roles.md) says. A selector can point either node at another config.
+
+Add a registry entry, with a role as its default, before the UI exposes a selector for that node. Version 2's scene-writing nodes and intimacy nodes are not these ids. An imported version 2 config file keeps the four roles and a `chat` selection. Selections for nodes this registry does not have are dropped.
 
 ## Resolution
 
@@ -163,4 +170,4 @@ The prompt-assembly doc owns how the base prompt, Story Bible context, and conve
 
 The logging doc owns the logging middleware and the record. This doc's promise to that one: every model call goes through an agent whose middleware list has the prefix middleware before the logging middleware, so the request the logger sees is the request the provider gets.
 
-The persistence doc owns what sits behind the config store, locally and hosted, how a user's config document is addressed, and how that user's API key is stored. Prose nodes are added to the registry when the prose workflow is built.
+The persistence doc owns what sits behind the config store, locally and hosted, how a user's config document is addressed, and how that user's API key is stored. The scene nodes are in the registry above.

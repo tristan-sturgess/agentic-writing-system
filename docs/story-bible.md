@@ -100,15 +100,20 @@ The structure is a tree, read from the top. The story's `unit_ids` lists the act
 | `title` | yes | Short name. |
 | `summary` | no | What this unit presents. |
 | `notes` | no | Planning notes. |
+| `brief` | no | The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none. |
 | `child_ids` | no | The Narrative Units inside this one, in reading order. |
 | `subject_ids` | no | What this unit depicts. A set of Entity, Event, and Arc ids. |
-| `prose` | no | The text, once a prose workflow exists. Empty until then. |
+| `prose` | no | The text of this unit. Empty until the writer or a scene run writes it. |
 
 `subject_ids` is unordered. Duplicates are refused. A scene that presents what happens usually names Events, Arcs, or both. A unit that only describes a character names that Entity and may name nothing else. An act whose chapters do the depicting may leave the set empty. The same Event, Arc, or Entity may appear in more than one unit. Order inside the set is not story time and not reading order.
 
 `child_ids` is the reading order of the units it contains. A Narrative Unit appears in exactly one list: the story's `unit_ids`, or one unit's `child_ids`. A list cannot contain the same id twice. A unit cannot contain itself, directly or further down the tree. A save that would break either rule is refused.
 
-Version 2 stored a scene blueprint (purpose, point of view, stakes, stance, outline) beside the prose, and stored each scene's position as a number. Those generation artifacts are part of the prose workflow. They are not fields on the Narrative Unit in this model. The model does not enforce "one unit per event."
+`brief` may be omitted. A missing brief is empty. A document written before the field is still valid, and the schema version stays 1, for the same reason the order spans did not change it: a new version would make the import refuse every export made so far. The application doc records that.
+
+The brief is the contract the writer and the narrative planner both edit. The outline a scene run writes, and the annotations it uses to mark a section for rewriting, last for that run. They are not fields. [architecture/agents.md](architecture/agents.md) specifies the run.
+
+Version 2 stored a scene blueprint (purpose, point of view, stakes, stance, outline) beside the prose, and stored each scene's position as a number. The brief is the part of that blueprint this model keeps. The model does not enforce "one unit per event."
 
 ### Arc
 

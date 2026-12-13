@@ -45,7 +45,7 @@ Four ids, each with one job:
 
 `run_id` is not the record key. Version 2 keyed the log on the callback run id, which was one id per call and could not group the calls of one agent turn. Using the agent run id as the key would collide when one turn makes several calls, and when a retry makes several attempts.
 
-`run_id` is also not the workflow run. LangChain gives a child runnable its own run id, so a one-shot agent nested in a workflow node reports its own run, not the workflow's. An evaluation that wants every call from one workflow run reads `workflow_run_id`, which the caller mints when it starts the run and passes in the context. For the chat agent, where the agent is the run, the caller can leave it empty.
+`run_id` is also not the workflow run. LangChain gives a child runnable its own run id, so a one-shot agent nested in a workflow node reports its own run, not the workflow's. An evaluation that wants every call from one workflow run reads `workflow_run_id`, which the caller mints when it starts the run and passes in the context. For an interactive chat or scene run, where the turn is the run, the caller leaves it empty. The scene graph passes the turn's `run_id` into each node, so those calls group as one turn. The agents doc specifies that.
 
 ### Attribution
 
@@ -57,7 +57,7 @@ The shared agent builder passes a context object, `context_schema`, and the logg
 | --- | --- |
 | `user_id` | The user whose call this is. The log is scoped by it; see [The store](#the-store). |
 | `story_id` | The story this call is working on. |
-| `workflow` | The workflow, or `chat` for the arc-planning conversation. |
+| `workflow` | `chat`, `narrative`, or `scene`. |
 | `workflow_run_id` | One run of that workflow, as above. |
 | `node_id` | The registry id from [model-configuration.md](model-configuration.md). This is the key an evaluation run filters on. |
 | `config_id` | The model config that was resolved for that node. |

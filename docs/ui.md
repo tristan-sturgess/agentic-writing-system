@@ -27,7 +27,7 @@ The layout in a view doc is the first attempt at answering the questions. It can
 | `/stories/{story_id}/entities` | The entities view. |
 | `/stories/{story_id}/graph` | The graph. |
 | `/stories/{story_id}/history` | The history. |
-| `/stories/{story_id}/chat` | The chat with the arc-planning agent. |
+| `/stories/{story_id}/chat` | The chat. The writer selects the arc planner or the narrative planner. |
 | `/calls` | The call list: the model calls and tool calls the user's agents made. |
 | `/evaluations` | The fixtures and the comparison of their runs. |
 | `/settings` | The model configs, the node selections, and the API key. |
@@ -88,7 +88,7 @@ A save is a commit, the same commit an import or an agent makes. A failed save w
 
 #### Editing a record
 
-- The panel shows the record read-only, with an **Edit** button. Edit turns the panel into a form with **Save** and **Cancel**. Cancel drops the unsaved edit and shows the record read-only again. An Entity's form edits its name and its notes. A Property's form edits its statement, its `when`, and `caused_by`, and a Property is created from its Entity's panel. An Event's form edits its title, its description, the Entities that take part, and its `when`. On an Event, the `when` editor also adds an `after` or a `before` span, each with one time point. It does not offer them on a Property or an Assertion. An Assertion's form edits its statement, the Entities, Events, and Arcs it names, its `when`, and `caused_by`. The "at least two records" rule is the service's refusal. An Arc's form and a Narrative Unit's form are described below. A unit's prose is shown and stays empty.
+- The panel shows the record read-only, with an **Edit** button. Edit turns the panel into a form with **Save** and **Cancel**. Cancel drops the unsaved edit and shows the record read-only again. An Entity's form edits its name and its notes. A Property's form edits its statement, its `when`, and `caused_by`, and a Property is created from its Entity's panel. An Event's form edits its title, its description, the Entities that take part, and its `when`. On an Event, the `when` editor also adds an `after` or a `before` span, each with one time point. It does not offer them on a Property or an Assertion. An Assertion's form edits its statement, the Entities, Events, and Arcs it names, its `when`, and `caused_by`. The "at least two records" rule is the service's refusal. An Arc's form and a Narrative Unit's form are described below.
 - **Delete** is its own button, and it asks for confirmation first. Deleting an Entity says that its Properties are deleted with it. Deleting a Narrative Unit also takes it out of the list that holds it. A unit that still has units inside it is refused.
 - A record is created from a **New** action for its kind. An Entity's is on the records view's Entities tab. A Property's is on its Entity's panel. An Event's is on the Events tab, and on the timeline from a selected moment or stretch, which fills that time in. An Arc's is on the Arcs tab. An Assertion's is on the Assertions tab. A Narrative Unit's is on the Narrative Units tab, and on a unit's panel, which places the new unit inside that one. The form collects the primary text before the record exists, as the identity rules in [story-bible.md](story-bible.md) require, so a blank create never mints an id.
 - An update sends only the fields that changed, with the revision the panel loaded. Creating a Narrative Unit, moving it between lists, and deleting it each go out as one commit, because a unit has to stay in exactly one list.
@@ -128,7 +128,11 @@ The Arc editor is the detail panel's form for an Arc. It edits the title, the de
 
 ### Narrative Units
 
-A Narrative Unit is edited in the detail panel as structure. The form edits the title, the summary, the notes, and the Entities, Events, and Arcs it depicts. The prose is shown and stays empty. Where the unit sits is a parent, the story or another unit, and a position in that parent's list. The units inside it are reordered with up and down buttons.
+A Narrative Unit is edited in the detail panel as structure. The form edits the title, the summary, the notes, the brief, and the Entities, Events, and Arcs it depicts. The brief is the contract in [story-bible.md](story-bible.md). Where the unit sits is a parent, the story or another unit, and a position in that parent's list. The units inside it are reordered with up and down buttons.
+
+The form also edits the prose, as plain text with its line breaks. Nothing in it is rendered as markup. **Write scene** starts the scene run from [architecture/agents.md](architecture/agents.md), and it is offered on a leaf. When the prose is already non-empty, the button asks first and says that the run replaces it. While the run goes, the panel names the step and **Stop** is offered. A run that ends in error says why, and a draft that did not close leaves the prose as it was. When the apply step skips a rewrite, the panel says how many it rewrote and how many it skipped. When the critique marked more than four sections, the panel says how many were set aside. A unit with children shows the brief and the prose, and it does not offer the button.
+
+The story page names a scene run that is going, with the unit's title and **Stop**, so the writer can see it from another view. The run's commits load the story again, as a chat turn's do.
 
 Creating a unit, moving it, and deleting it are each one commit. A create is the new unit plus an update of the parent list that names it. A move updates the list it leaves and the list it joins. A delete takes it out of its parent list and deletes it. A unit that still has units inside it is refused, because those units would be left in no list.
 
@@ -146,11 +150,11 @@ Commits are listed newest first. Each shows its time, its source, and one line p
 
 A commit from a client of the API that is not these screens has source `api` and a `run_id`, as [architecture/application.md](architecture/application.md) says. A revert or an import that client made keeps its source and carries the `run_id`. The view names the `api` source, and marks a revert or an import that carries a client's `run_id` as that client's.
 
-The commits of one turn of the app's agent are shown together, as one group at the place of the turn's newest commit. The group's heading says it is the agent's turn, the time of its newest commit, and how many commits it made, and the commits are listed under it, each as a commit is shown anywhere. The commits a client made with one `run_id` are a group in the same way, and the heading names the client's `run_id`. [architecture/application.md](architecture/application.md) defines a group. A commit that belongs to no group is listed on its own.
+The commits of one turn of the app's agent are shown together, as one group at the place of the turn's newest commit. The group's heading says it is the agent's turn, the time of its newest commit, and how many commits it made, and the commits are listed under it, each as a commit is shown anywhere. When the group's commits have source `workflow`, the heading says it is a scene write. The commits a client made with one `run_id` are a group in the same way, and the heading names the client's `run_id`. [architecture/application.md](architecture/application.md) defines a group. A commit that belongs to no group is listed on its own.
 
 A group has **Revert turn**, which undoes the commits of the group that no revert from outside the group has undone already, as one revert. It asks first, and shows the same outcomes as reverting one commit. It is not offered once the group has nothing left to undo: every commit in it is undone, not counting a revert that only undid commits of the same group, because taking that revert back is not what is left. Each commit in a group keeps its own Revert.
 
-The heading of an agent's turn has a **Calls** link to the call list, filtered to that turn. A client's group has none, because a client's commits are not model calls.
+The heading of an agent's turn, a scene write included, has a **Calls** link to the call list, filtered to that turn. A client's group has none, because a client's commits are not model calls.
 
 The view does not offer the history's filters. They are for a client of the API.
 
@@ -160,11 +164,12 @@ The app's agent can revert too, when the writer asks it to, as [architecture/age
 
 Built. The chat is a view of its own at `/stories/{story_id}/chat`, with a **Chat** link last in the row of views. The owner chose a view over a panel that stays beside the other views, because a view is the plainest form. [architecture/application.md](architecture/application.md) owns the conversation, the turn, and the stream this view draws from, and [architecture/agents.md](architecture/agents.md) owns what the agent does. The view answers:
 
-- What did I ask the agent in this story's latest conversation, and what did it say?
+- Which agent am I talking to?
+- What did I ask that agent in its latest conversation, and what did it say?
 - Is a turn running, and how did the last one end?
 - Which tools did a turn call, did each call succeed, and which records did it change?
 
-The view shows the story's latest conversation, oldest message first, and keeps the newest in sight while a turn runs.
+A control selects **Arc planning** or **Narrative planning**. The view shows the latest conversation of that workflow, oldest message first, and keeps the newest in sight while a turn runs. A workflow with no conversation yet shows the empty state and **New conversation**. Switching agents shows the other workflow's conversation. A turn running on the one the writer left keeps running.
 
 - **The writer's messages** and **the assistant's text** are shown as plain text with their line breaks. Nothing in them is rendered as markup.
 - **A tool call** is one line: the tool's name and whether the call is running, succeeded, or failed. A call in an earlier turn that never got a result says so. The line opens to show the call's arguments and its result as they were sent and returned. The owner chose the compact line over hiding the calls or showing them in full.
@@ -172,14 +177,14 @@ The view shows the story's latest conversation, oldest message first, and keeps 
 
 Under the transcript are a text field and **Send**. While a turn runs, the field and Send wait and **Stop** is offered, away from Send so that a second click on Send cannot stop the turn it started. Stop requests the stop and the view says it is stopping until the turn ends, because a model call or a tool batch already running finishes first. A turn that was stopped, that reached the limit on its length, or that failed says so under its last message, a failed one with its reason. A turn the API reports as `interrupted`, because its process died, says so in the same place. It is not running: the field and Send are offered, the Chat link is not marked, and the next message continues the conversation. Until the API reports it, which the application doc's heartbeat rule puts at up to 90 seconds after the process died, the turn still counts as running and a message is refused the way the API refuses it. A message the API refuses is shown with its reason and stays in the field. With no API key set, that reason is the API's sentence and a link to the settings screen.
 
-**New conversation** starts a new conversation on the story and shows it, empty. It asks first, and says that the agent will no longer see the earlier messages and that the story keeps everything already written to it. The action waits while a turn runs. There is no list of earlier conversations; [future-work.md](future-work.md) holds it.
+**New conversation** starts a new conversation for the selected agent and shows it, empty. It asks first, and says that the agent will no longer see the earlier messages and that the story keeps everything already written to it. The action waits while a turn of that conversation runs. There is no list of earlier conversations; [future-work.md](future-work.md) holds it.
 
 ### While a turn runs
 
-The turn belongs to the service and not to this view, as the application doc says. The story's page follows the running turn, whichever view is on screen:
+The turn belongs to the service and not to this view, as the application doc says. The story's page follows a running turn, a chat turn or a scene run, whichever view is on screen:
 
 - Each commit the turn makes loads the story again, along with what the view on screen loaded about story time, so the records view, the timeline, the entities view, and the graph show the agent's writes as they land. The story is loaded whole, the way a save loads it. A load already under way is followed by one more and not by one for each commit.
-- The Chat link is marked while a turn is running, so the writer on another view can see that the agent is still at work.
+- The Chat link is marked while a chat turn of either agent is running, so the writer on another view can see that the agent is still at work. A scene run is named on the story page, as [Narrative Units](#narrative-units) says.
 - Loading the story again does not touch an unsaved edit in the detail panel or on the Framing tab. If the agent changed that record, the writer's save is a conflict and is shown as one, as [Saving](#saving) says.
 
 When the view opens, or the page is loaded again, it shows the conversation's transcript, and when the latest turn is still running it joins that turn's stream.
@@ -234,7 +239,7 @@ Built. The comparison is at `/evaluations`, behind an **Evaluations** link in th
 - What did each judge score, and why, and where did the judges spread?
 - What did the run cost, with the probe and the judge on their own lines?
 
-The page lists the fixtures already loaded. An empty list says to load them with `python -m agentic_writing_system eval load`, because the screen does not import the suite files. Choosing a fixture shows the runs of its latest version. **Run** launches that version on the saved chat selection, or on a writer config chosen on the page. Extra judge configs and extra probe configs can be named the same way. Naming one does not change the saved selection. A launch that the API refuses is shown with its reason.
+The page lists the fixtures already loaded. An empty list says to load them with `python -m agentic_writing_system eval load`, because the screen does not import the suite files. Choosing a fixture shows the runs of its latest version. **Run** launches that version on the saved selection for the fixture's writer node, or on a writer config chosen on the page. The writer node is the chat, the narrative planner, or the scene draft, as the evaluations doc says. Extra judge configs and extra probe configs can be named the same way. Naming one does not change the saved selection. A launch that the API refuses is shown with its reason.
 
 Each run shows its writer model, its status, the checks that failed, the presence questions that failed with the probe's reason, every judge score with its note, and the median and range when more than one judge model scored a dimension. A range wider than 1 is marked to read. The writer usage, the probe usage, and the judge usage are three lines. A cost the run could not price says so. **Refresh** reads the comparison again. A run that is still going says so, and **Stop** asks it to stop. One the API reports as interrupted says that.
 
@@ -242,7 +247,7 @@ The story list does not include a run's story. The run removes that story when i
 
 ## Screens that are planned
 
-No screen is waiting in this list. A later slice adds its screens here, each with a section before it is built, and [build-sequence.md](build-sequence.md) places each one.
+No new screen is waiting in this list. The chat's agent selector and **Write scene** on a leaf are specified in the sections above. [build-sequence.md](build-sequence.md) places them. A later slice adds a new screen here, with a section, before it is built.
 
 ## What the writer does across views
 

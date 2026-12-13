@@ -51,6 +51,12 @@ A consumer of the model stream renders assistant message chunks as the assistant
 
 That filter is part of keeping a system prompt out of the transcript. The other part is the layer rule above: the prefix and the base prompt are on the model request, so `stream_mode="messages"` does not emit them. Both stay. Version 2 needed the filter because the system prompt had been written onto the message channel. Keeping the prompt on the request removes that leak. Filtering still matters for everything else the channel carries.
 
+## The tagged draft
+
+The scene draft writes its prose in the ordinary reply, inside `<prose>` and `</prose>`. The agents doc owns the tag and what the run does with the span. The span is the unit's prose. It is not assistant text, and the scene stream does not emit it as a reply. The scene run has no transcript. A consumer that rendered every chunk of that reply as assistant text would dump the scene into a chat, which is how a system prompt leaked into version 2's transcript.
+
+The outline, the critique, and each rewrite are one-shot calls. Their input, including the gathered material, is the user message for that step. Their base prompt is the system prompt. A structured call sets `response_format`. The draft does not. The long text stays in the reply, inside the tags, and not in a JSON field.
+
 ## Where a new piece of context goes
 
 - A standing instruction for every call that uses a model config goes in that config's prefix. The prefix middleware applies it.
@@ -64,6 +70,6 @@ The logging middleware is last in the list. The request it records is the one th
 
 ## What later docs own
 
-The agents doc writes the arc agent's base prompt and its tools. This doc does not. Version 2's chat-agent primer and its scene-workflow prompt sequence described the old Story Bible, and they are not reused here.
+The agents doc writes each workflow's base prompt and its tools. This doc does not. Version 2's chat-agent primer and its scene-workflow prompt sequence described the old Story Bible, and they are not reused here.
 
 The logging doc owns the fields of the call record. This doc's promise to that one is the sentence above: the recorded prompt is the model request, not the stored message list.

@@ -18,7 +18,7 @@ The writer starts with a description of the story they want.
 
 An agent turns that description into Story Bible records: entities, their properties, the relationships among them, the events, and the arcs. The writer reads that structure, edits it directly, or asks for a revision. That loop repeats until the arcs are worth keeping.
 
-Prose comes after the arcs. The same loop applies once a prose workflow exists: the agent drafts, the writer revises by hand or with a prompt, and the bible stays the source the draft has to agree with.
+The narrative planner then builds the acts, the chapters, and the scenes, and writes each scene a brief. The writer starts a scene run on a leaf. The run drafts the prose, critiques it, and rewrites the sections it marks. The writer edits the prose or the brief by hand and can run the scene again. The bible stays the source the draft has to agree with.
 
 The end people want is a polished story. The ordinary path is many revisions. A revision should be cheap to ask for and easy to inspect. The writer can see what each prompt changed in the bible and put a change back the way it was. The persistence doc specifies that history.
 
@@ -30,7 +30,7 @@ The writer chooses the models the agents use. How a choice is stored, and how a 
 
 The writer and an agent can both change a story. Those writes land in order, and a failed save does not leave the screen and the stored story disagreeing. That is a requirement of the first agent workflow. The persistence doc specifies the mechanism.
 
-A change to a prompt, a model, or a workflow should be comparable to the previous run on the same task, including whether the result got better and what it cost in tokens, money, and time. Version 2 could not answer that. This version treats the answer as part of the product. Arcs are the first thing to measure. Characters, other generated entities, and the bible as a whole are measured too. Prose is measured once prose exists. The [evaluations doc](architecture/evaluations.md) specifies the run record.
+A change to a prompt, a model, or a workflow should be comparable to the previous run on the same task, including whether the result got better and what it cost in tokens, money, and time. Version 2 could not answer that. This version treats the answer as part of the product. Arcs are the first thing to measure. Characters, other generated entities, and the bible as a whole are measured too. Prose is measured on the scene fixtures. The [evaluations doc](architecture/evaluations.md) specifies the run record.
 
 ## What ships in what order
 
@@ -39,9 +39,9 @@ The build follows the order a writer would notice. [build-sequence.md](build-seq
 1. The Story Bible, plus enough editing and visualization to inspect and correct it. The first pictures are events in time, and arcs across those events.
 2. A chat agent whose job is to turn a description into arcs and the bible records those arcs need. The writer can edit between prompts.
 3. Evaluations for those arcs, then for characters and other generated entities, and for the bible as a whole.
-4. The prose workflow, and evaluations for prose.
+4. The narrative planner, the scene workflow, and evaluations for both.
 
-Prose stays out until the earlier parts exist.
+The narrative planner and the scene graph come after those.
 
 The interface is a separate frontend on a Python API, so the application can later be hosted without being rebuilt. The frontend is built with React, and [architecture/application.md](architecture/application.md) says how. Being able to see and edit the story matters more than matching any earlier screen.
 

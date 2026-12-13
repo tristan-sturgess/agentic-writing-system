@@ -65,7 +65,7 @@ A node that calls a model is classified before it gets a selector.
 
 A node that has to be both the best writer and a reliable tool caller is a sign the step should be split. The writing role stays a prose specialist.
 
-Version 2's scene-writing nodes are not in the registry. When the prose workflow adds model calls, those nodes are classified with this list. The registry and the selector are in the model-configuration doc.
+The scene nodes are classified with this list. The outline is structure, the draft is writing, and the critique and the rewrite are judgment. The registry and the selector are in the model-configuration doc.
 
 ## Effort
 

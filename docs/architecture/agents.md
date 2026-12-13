@@ -1,12 +1,12 @@
 # Agents
 
-This is how an agent changes the Story Bible, and what the first workflow does. That workflow is a chat agent: the user describes a story, and the agent writes the arcs and the records those arcs need. The Story Bible doc is the authority for the records and the save rules. The persistence doc is the authority for the commit. The model-configuration doc owns the `chat` node and the prefix. The prompt-assembly doc owns which layer a piece of context belongs in. This doc owns the tools, the arc agent's job, and the choices that are still open.
+This is how an agent changes the Story Bible, and what the workflows do. The arc-planning chat takes a description and writes the arcs and the records those arcs need. The narrative-planning chat builds the Narrative Units and assigns records already in the bible to them. The scene-writing graph fills one leaf's prose from that unit's brief. The Story Bible doc is the authority for the records and the save rules. The persistence doc is the authority for the commit. The model-configuration doc owns the nodes and the prefix. The prompt-assembly doc owns which layer a piece of context belongs in. This doc owns the tools, each workflow's job, and the choices that are still open.
 
 ## What an agent may change
 
 This doc is about the agents the app runs. An agent outside the app is a client of the API. It reads and changes a story through the story endpoints, under the contract in [application.md](application.md), and of what follows only the Story Bible rules that every commit checks apply to it.
 
-An agent reads and writes the Story Bible only through tools. It does not receive a live story object, and it does not edit the stored document by any other path. A user edit uses the same commit the tools use. The two paths differ in who calls the commit, not in the rules the commit checks.
+A chat agent reads and writes the Story Bible only through tools. It does not receive a live story object, and it does not edit the stored document by any other path. The scene graph's model nodes have no tools and no story object. The graph loads what a step needs and commits the prose through the same Story Bible layer a tool calls. [The scene-writing graph](#the-scene-writing-graph) specifies that. A user edit uses the same commit. The paths differ in who calls the commit, not in the rules the commit checks.
 
 The story and its owner come from the agent context the logging doc passes on the invoke. The tool reads them from `runtime.context`. They are not arguments the model supplies. The owner is the user the call is logged for. An evaluation run sets the owner to the evaluation user in [persistence.md](persistence.md), and the call stays on the launching user's log. A tool argument that named a story would let the model write a story this conversation does not belong to. Creating a story and deleting one are the writer's, from the story list in [ui.md](../ui.md). There is no tool for either, so the agent stays on the story this conversation belongs to. The runner that removes an evaluation story is not a tool, and it removes only the story that run created.
 
@@ -48,7 +48,7 @@ One turn does this:
 2. The agent reads what it needs and writes framing, Entities, Properties, Assertions, Events, and Arcs.
 3. Each write commits as it succeeds. The story on disk changes at that commit. The writer can inspect it and edit it during the run. When the turn ends, the history shows every commit it made, and the writer can revert the turn or any one commit in it. Another prompt on this conversation waits until the run has ended. A turn whose process died is not running: the application doc reports it as interrupted under the heartbeat rule, and it does not block the next prompt.
 
-Prose is out. The agent does not create Narrative Units, and it does not write scene text. It does not touch `unit_ids` or any unit's `child_ids`. The writer may build units by hand once editing is built; the agent leaves whatever is there alone until a prose workflow exists.
+Narrative Units are out of this workflow. The agent does not create them, and it does not write scene text. It does not touch `unit_ids`, any unit's `child_ids`, or any unit's `brief` or `prose`. The narrative planner owns the units. The scene graph owns a leaf's prose. This agent leaves both alone.
 
 Plot is the Events and the Arcs. The agent does not decide what happens by simulating a character's reaction, and it does not run an interpretation step that derives a rank or a signal. Version 2's plot loop was constrained by that chain: a desired later beat had to be justified by replaying character state forward. Here a later Event is just an Event the agent writes. Coherence is the writer's judgment and the agent's reading of the records. The tools check references. They do not check whether a beat is dramatically plausible, and they do not check whether two statements contradict. Both save, as the Story Bible doc says.
 
@@ -104,7 +104,7 @@ The read tools other than the history reads call the same functions as the reads
 
 A create takes the fields of an Entity, a Property, an Assertion, an Event, or an Arc. It does not take an id. An update takes the id and the fields that change, and a field left out keeps its value. The model does not supply a revision. The tool guards with the revisions of the snapshot it loaded for that call. A shape the schema rejects fails before the commit. A shape the schema accepts and the Story Bible refuses is the error result above.
 
-A create of an Entity, a Property, an Assertion, an Event, or an Arc is in the set. A Narrative Unit is not, and `set_framing` does not take `unit_ids`. `writing_style` may be set when the user stated it. The field does not start a prose workflow.
+A create of an Entity, a Property, an Assertion, an Event, or an Arc is in the set. A Narrative Unit is not, and `set_framing` does not take `unit_ids`. The narrative planner's tools write units, in [The narrative-planning chat](#the-narrative-planning-chat). `writing_style` may be set when the user stated it. The field does not start a scene run.
 
 A write returns only what the caller does not already know. That is the commit's `200` body as it is: `commit_id`, the new revisions, the deleted ids, and `created`, which carries the minted id. The stored record is not echoed. Every tool result stays in the thread and is resent on each model call, and the model already sent the fields it wrote. An agent that wants the merged record after an update reads it. Deleting an Entity deletes its Properties, and `deleted` lists those ids too.
 
@@ -126,9 +126,49 @@ A note about the page or record the user currently has open is a content block o
 
 ### Conversations on a story
 
-The workspace shows one conversation on a story: the latest. The writer can start a new one, and it becomes the one shown. The store keeps the earlier conversations, and the agent runs on the conversation it was given. A list of the earlier ones, with a way to reopen one, waits in [future-work.md](../future-work.md).
+A conversation belongs to one workflow, `chat` or `narrative`. The workspace shows the latest conversation of the workflow the writer has selected, and the writer can start a new one for that workflow. It becomes the one that workflow shows. The store keeps the earlier conversations of both. The agent runs on the conversation it was given. A list of the earlier ones, with a way to reopen one, waits in [future-work.md](../future-work.md).
 
-A new conversation is how the writer resets what the agent carries from earlier turns. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 1 in [open-questions.md](../open-questions.md).
+A new conversation is how the writer resets what that agent carries from earlier turns. The two workflows do not share a thread. Nothing trims or summarizes a thread, and each turn reads whatever the commits have stored. The bible holds the story's state, so a new conversation loses the dialogue and not the work. Whether a long thread needs more than that is question 1 in [open-questions.md](../open-questions.md), for both chats.
+
+## The narrative-planning chat
+
+The second workflow is a chat agent on the registry node `narrative`. Its default role is `orchestration`. It is one `create_agent` agent, built by the shared builder, with its own base prompt and its own tools. The logging context is `workflow` `narrative`, `node_id` `narrative`, and that thread's id. `workflow_run_id` stays empty on an interactive turn, because the agent is the run, and an evaluation run sets it, as the logging doc says.
+
+The job is the telling. The writer asks for acts, chapters, and scenes, and the agent builds that tree from the records already in the bible. It assigns Entities, Events, and Arcs to units. It does not create or edit those records, and it does not write prose. When the structure needs an Event the bible does not have, the agent tells the writer and leaves that subject off the unit. The writer goes back to the arc planner for the Event.
+
+One turn does what the arc chat's turn does: the writer sends a description or a revision, the agent reads and writes, each write commits as it succeeds, and the history shows the turn. The writer can edit between prompts. A model-call failure, the stop, and the recursion limit are the arc chat's, on this agent. The command and the screen run the same agent, so the limit is the same 164. The two chats can run at the same time, on their own conversations. A scene run can run beside either. The application doc owns that.
+
+### The base prompt
+
+The node's base prompt is the system prompt passed to `create_agent`. The user's prefix is a different string. The prefix middleware applies it. The wording is the prompt builder's. The obligations are these:
+
+- The job is to turn the user's description, and later prompts, into Narrative Units for this story.
+- Read the bible. Assign Entities, Events, and Arcs that are already stored. Do not create or edit them, and do not edit the framing. When the structure needs a record that is not there, tell the writer and leave it off the unit.
+- A leaf is a scene. A unit with children is an act or a chapter. The story's `unit_ids` are the top level, in reading order.
+- Write a brief on a scene that will get prose. The brief says what must happen, what must not happen, and what must not change, and it stays short. An act or a chapter gets a brief when the writer asks. The brief is the contract. Notes are for anything else the writer should see. Do not put the contract only in the notes.
+- Do not write prose, and do not pass `prose` to a tool.
+- When a unit already has prose, change its brief, its summary, or its subjects only when the writer asks, and tell the writer the prose was written for the old contract.
+- Do not delete a unit that has prose. Tell the writer, and do not retry the delete.
+- Use the tools. Do not treat a record as stored until an ordinary tool result says so. A result with status `error` is a refusal. Correct that call. Do not repeat the refused write. Use the ids the tools return.
+- Revert when the user asks for something to be undone. Read the history first.
+- Missing information stays unspecified. Do not invent a fact to fill a gap the user did not ask for.
+
+### Tools
+
+The read tools and `revert_commits` are the arc chat's, in the table above. A write is one of these. One write per call, and a call does not take a list of writes. A result is the same commit body, refusal, or conflict the arc chat's writes return.
+
+| Tool | Commit | What the model supplies | What the tool returns |
+| --- | --- | --- | --- |
+| `create_unit` | yes | `title`, and optionally `summary`, `notes`, `brief`, and `subject_ids`. `parent_id` is the unit this one sits inside, or omitted when it sits on the story. `index` is the position in that list, and omitted means the end. | The commit result, including the minted id |
+| `update_unit` | yes | The id, and the fields that change: `title`, `summary`, `notes`, `brief`, `subject_ids` | The commit result |
+| `move_unit` | yes | The id, `parent_id` as on create, and `index` | The commit result |
+| `delete_unit` | yes | The id | The commit result, or the refusal |
+
+`create_unit` does not take an id, and it does not take `prose` or `child_ids`. The commit is the new unit plus the update of the list that names it, because a unit outside every list is refused. `move_unit` updates the list it leaves and the list it joins, in one commit. The same parent and a new index reorders it. `update_unit` does not take `prose`, `child_ids`, or a parent. A field left out keeps its value.
+
+`delete_unit` takes the unit out of its list and deletes it. A unit that still has units inside it is refused, with those units. A unit whose `prose` is non-empty is refused. The error names the unit and says the writer deletes a unit that has prose, and that the model should tell the writer and not retry.
+
+Creating two children of one parent in one batch conflicts on that parent's list. The conflict retry reapplies, as [What an agent may change](#what-an-agent-may-change) says. The same holds for two moves of one list.
 
 ## When a model call fails
 
@@ -168,13 +208,55 @@ If any record the draft wrote or read has moved since the draft started, the com
 
 No run waits for the writer to approve a commit, including a run that uses this draft. The writer's review is after the fact: the history view lists what the turn changed, record by record with the before and after, and the writer can revert one commit or the whole turn. That is the workflow this product aims at. A gate in front of the commit was considered and set aside: it would make every agent turn block on the writer, when the history already gives the writer the same control without stopping the work. Approval on each write tool was set aside for the same reason, and it would have changed the direct-write path this workflow uses. The draft is a way to make a batch land together. It is not a way to make the writer wait.
 
-## A fixed workflow, when the product needs a step order
+## The scene-writing graph
 
-Some later work needs an order the model must not skip. That workflow is a LangGraph graph. The edges fix the step order. Each node that calls a model is an agent from the shared builder, with its own registry entry and its own base prompt. The graph is an entry point of its own. The chat agent does not carry it as a tool it can reorder.
+Some work needs an order the model must not skip. That workflow is a LangGraph graph. The edges fix the step order. Each node that calls a model is an agent from the shared builder, with its own registry entry and its own base prompt. The graph is an entry point of its own. Neither chat agent carries it as a tool it can reorder or skip.
 
-The arc chat is not that graph. One tool loop is the right shape, because the user is in the loop and the next prompt is the revision. The prose workflow is the first place a fixed order is expected. The build sequence holds the salvage for it: enforced steps, a model config per node, continuity from neighboring units, and saving each finished step. This doc does not design it.
+The scene graph is that workflow. The writer starts it on one leaf. It writes an outline, drafts the prose, critiques the draft, and rewrites the sections the critique marks. Then it returns. One pass. The outline and the annotations last for the run. They are not fields, and they are not commits. The prose commits are what the run keeps. A process that dies keeps the last prose commit and loses the outline, which is the persistence doc's rule for a run that lives in the process.
 
-Version 2's scene-writing graph and its intimacy graph are not ported. The intimacy workflow depended on replay and signals, which the Story Bible dropped. A belief, if a story needs one, is a Property or an Assertion written with the tools above.
+The arc chat stays a tool loop, because the writer is in that loop and the next prompt is the revision. The same is true of the narrative planner. Version 2's scene-writing graph and its intimacy graph are not ported. The intimacy workflow depended on replay and signals, which the Story Bible dropped. A belief, if a story needs one, is a Property or an Assertion the arc chat writes.
+
+### What the run reads
+
+The gather step calls no model. It loads the leaf and the material the later nodes see, through the same reads the story endpoints use:
+
+- The unit's title, summary, notes, and brief.
+- The title, summary, and brief of each unit above it, from its parent to the top.
+- The story's `writing_style` and `tone`.
+- The stored records in the unit's `subject_ids`.
+- The previous sibling in reading order. When its prose is non-empty, that prose. When it is empty, the sibling's title, summary, and brief, labeled as a plan.
+- The next sibling's title, summary, and brief. When that sibling has no prose, those are labeled as a plan. Its prose is not included.
+- Up to four other units that share a subject with this one, the nearest in reading order, excluding the previous and next sibling. Each contributes its title, summary, and brief, labeled as a plan when it has no prose.
+
+Reading order is the unit tree. Version 2 picked the previous scene by event chronology and fell back to list order. Event time is a different order from the order the story is told, and this run uses the order the tree stores.
+
+An empty brief does not refuse the run. The nodes then work from the summary, the notes, and the subjects. A unit with children is refused before any model call. The application doc owns that refusal, the one scene run at a time, and the confirm before a run replaces prose that is already there.
+
+### The steps
+
+The nodes are classified in the model-configuration doc. The wording of each base prompt is the prompt builder's. The obligations are these.
+
+1. **Outline.** Node `scene_outline`. One structured call, a single text field `outline`. It writes the outline of the scene the brief asks for, from the gathered material. The outline is for the draft. It is not prose. It does not add events the brief and the records do not support. Missing information stays unspecified. Nothing is committed.
+2. **Draft.** Node `scene_draft`. No tools, and no structured output. The model writes the scene in the ordinary reply, inside one pair of tags, `<prose>` and `</prose>`. The prose follows the outline and the brief. What the brief says must not happen does not happen, and what it says must not change stays. Text outside the tags is not kept. Long prose is not a JSON field and not a tool argument. The tag is how the reply carries it.
+3. **Critique.** Node `scene_critique`. One structured call. It reads the draft against the brief, the outline, and the gathered material. It returns `outline`, the outline the rewrites should follow, changed where the draft's outline is what should change and unchanged where it is right. It returns `annotations`, up to four. Each annotation is a `quote` copied exactly from the draft and an `instruction` for that quote. It annotates a section that misses the brief, contradicts the material, or is the part a wrong outline produced. It leaves a section that is doing its job. No annotations is a finished scene. The critique does not rewrite the bible to match the prose.
+4. **Rewrite.** Node `scene_rewrite`, once per annotation kept, at the same time. Each call sees the brief, the revised outline, the full draft, every kept annotation, and which one it is rewriting. It returns the replacement text for that quote, in the voice of the draft. It does not see another rewrite's replacement. Four is the bound, so one critique cannot start an unbounded set of calls. Past four, the first four are kept and the rest are dropped.
+5. **Apply.** No model. In the critique's order, each replacement whose quote occurs exactly once in the current prose, and does not overlap a quote already applied, is one commit of that unit's `prose`. A quote that matches nothing or more than once is skipped. The apply step does not search for a near match. Version 2 fell through from a missed exact match into a windowed fuzzy search, and on a long scene that search stalled the run. A cheaper match, if one is ever added, has to stay bounded. [future-work.md](../future-work.md) holds that.
+
+The draft's consumer reads the token stream. The first opening tag through its closing tag is the prose. On the closing tag, one commit writes that text to the unit's `prose`. A stream that ends without the closing tag leaves the unit as it was, and the run ends in error with that reason. The partial is not saved. The tags are stripped before the write. The write uses the same check as a write tool: a value that contains a tool-call tag is not stored, and the run ends in error.
+
+Each prose commit updates `prose` only, guarded by the unit's revision. When the writer, or another run, has changed a field of that unit since the run read it, the commit conflicts and does not reapply, and the run ends in error with the unit as that edit left it. The writer's edit stands. A commit that landed stays. The stop below can leave the draft in place and skip the rest.
+
+When the critique returns no annotations, the run ends on the draft. An outline the critique revised reaches the story only through the rewrites that use it. The run does not draft the scene again from the new outline.
+
+The graph invokes each node with the scene turn's `run_id`, so the call list groups the outline, the draft, the critique, and the rewrites as one turn. The logging context is `workflow` `scene` and that node's id. An interactive run leaves `workflow_run_id` empty. An evaluation run sets it.
+
+A prose commit is source `workflow`. Its `thread_id` is the scene turn's id, its `run_id` is that turn's run id, and its `tool_call_id` is empty. There is no conversation row. The history groups those commits as one turn, and the writer can revert the turn. The persistence doc records the source.
+
+### The stop
+
+The scene turn uses the same stop row as a chat turn. The graph reads it before it starts a node. A node already started finishes, because a model call in flight finishes, as a chat turn's does. A node not started does not start. Rewrites that finish are applied. Their commits stay. A stop during the draft, after the prose has committed, skips the critique and the rewrites, and the draft stays. A stop during the outline commits nothing.
+
+The shared builder's stop hooks also run inside each node, so a stop that arrives during a node ends that node at its next boundary. The application doc owns the row and the stream. The scene stream has no assistant reply. The tagged span is the unit's prose, as the prompt-assembly doc says.
 
 ## Later, and not this workflow
 
@@ -188,4 +270,4 @@ The turn stream carries the assistant text and the tool calls and results as typ
 
 ## What stays open
 
-[open-questions.md](../open-questions.md) holds the choice this doc has to close for the arc chat: how long a conversation thread may grow. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says.
+[open-questions.md](../open-questions.md) holds the choice this doc has to close for both chats: how long a conversation thread may grow. The shape of later exploration and character queries waits in [future-work.md](../future-work.md). Review before a commit is not an open choice. There is none, and the history view with its revert is the writer's review, as [A draft, when a batch must land together](#a-draft-when-a-batch-must-land-together) says. The scene graph has no review gate either. The writer reverts the scene turn, edits the prose or the brief, or starts the run again.
