@@ -82,7 +82,7 @@ def test_nodes_select_and_its_rejections(client: TestClient) -> None:
     nodes = client.get("/api/configs/nodes")
     assert nodes.status_code == 200
     body = nodes.json()
-    assert [node["node_id"] for node in body["nodes"]] == ["chat", "judge"]
+    assert [node["node_id"] for node in body["nodes"]] == ["chat", "judge", "probe"]
     assert set(body["nodes"][0]) == {
         "node_id",
         "label",

@@ -1,0 +1,28 @@
+{
+  "title": "Unnamed cast",
+  "note": "Three characters and a place, with no names given. Counts are deterministic. What those entities are is a presence probe.",
+  "workflow": "chat",
+  "judge_targets": ["bible"],
+  "starting_document": null,
+  "messages": [
+    "Create a story bible with three characters and one place. Choose the names yourself. Create one assertion that states a relationship between two of the characters. Do not add events or arcs."
+  ],
+  "expectations": [
+    {"min_entities": 4},
+    {"min_assertions": 1}
+  ],
+  "probes": [
+    {
+      "name": "three_characters",
+      "question": "At least three of the entities are characters."
+    },
+    {
+      "name": "one_place",
+      "question": "At least one of the entities is a place."
+    },
+    {
+      "name": "character_relationship",
+      "question": "An assertion states a relationship between two of the characters."
+    }
+  ]
+}

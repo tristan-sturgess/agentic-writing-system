@@ -88,6 +88,20 @@ def test_openapi_lists_the_statuses_each_path_returns(client: TestClient) -> Non
         ("GET", "/api/calls"): ["200", "400", "503"],
         ("GET", "/api/calls/{call_id}"): ["200", "404", "503"],
         ("DELETE", "/api/calls"): ["200", "503"],
+        ("GET", "/api/fixtures"): ["200", "503"],
+        ("GET", "/api/fixtures/{fixture_id}"): ["200", "404", "503"],
+        ("PUT", "/api/fixtures/{fixture_id}"): ["200", "400", "503"],
+        ("POST", "/api/runs"): ["201", "400", "404", "422", "503"],
+        ("GET", "/api/runs"): ["200", "400", "503"],
+        ("GET", "/api/runs/{eval_id}"): ["200", "404", "503"],
+        ("POST", "/api/runs/{eval_id}/stop"): ["200", "404", "503"],
+        ("POST", "/api/runs/{eval_id}/scores"): ["200", "400", "404", "409", "503"],
+        ("GET", "/api/fixtures/{fixture_id}/versions/{version}/comparison"): [
+            "200",
+            "400",
+            "404",
+            "503",
+        ],
     }
     # The validation response FastAPI adds by itself is the one this API never sends.
     assert "HTTPValidationError" not in document["components"]["schemas"]

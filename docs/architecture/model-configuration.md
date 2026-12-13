@@ -54,12 +54,13 @@ Nodes select a config through a registry. The UI does not hard-code model ids, a
 | `description` | One sentence on what the node does, shown with the selector. |
 | `default_config_id` | Role used when the user has no selection for this node. |
 
-The registry starts with the arc-planning conversation and the evaluation judge:
+The registry starts with the arc-planning conversation, the evaluation judge, and the presence probe:
 
 | `node_id` | Label | Description | Default |
 | --- | --- | --- | --- |
 | `chat` | Arc-planning chat | Turns the user's description into arcs and the Story Bible records they need. | `orchestration` |
-| `judge` | Evaluation judge | Scores an evaluation run's arcs and Story Bible construction. | `judgment` |
+| `judge` | Evaluation judge | Scores the judge targets a fixture names. The first fixtures ask it to score Story Bible construction. | `judgment` |
+| `probe` | Presence probe | Answers present or absent about an extract of a Story Bible. | `structure` |
 
 Add a registry entry, with a role as its default, before the UI exposes a selector for that node. Version 2's scene-writing nodes and intimacy nodes are not in this registry. When the prose workflow adds model calls, those nodes are classified then. An imported version 2 config file keeps the four roles and a `chat` selection. Selections for nodes this registry does not have are dropped.
 

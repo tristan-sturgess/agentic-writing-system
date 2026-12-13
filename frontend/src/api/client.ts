@@ -477,3 +477,39 @@ export function getCall(callId: string): Promise<CallRecordView> {
 export function deleteCalls(): Promise<CallsDeleted> {
   return deleteJson('/calls')
 }
+
+export type Fixture = Schemas['Fixture']
+export type Comparison = Schemas['Comparison']
+export type ComparedRun = Schemas['ComparedRun']
+export type RunView = Schemas['RunView']
+export type LaunchRun = Schemas['LaunchRun']
+
+export function listFixtures(): Promise<Fixture[]> {
+  return get<Schemas['FixtureList']>('/fixtures').then((body) => body.fixtures)
+}
+
+export function getComparison(fixtureId: string, version: number): Promise<Comparison> {
+  return get(
+    `/fixtures/${encodeURIComponent(fixtureId)}/versions/${version}/comparison`,
+  )
+}
+
+export function launchRun(body: LaunchRun): Promise<RunView> {
+  return postJson('/runs', body)
+}
+
+export function stopRun(evalId: string): Promise<RunView> {
+  return postJson(`/runs/${encodeURIComponent(evalId)}/stop`, {})
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (response.ok) {
+    return (await response.json()) as T
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}

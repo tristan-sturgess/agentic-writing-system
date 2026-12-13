@@ -11,13 +11,8 @@ import pytest
 from agentic_writing_system.call_log.retention import (
     HEARTBEAT_MAX_AGE,
     Retention,
-    cited_call_ids,
     delete_old_heartbeats,
 )
-
-
-def test_nothing_is_cited_until_the_evaluation_store_exists() -> None:
-    assert cited_call_ids() == frozenset()
 
 
 async def test_heartbeat_retention_cuts_at_one_day() -> None:

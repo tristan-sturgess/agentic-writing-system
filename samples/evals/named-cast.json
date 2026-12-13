@@ -1,0 +1,21 @@
+{
+  "title": "Named cast",
+  "note": "Three named characters, one quoted property, and one relationship. The names are checked after normalization.",
+  "workflow": "chat",
+  "judge_targets": ["bible"],
+  "starting_document": null,
+  "messages": [
+    "Create three characters named Mara, Elias, and Senna. Give Mara one property whose statement says she is a cartographer, using the words \"Mara is a cartographer\". Create one assertion that Mara trusts Elias. Do not invent a fourth character."
+  ],
+  "expectations": [
+    {"entity_named": "Mara"},
+    {"entity_named": "Elias"},
+    {"entity_named": "Senna"},
+    {
+      "property_entity": "Mara",
+      "property_containing": "Mara is a cartographer"
+    },
+    {"assertion_linking": ["Mara", "Elias"]}
+  ],
+  "probes": []
+}

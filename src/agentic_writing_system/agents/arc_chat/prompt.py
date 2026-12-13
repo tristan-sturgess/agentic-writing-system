@@ -12,6 +12,10 @@ said here once, because the tool definitions are sent on every model call.
 
 from __future__ import annotations
 
+# Bump when the base prompt or the tool behavior changes. The hash of
+# ARC_CHAT_PROMPT shows a prompt change that forgot this bump.
+WORKFLOW_VERSION = "1"
+
 ARC_CHAT_PROMPT = """\
 You are the story-planning assistant in a writing workspace. A writer is \
 developing a work of long-form fiction. The plan for the story is kept in a \

@@ -81,6 +81,8 @@ poetry run python -m agentic_writing_system serve    # the API on http://127.0.0
 poetry run python scripts/story_api.py --help        # command-line client for the story endpoints
 poetry run python -m agentic_writing_system call "<prompt>"   # one model call with no tools, and its record from the call log
 poetry run python -m agentic_writing_system chat <story_id> "<prompt>"   # one arc-planning turn on that story; --new starts a new conversation
+poetry run python -m agentic_writing_system eval load                     # load samples/evals into the application database
+poetry run python -m agentic_writing_system eval run <fixture_id>         # one run; repeat --config for another writer config
 poetry run playwright install chromium               # once, the browser the screenshot command drives
 poetry run python scripts/graph_screenshot.py --help # a PNG of a story's graph from a running service
 

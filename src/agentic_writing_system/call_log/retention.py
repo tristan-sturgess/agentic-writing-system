@@ -25,15 +25,6 @@ HEARTBEAT_MAX_AGE = timedelta(days=1)
 _DAY_SECONDS = HEARTBEAT_MAX_AGE.total_seconds()
 
 
-def cited_call_ids() -> frozenset[str]:
-    """Model-call ids an evaluation run cites.
-
-    The evaluation store will supply this set. Until that store exists,
-    nothing is cited, and every caller still passes the set in.
-    """
-    return frozenset()
-
-
 class _CallDeleter(Protocol):
     async def adelete(
         self,

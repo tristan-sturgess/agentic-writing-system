@@ -29,6 +29,7 @@ The layout in a view doc is the first attempt at answering the questions. It can
 | `/stories/{story_id}/history` | The history. |
 | `/stories/{story_id}/chat` | The chat with the arc-planning agent. |
 | `/calls` | The call list: the model calls and tool calls the user's agents made. |
+| `/evaluations` | The fixtures and the comparison of their runs. |
 | `/settings` | The model configs, the node selections, and the API key. |
 
 A story's page shows the story's title and a link to each view that is built, in a row under the title. The view on screen is marked. A view is linked once it has a screen, so the page does not offer a view that is not built yet. Each view has its own address, so a view can be added, replaced, or dropped without touching the others, and the view on screen survives a reload. The links keep the query string, so `?record=` carries from one view to the next. An **Export** action sits beside the story title and downloads the story's export document as JSON.
@@ -224,13 +225,24 @@ A save that the API rejects shows the message on the field it names. A failure t
 
 The export and the import of the config document are endpoints only. The screen does not offer them yet.
 
+## Evaluations
+
+Built. The comparison is at `/evaluations`, behind an **Evaluations** link in the header of every screen, beside Calls. It belongs to the user and not to one story. [architecture/evaluations.md](architecture/evaluations.md) owns the fixture, the run, the checks, the probe, the judge, and what a comparison lines up. [architecture/application.md](architecture/application.md) owns the endpoints. The screen answers:
+
+- Which fixture is this, and which writer model ran it?
+- Which checks failed, and which presence questions failed, and why?
+- What did each judge score, and why, and where did the judges spread?
+- What did the run cost, with the probe and the judge on their own lines?
+
+The page lists the fixtures already loaded. An empty list says to load them with `python -m agentic_writing_system eval load`, because the screen does not import the suite files. Choosing a fixture shows the runs of its latest version. **Run** launches that version on the saved chat selection, or on a writer config chosen on the page. Extra judge configs and extra probe configs can be named the same way. Naming one does not change the saved selection. A launch that the API refuses is shown with its reason.
+
+Each run shows its writer model, its status, the checks that failed, the presence questions that failed with the probe's reason, every judge score with its note, and the median and range when more than one judge model scored a dimension. A range wider than 1 is marked to read. The writer usage, the probe usage, and the judge usage are three lines. A cost the run could not price says so. **Refresh** reads the comparison again. A run that is still going says so, and **Stop** asks it to stop. One the API reports as interrupted says that.
+
+The story list does not hide a run's story. Whether it should is still open.
+
 ## Screens that are planned
 
-These are required by other docs, and are not built. Each gets a section or a doc here before it is built, and nothing about its layout is decided yet. [build-sequence.md](build-sequence.md) places each one.
-
-| Screen | Required by | Built with |
-| --- | --- | --- |
-| Fixtures, runs, and the comparison | [architecture/evaluations.md](architecture/evaluations.md) | Evaluations |
+No screen is waiting in this list. A later slice adds its screens here, each with a section before it is built, and [build-sequence.md](build-sequence.md) places each one.
 
 ## What the writer does across views
 
