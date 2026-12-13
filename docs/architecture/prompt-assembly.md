@@ -51,11 +51,11 @@ A consumer of the model stream renders assistant message chunks as the assistant
 
 That filter is part of keeping a system prompt out of the transcript. The other part is the layer rule above: the prefix and the base prompt are on the model request, so `stream_mode="messages"` does not emit them. Both stay. Version 2 needed the filter because the system prompt had been written onto the message channel. Keeping the prompt on the request removes that leak. Filtering still matters for everything else the channel carries.
 
-## The tagged draft
+## The draft reply
 
-The scene draft writes its prose in the ordinary reply, inside `<prose>` and `</prose>`. The agents doc owns the tag and what the run does with the span. The span is the unit's prose. It is not assistant text, and the scene stream does not emit it as a reply. The scene run has no transcript. A consumer that rendered every chunk of that reply as assistant text would dump the scene into a chat, which is how a system prompt leaked into version 2's transcript.
+The scene draft's ordinary reply is the prose. The agents doc owns what the run does with that reply. The reply is the unit's prose. It is not assistant text, and the scene stream does not emit it as a reply. The scene run has no transcript. A consumer that rendered every chunk of that reply as assistant text would dump the scene into a chat, which is how a system prompt leaked into version 2's transcript.
 
-The outline, the critique, and each rewrite are one-shot calls. Their input, including the gathered material, is the user message for that step. Their base prompt is the system prompt. A structured call sets `response_format`. The draft does not. The long text stays in the reply, inside the tags, and not in a JSON field.
+The outline, the critique, and each rewrite are one-shot calls. Their input, including the gathered material, is the user message for that step. Their base prompt is the system prompt. A structured call sets `response_format`. The draft does not. The long text stays in the reply, and not in a JSON field.
 
 ## Where a new piece of context goes
 

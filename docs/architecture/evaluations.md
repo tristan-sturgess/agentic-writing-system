@@ -93,7 +93,7 @@ The version string is declared beside the base prompt. It changes when the base 
 
 `bible_before` is the document once the fixture's starting state is in place, and before the first message or the scene run. `bible_after` is the document when the last invoke returns, including when the run then ends in error or is cancelled. The comparison reads the copies. When the run reaches a terminal status, the runner deletes that story, and its conversation and thread when the run created them. A run that is still going keeps the story until then. The writer's story list does not include it, because the writer does not own it. Each run deletes only the story whose id it stored. A delete of any other id, including a story the writer started, is refused.
 
-Status is `success` when the workflow returns: every message was sent and each invoke returned, or the scene graph returned. A draft that does not close is the scene graph ending in error, as the agents doc says, so the run's status is `error` and the unit is unchanged. Status is `error` when an invoke raises, and `cancelled` when the operator stops the run. A stop uses that workflow's cancel, at a superstep boundary. Commits that landed stay in the story and in `bible_after`. A run left `running` because the process died is shown as interrupted under the same instance rule as a call record. The stored status stays `running`.
+Status is `success` when the workflow returns: every message was sent and each invoke returned, or the scene graph returned. A draft that does not finish, and an empty reply, end the scene graph in error, as the agents doc says, so the run's status is `error` and the unit is unchanged. Status is `error` when an invoke raises, and `cancelled` when the operator stops the run. A stop uses that workflow's cancel, at a superstep boundary. Commits that landed stay in the story and in `bible_after`. A run left `running` because the process died is shown as interrupted under the same instance rule as a call record. The stored status stays `running`.
 
 Quality is not a status. A failed check does not change it. An unscored run is still a finished run.
 
@@ -117,7 +117,7 @@ A check lines up with another by name and `after_message`. `tool_calls` and `id_
 
 `no_prose` passes when every unit's `prose` in `bible_after` is empty.
 
-`prose_only` passes when `bible_after` differs from `bible_before` only in the one leaf's `prose`, that prose is non-empty, and it contains neither a tool-call tag nor a `<prose>` tag. The brief, the subjects, and every other record match.
+`prose_only` passes when `bible_after` differs from `bible_before` only in the one leaf's `prose`, that prose is non-empty, and it contains no tool-call tag. The brief, the subjects, and every other record match.
 
 A tool error the model then corrects is a pass. The check is that the tool told the truth and the bible matches it. The check is not that the model's first attempt was perfect. The run's `tool_summary` is where that error still shows: the count of error results, beside the count of tool calls and the count of fixture messages that produced no tool call.
 

@@ -43,7 +43,7 @@ These were never part of the proof of concept. The docs that own them already sa
 The narrative planner and the scene graph are the proof of concept's prose. These wait until that is in use. None of them changes the first run's shape.
 
 - **Marking prose stale.** When the brief, the subjects, or a neighbor's prose change, the unit can show that the prose was written from an older contract. The scene button already asks before it replaces prose. A fingerprint and a badge are the rest.
-- **Watching the draft arrive.** The run commits the prose when the closing tag arrives. Showing the tokens in the panel while the draft streams is a later view of the same span.
+- **Watching the draft arrive.** The run commits the prose when the model finishes the reply. Showing the tokens in the panel while the draft streams is a later view of that reply.
 - **A queue of scenes.** One scene run at a time is the first shape. A list of leaves to write, or a way to write every leaf that has no prose, waits. So does an evaluation that plans the units and writes several scenes. The first scene fixtures are one leaf each.
 - **Another critique pass.** The graph critiques once and rewrites the sections that pass names. A second pass waits.
 - **The outline on the unit.** The outline lasts for the scene run. A field the writer can edit, and a run that reads it, waits until that is wanted.
