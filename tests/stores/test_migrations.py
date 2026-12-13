@@ -42,7 +42,7 @@ def _versions(path: Path) -> set[str]:
 def test_each_database_file_has_only_its_own_tables(settings: Settings) -> None:
     run_migrations(settings)
     assert _tables(settings.app_db_path) == _APP_TABLES
-    assert _versions(settings.app_db_path) == {"0006_conversation_workflow"}
+    assert _versions(settings.app_db_path) == {"0007_scene_turns"}
     assert _tables(settings.secrets_db_path) == _SECRETS_TABLES
     assert _versions(settings.secrets_db_path) == {"secrets_0001_api_keys"}
     assert _tables(settings.call_log_db_path) == _CALL_LOG_TABLES
@@ -69,7 +69,7 @@ def test_an_app_database_stamped_at_0001_upgrades(settings: Settings) -> None:
 
     run_migrations(settings)
 
-    assert _versions(settings.app_db_path) == {"0006_conversation_workflow"}
+    assert _versions(settings.app_db_path) == {"0007_scene_turns"}
     assert "config_documents" in _tables(settings.app_db_path)
     assert "conversations" in _tables(settings.app_db_path)
     assert "turns" in _tables(settings.app_db_path)
@@ -122,6 +122,93 @@ def test_a_conversation_from_before_the_workflow_column_is_chat(
     with sqlite3.connect(settings.app_db_path) as conn:
         row = conn.execute("SELECT workflow FROM conversations").fetchone()
     assert row == ("chat",)
+
+
+def test_a_turn_from_before_scene_runs_keeps_its_conversation_workflow(
+    settings: Settings,
+) -> None:
+    settings.data_dir.mkdir(parents=True)
+    upgrade_database(settings.app_db_path, "0006_conversation_workflow")
+    with sqlite3.connect(settings.app_db_path) as conn:
+        conn.execute(
+            "INSERT INTO users (user_id, created_at) VALUES (?, ?)",
+            ("local", "2026-01-01 00:00:00"),
+        )
+        conn.execute(
+            "INSERT INTO stories ("
+            "story_id, owner_id, schema_version, fields, names, revision, "
+            "created_at, updated_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "story-1",
+                "local",
+                1,
+                "{}",
+                "[]",
+                1,
+                "2026-01-01 00:00:00",
+                "2026-01-01 00:00:00",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO conversations ("
+            "conversation_id, user_id, story_id, workflow, created_at"
+            ") VALUES (?, ?, ?, ?, ?)",
+            ("conv-chat", "local", "story-1", "chat", "2026-01-01 00:00:00"),
+        )
+        conn.execute(
+            "INSERT INTO conversations ("
+            "conversation_id, user_id, story_id, workflow, created_at"
+            ") VALUES (?, ?, ?, ?, ?)",
+            ("conv-narrative", "local", "story-1", "narrative", "2026-01-01 00:00:00"),
+        )
+        conn.execute(
+            "INSERT INTO turns ("
+            "turn_id, conversation_id, story_id, user_id, run_id, "
+            "workflow_run_id, instance_id, status, started_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "turn-chat",
+                "conv-chat",
+                "story-1",
+                "local",
+                "run-1",
+                "",
+                "instance-1",
+                "success",
+                "2026-01-01 00:00:00",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO turns ("
+            "turn_id, conversation_id, story_id, user_id, run_id, "
+            "workflow_run_id, instance_id, status, started_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "turn-narrative",
+                "conv-narrative",
+                "story-1",
+                "local",
+                "run-2",
+                "",
+                "instance-1",
+                "success",
+                "2026-01-01 00:00:00",
+            ),
+        )
+        conn.commit()
+
+    run_migrations(settings)
+
+    with sqlite3.connect(settings.app_db_path) as conn:
+        rows = conn.execute(
+            "SELECT turn_id, conversation_id, workflow, unit_id FROM turns "
+            "ORDER BY turn_id"
+        ).fetchall()
+    assert rows == [
+        ("turn-chat", "conv-chat", "chat", ""),
+        ("turn-narrative", "conv-narrative", "narrative", ""),
+    ]
 
 
 def test_a_call_log_stamped_at_0001_gains_heartbeats(settings: Settings) -> None:

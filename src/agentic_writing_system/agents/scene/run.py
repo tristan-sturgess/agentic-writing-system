@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import UUID
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
@@ -86,6 +86,29 @@ class SceneResult:
     skipped: int = 0
 
 
+class SceneHooks(Protocol):
+    """What the scene task hears while the graph runs. The command uses none."""
+
+    async def on_step(
+        self,
+        name: str,
+        status: str,
+        *,
+        dropped: int | None = None,
+        skipped: bool | int | None = None,
+        rewritten: int | None = None,
+    ) -> None:
+        """A node started or finished.
+
+        ``skipped`` is a bool on a rewrite and a count on apply.
+        """
+        ...
+
+    async def on_commit(self, commit_id: str, record_ids: list[str]) -> None:
+        """A prose commit landed."""
+        ...
+
+
 @dataclass(frozen=True)
 class _Ready:
     revision: int
@@ -106,6 +129,7 @@ async def run_scene(
     replace: bool = False,
     workflow_run_id: str = "",
     control: TurnControl | None = None,
+    hooks: SceneHooks | None = None,
 ) -> SceneResult:
     """Run the scene graph on one unit.
 
@@ -135,6 +159,7 @@ async def run_scene(
     if await _stopped(control):
         return _cancelled(ready.prose)
 
+    await _step(hooks, "outline", "started")
     outline, outline_error = await _structured(
         outline_binding,
         OUTLINE_PROMPT,
@@ -149,9 +174,11 @@ async def run_scene(
         if await _stopped(control):
             return _cancelled(ready.prose)
         return _failed(outline_error or OUTLINE_FAILED, ready.prose)
+    await _step(hooks, "outline", "finished")
     if await _stopped(control):
         return _cancelled(ready.prose)
 
+    await _step(hooks, "draft", "started")
     draft, draft_error = await _draft_text(
         draft_binding,
         _draft_message(ready.material, outline.outline),
@@ -165,7 +192,7 @@ async def run_scene(
             return _cancelled(ready.prose)
         return _failed(draft_error or EMPTY_REPLY, ready.prose)
 
-    revision, commit_error = await _commit_prose(
+    revision, commit_error, commit_id = await _commit_prose(
         story_store,
         user_id=user_id,
         story_id=story_id,
@@ -176,9 +203,12 @@ async def run_scene(
     )
     if commit_error is not None:
         return _failed(commit_error, ready.prose)
+    await _landed(hooks, commit_id, unit_id)
+    await _step(hooks, "draft", "finished")
     if await _stopped(control):
         return _cancelled(draft)
 
+    await _step(hooks, "critique", "started")
     critique, critique_error = await _structured(
         critique_binding,
         CRITIQUE_PROMPT,
@@ -195,6 +225,7 @@ async def run_scene(
         return _failed(critique_error or CRITIQUE_FAILED, draft)
     kept = critique.annotations[:_KEPT_ANNOTATIONS]
     dropped = len(critique.annotations) - len(kept)
+    await _step(hooks, "critique", "finished", dropped=dropped)
     if not kept or await _stopped(control):
         if await _stopped(control):
             return _cancelled(draft, dropped=dropped)
@@ -210,28 +241,35 @@ async def run_scene(
         workflow_run_id=workflow_run_id,
         config=config,
         control=control,
+        hooks=hooks,
     )
+    planned: list[str | None] = []
     prose = draft
+    spans: list[tuple[int, int]] = []
+    for annotation, replacement in zip(kept, replacements, strict=True):
+        if replacement is None:
+            planned.append(None)
+            continue
+        prose, spans, applied = _apply_one(prose, annotation.quote, replacement, spans)
+        planned.append(prose if applied else None)
+    for prose_after in planned:
+        await _step(hooks, "rewrite", "finished", skipped=prose_after is None)
+    await _step(hooks, "apply", "started")
     committed = draft
     current = revision
     rewritten = 0
     skipped = 0
-    spans: list[tuple[int, int]] = []
-    for annotation, replacement in zip(kept, replacements, strict=True):
-        if replacement is None:
+    for prose_after in planned:
+        if prose_after is None:
             skipped += 1
             continue
-        prose, spans, applied = _apply_one(prose, annotation.quote, replacement, spans)
-        if not applied:
-            skipped += 1
-            continue
-        current, commit_error = await _commit_prose(
+        current, commit_error, commit_id = await _commit_prose(
             story_store,
             user_id=user_id,
             story_id=story_id,
             unit_id=unit_id,
             revision=current,
-            prose=prose,
+            prose=prose_after,
             source=source,
         )
         if commit_error is not None:
@@ -243,8 +281,10 @@ async def run_scene(
                 rewritten=rewritten,
                 skipped=skipped,
             )
-        committed = prose
+        await _landed(hooks, commit_id, unit_id)
+        committed = prose_after
         rewritten += 1
+    await _step(hooks, "apply", "finished", rewritten=rewritten, skipped=skipped)
     if await _stopped(control):
         return _cancelled(
             committed, dropped=dropped, rewritten=rewritten, skipped=skipped
@@ -423,6 +463,7 @@ async def _rewrites(
     workflow_run_id: str,
     config: RunnableConfig,
     control: TurnControl,
+    hooks: SceneHooks | None = None,
 ) -> list[str | None]:
     agent = binding.build_agent(
         base_prompt=REWRITE_PROMPT,
@@ -433,6 +474,7 @@ async def _rewrites(
     async def one(index: int) -> str | None:
         if await _stopped(control):
             return None
+        await _step(hooks, "rewrite", "started")
         message = _rewrite_message(
             brief=brief,
             outline=outline,
@@ -471,8 +513,8 @@ async def _commit_prose(
     revision: int,
     prose: str,
     source: CommitSource,
-) -> tuple[int, str | None]:
-    """The unit's revision after the write, or the error and the old revision.
+) -> tuple[int, str | None, str | None]:
+    """The new revision, an error, and the commit id when one was written.
 
     A conflict is not retried. The revision the run read is the guard.
     """
@@ -490,12 +532,12 @@ async def _commit_prose(
         source,
     )
     if isinstance(outcome, Conflict):
-        return revision, UNIT_CHANGED
+        return revision, UNIT_CHANGED, None
     if isinstance(outcome, Refusal):
-        return revision, outcome.message
+        return revision, outcome.message, None
     if not isinstance(outcome, Committed):
-        return revision, UNIT_CHANGED
-    return outcome.revisions.get(unit_id, revision), None
+        return revision, UNIT_CHANGED, None
+    return outcome.revisions.get(unit_id, revision), None, outcome.commit_id
 
 
 def _apply_one(
@@ -571,6 +613,34 @@ async def _stopped(control: TurnControl) -> bool:
         control.note("stop")
         return True
     return control.ended_by == "stop"
+
+
+async def _step(
+    hooks: SceneHooks | None,
+    name: str,
+    status: str,
+    *,
+    dropped: int | None = None,
+    skipped: bool | int | None = None,
+    rewritten: int | None = None,
+) -> None:
+    if hooks is None:
+        return
+    await hooks.on_step(
+        name,
+        status,
+        dropped=dropped,
+        skipped=skipped,
+        rewritten=rewritten,
+    )
+
+
+async def _landed(
+    hooks: SceneHooks | None, commit_id: str | None, unit_id: str
+) -> None:
+    if hooks is None or not commit_id:
+        return
+    await hooks.on_commit(commit_id, [unit_id])
 
 
 def _cancelled(

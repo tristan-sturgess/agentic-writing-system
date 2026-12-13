@@ -45,6 +45,8 @@ class Turn:
     started_at: datetime
     finished_at: datetime | None
     error: str | None
+    workflow: str = "chat"
+    unit_id: str = ""
 
 
 class TurnStore(Protocol):
@@ -65,6 +67,7 @@ class TurnStore(Protocol):
         workflow_run_id: str,
         instance_id: str,
         live_instance_ids: Collection[str] | None = None,
+        workflow: str = "chat",
     ) -> Turn:
         """Insert a `running` turn, or raise `TurnAlreadyRunningError`.
 
@@ -119,4 +122,29 @@ class TurnStore(Protocol):
 
     async def list_turns(self, user_id: str, conversation_id: str) -> list[Turn]:
         """The user's turns on that conversation, oldest first."""
+        ...
+
+    async def start_scene_turn(
+        self,
+        *,
+        user_id: str,
+        story_id: str,
+        unit_id: str,
+        run_id: str,
+        workflow_run_id: str,
+        instance_id: str,
+        live_instance_ids: Collection[str] | None = None,
+    ) -> Turn:
+        """Insert a running scene turn, or raise `TurnAlreadyRunningError`.
+
+        A running scene turn on this story blocks only when its instance is
+        alive, by the same rule as a second prompt. A chat turn does not
+        block it. `conversation_id` on the row is empty.
+        """
+        ...
+
+    async def list_story_turns(
+        self, user_id: str, story_id: str, *, workflow: str | None = None
+    ) -> list[Turn]:
+        """The user's turns on that story, newest first. `workflow` filters."""
         ...

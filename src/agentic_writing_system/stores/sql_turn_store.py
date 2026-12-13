@@ -99,9 +99,12 @@ def _blocks(live_instance_ids: Collection[str] | None) -> Any:
 
 
 def _turn(row: Any) -> Turn:
+    conversation_id = row["conversation_id"]
+    workflow = row["workflow"]
+    unit_id = row["unit_id"]
     return Turn(
         turn_id=row["turn_id"],
-        conversation_id=row["conversation_id"],
+        conversation_id=conversation_id if isinstance(conversation_id, str) else "",
         story_id=row["story_id"],
         user_id=row["user_id"],
         run_id=row["run_id"],
@@ -113,6 +116,8 @@ def _turn(row: Any) -> Turn:
         started_at=_started(row["started_at"]),
         finished_at=_as_utc(row["finished_at"]),
         error=row["error"] if isinstance(row["error"], str) else None,
+        workflow=workflow if isinstance(workflow, str) and workflow else "chat",
+        unit_id=unit_id if isinstance(unit_id, str) else "",
     )
 
 
@@ -144,6 +149,7 @@ class SqlTurnStore:
         workflow_run_id: str,
         instance_id: str,
         live_instance_ids: Collection[str] | None = None,
+        workflow: str = "chat",
     ) -> Turn:
         turn_id = uuid.uuid4().hex
         now = _utc_now()
@@ -182,6 +188,8 @@ class SqlTurnStore:
                         run_id=run_id,
                         workflow_run_id=workflow_run_id,
                         instance_id=instance_id,
+                        workflow=workflow,
+                        unit_id="",
                         status="running",
                         stop_requested_at=None,
                         ended_by=None,
@@ -210,6 +218,78 @@ class SqlTurnStore:
             started_at=now,
             finished_at=None,
             error=None,
+            workflow=workflow,
+            unit_id="",
+        )
+
+    async def start_scene_turn(
+        self,
+        *,
+        user_id: str,
+        story_id: str,
+        unit_id: str,
+        run_id: str,
+        workflow_run_id: str,
+        instance_id: str,
+        live_instance_ids: Collection[str] | None = None,
+    ) -> Turn:
+        turn_id = uuid.uuid4().hex
+        now = _utc_now()
+        try:
+            async with self._engine.begin() as conn:
+                running = await conn.execute(
+                    select(turns.c.turn_id)
+                    .where(
+                        turns.c.user_id == user_id,
+                        turns.c.story_id == story_id,
+                        turns.c.workflow == "scene",
+                        _blocks(live_instance_ids),
+                    )
+                    .order_by(desc(turns.c.started_at), desc(turns.c.turn_id))
+                    .limit(1)
+                )
+                running_id = running.scalar_one_or_none()
+                if running_id is not None:
+                    raise TurnAlreadyRunningError(str(running_id))
+                await conn.execute(
+                    insert(turns).values(
+                        turn_id=turn_id,
+                        conversation_id=None,
+                        story_id=story_id,
+                        user_id=user_id,
+                        run_id=run_id,
+                        workflow_run_id=workflow_run_id,
+                        instance_id=instance_id,
+                        workflow="scene",
+                        unit_id=unit_id,
+                        status="running",
+                        stop_requested_at=None,
+                        ended_by=None,
+                        started_at=now,
+                        finished_at=None,
+                        error=None,
+                    )
+                )
+        except OperationalError as exc:
+            if _busy(exc):
+                raise StoreBusyError from exc
+            raise
+        return Turn(
+            turn_id=turn_id,
+            conversation_id="",
+            story_id=story_id,
+            user_id=user_id,
+            run_id=run_id,
+            workflow_run_id=workflow_run_id,
+            instance_id=instance_id,
+            status="running",
+            stop_requested_at=None,
+            ended_by=None,
+            started_at=now,
+            finished_at=None,
+            error=None,
+            workflow="scene",
+            unit_id=unit_id,
         )
 
     async def request_stop_for_instance(self, instance_id: str) -> int:
@@ -322,6 +402,26 @@ class SqlTurnStore:
             )
             .order_by(turns.c.started_at, turns.c.turn_id)
         )
+        try:
+            async with self._reads.connect() as conn:
+                result = await conn.execute(statement)
+                rows = result.mappings().all()
+        except OperationalError as exc:
+            if _busy(exc):
+                raise StoreBusyError from exc
+            raise
+        return [_turn(row) for row in rows]
+
+    async def list_story_turns(
+        self, user_id: str, story_id: str, *, workflow: str | None = None
+    ) -> list[Turn]:
+        statement = select(turns).where(
+            turns.c.user_id == user_id,
+            turns.c.story_id == story_id,
+        )
+        if workflow is not None:
+            statement = statement.where(turns.c.workflow == workflow)
+        statement = statement.order_by(desc(turns.c.started_at), desc(turns.c.turn_id))
         try:
             async with self._reads.connect() as conn:
                 result = await conn.execute(statement)

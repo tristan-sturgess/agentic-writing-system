@@ -334,6 +334,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stories/{story_id}/units/{unit_id}/prose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Scene
+         * @description Start a scene run on a leaf. The stream names the step, not the draft.
+         */
+        post: operations["start_scene_api_stories__story_id__units__unit_id__prose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stories/{story_id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Story Turns
+         * @description The story's turns, newest first. A scene run has an empty conversation id.
+         */
+        get: operations["list_story_turns_api_stories__story_id__turns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/turns/{turn_id}": {
         parameters: {
             query?: never;
@@ -1228,9 +1268,9 @@ export interface components {
             record_ids: string[];
             /**
              * Tool Call Id
-             * @description The tool call that wrote the commit.
+             * @description The tool call that wrote the commit. Null on a scene run, which has no tool call.
              */
-            tool_call_id: string;
+            tool_call_id: string | null;
         };
         /**
          * CommitItem
@@ -2144,7 +2184,7 @@ export interface components {
              */
             id: string;
         };
-        EventData: components["schemas"]["StartedData"] | components["schemas"]["AssistantDeltaData"] | components["schemas"]["ToolCallData"] | components["schemas"]["ToolResultData"] | components["schemas"]["CommitData"] | components["schemas"]["CancelledData"] | components["schemas"]["ErrorData"] | components["schemas"]["DoneData"];
+        EventData: components["schemas"]["StartedData"] | components["schemas"]["AssistantDeltaData"] | components["schemas"]["ToolCallData"] | components["schemas"]["ToolResultData"] | components["schemas"]["CommitData"] | components["schemas"]["StepData"] | components["schemas"]["CancelledData"] | components["schemas"]["ErrorData"] | components["schemas"]["DoneData"];
         /** @enum {string} */
         EventEdge: "start" | "end";
         /** EventFields */
@@ -2172,7 +2212,7 @@ export interface components {
             when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
         };
         /** @enum {string} */
-        EventName: "started" | "assistant_delta" | "tool_call" | "tool_result" | "commit" | "cancelled" | "error" | "done";
+        EventName: "started" | "assistant_delta" | "tool_call" | "tool_result" | "commit" | "step" | "cancelled" | "error" | "done";
         /** EventPatch */
         EventPatch: {
             /**
@@ -4295,6 +4335,18 @@ export interface components {
             fields: components["schemas"]["StoryPatch"];
         };
         /**
+         * StartScene
+         * @description Start a scene run on one leaf. An omitted body means do not replace.
+         */
+        StartScene: {
+            /**
+             * Replace
+             * @description When true, the run may replace prose already on the unit. When false, a unit that already has prose is refused.
+             * @default false
+             */
+            replace: boolean;
+        };
+        /**
          * StartTurn
          * @description What the writer sends to start a turn.
          */
@@ -4354,6 +4406,39 @@ export interface components {
              * @description Every Assertion, in the story document's order.
              */
             assertions: components["schemas"]["StatementTime"][];
+        };
+        /**
+         * StepData
+         * @description A scene node started or finished. A chat turn does not emit this.
+         */
+        StepData: {
+            /**
+             * Name
+             * @description The scene step.
+             * @enum {string}
+             */
+            name: "outline" | "draft" | "critique" | "rewrite" | "apply";
+            /**
+             * Status
+             * @description Whether the step started or finished.
+             * @enum {string}
+             */
+            status: "started" | "finished";
+            /**
+             * Dropped
+             * @description On a finished critique, how many annotations past four were set aside.
+             */
+            dropped: number | null;
+            /**
+             * Skipped
+             * @description On a finished rewrite, true when that quote was not applied. On a finished apply, how many quotes were skipped.
+             */
+            skipped: boolean | number | null;
+            /**
+             * Rewritten
+             * @description On a finished apply, how many quotes were rewritten.
+             */
+            rewritten: number | null;
         };
         /** StoryDocument */
         StoryDocument: {
@@ -4504,6 +4589,51 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * StoryTurn
+         * @description One turn on a story, enough to find a scene run that is going.
+         */
+        StoryTurn: {
+            /**
+             * Turn Id
+             * @description The turn's id.
+             */
+            turn_id: string;
+            /**
+             * Workflow
+             * @description Which workflow the turn ran.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative" | "scene";
+            /** @description The turn's status. */
+            status: components["schemas"]["TurnStatus"];
+            /**
+             * Interrupted
+             * @description True when the turn is running and its process has no recent heartbeat.
+             */
+            interrupted: boolean;
+            /**
+             * Unit Id
+             * @description The unit a scene run writes. Empty for a chat turn.
+             */
+            unit_id: string;
+            /**
+             * Conversation Id
+             * @description The conversation a chat turn belongs to. Empty for a scene run.
+             */
+            conversation_id: string;
+        };
+        /**
+         * StoryTurnList
+         * @description The story's turns, newest first.
+         */
+        StoryTurnList: {
+            /**
+             * Turns
+             * @description Newest first.
+             */
+            turns: components["schemas"]["StoryTurn"][];
+        };
         /** StoryView */
         StoryView: {
             /**
@@ -4619,7 +4749,7 @@ export interface components {
             id: string;
             /** @description The event type. */
             event: components["schemas"]["EventName"];
-            /** @description The payload. started carries turn_id. assistant_delta carries text. tool_call carries tool_call_id, name, and arguments. tool_result carries tool_call_id, status, and result or error. commit carries commit_id, record_ids, and tool_call_id. cancelled carries ended_by. error carries message. done is empty. */
+            /** @description The payload. started carries turn_id. assistant_delta carries text. tool_call carries tool_call_id, name, and arguments. tool_result carries tool_call_id, status, and result or error. commit carries commit_id, record_ids, and tool_call_id. step carries name and status, and dropped, skipped, or rewritten when that step finished with them. cancelled carries ended_by. error carries message. done is empty. */
             data: components["schemas"]["EventData"];
         };
         /** TimestampPoint */
@@ -5112,6 +5242,17 @@ export interface components {
              * @description The error, as Type: text, when status is error. Null otherwise. It never contains an API key.
              */
             error: string | null;
+            /**
+             * Workflow
+             * @description Which workflow the turn ran. A scene run is scene.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative" | "scene";
+            /**
+             * Unit Id
+             * @description The unit a scene run writes. Empty for a chat turn.
+             */
+            unit_id: string;
         };
         /** @enum {string} */
         UnresolvedCode: "no_time" | "several_spans" | "bound_absent";
@@ -6472,6 +6613,131 @@ export interface operations {
             };
             /** @description No OpenRouter API key is set */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    start_scene_api_stories__story_id__units__unit_id__prose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+                /** @description The Narrative Unit the scene run writes. */
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartScene"] | null;
+            };
+        };
+        responses: {
+            /** @description The scene run was started. Turn-Id carries the id. When Accept includes text/event-stream the body is the event stream from sequence 1 instead of this object. */
+            201: {
+                headers: {
+                    /** @description The new turn's id. */
+                    "Turn-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnStarted"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description A scene run is already going, or the unit already has prose and replace is false. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The unit has children, or no OpenRouter API key is set. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_story_turns_api_stories__story_id__turns_get: {
+        parameters: {
+            query?: {
+                /** @description Keep turns of this workflow. Omit it to return every one. */
+                workflow?: ("chat" | "narrative" | "scene") | null;
+            };
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryTurnList"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

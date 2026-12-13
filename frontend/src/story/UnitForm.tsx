@@ -1,13 +1,12 @@
 // A Narrative Unit as structure: its text, where it sits, and the units inside
-// it. The brief is edited with the other fields. Prose is shown as stored, so
-// a save leaves it unchanged.
+// it. The brief and the prose are edited with the other fields, as plain text.
 
-import { MultiSelect, Select, Text, Textarea, TextInput } from '@mantine/core'
+import { MultiSelect, Select, Textarea, TextInput } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
 
 import type { Committed, NarrativeUnit, Story, Write } from '../api/client'
 import { subjectChoices, unitChoices } from './choices'
-import { Empty, Prose, type SelectRecord } from './parts'
+import type { SelectRecord } from './parts'
 import { labelOf, type RecordIndex } from './records'
 import { OrderedIdList } from './OrderedIdList'
 import { RecordForm } from './RecordForm'
@@ -27,6 +26,7 @@ export type UnitDraft = {
   summary: string
   notes: string
   brief: string
+  prose: string
   subject_ids: string[]
   child_ids: string[]
   /** `story`, or the id of the unit this one sits inside. */
@@ -39,7 +39,6 @@ export function UnitForm({
   heading,
   unit,
   parentId,
-  prose,
   story,
   storyId,
   index,
@@ -54,7 +53,6 @@ export function UnitForm({
   unit?: NarrativeUnit
   /** Where a create starts. Defaults to the story. */
   parentId?: string
-  prose?: string
   story: Story
   storyId: string
   index: RecordIndex
@@ -83,7 +81,7 @@ export function UnitForm({
       onLanded={onLanded}
     >
       {(form) => (
-        <UnitFields form={form} story={story} index={index} selfId={unit?.id ?? null} prose={prose ?? ''} />
+        <UnitFields form={form} story={story} index={index} selfId={unit?.id ?? null} />
       )}
     </RecordForm>
   )
@@ -94,13 +92,11 @@ function UnitFields({
   story,
   index,
   selfId,
-  prose,
 }: {
   form: UseFormReturnType<UnitDraft>
   story: Story
   index: RecordIndex
   selfId: string | null
-  prose: string
 }) {
   const parentId = form.useWatchValue('parentId')
   const except = new Set<string>()
@@ -146,12 +142,13 @@ function UnitFields({
         key={form.key('subject_ids')}
         {...form.getInputProps('subject_ids')}
       />
-      <div>
-        <Text fw={600} size="sm">
-          Prose
-        </Text>
-        {prose ? <Prose>{prose}</Prose> : <Empty>No prose</Empty>}
-      </div>
+      <Textarea
+        label="Prose"
+        description="Plain text, with its line breaks."
+        minRows={6}
+        key={form.key('prose')}
+        {...form.getInputProps('prose')}
+      />
       <Select
         label="Inside"
         data={parents}
@@ -198,6 +195,7 @@ function draftFromUnit(story: Story, unit: NarrativeUnit): UnitDraft {
     summary: unit.summary,
     notes: unit.notes,
     brief: unit.brief,
+    prose: unit.prose,
     subject_ids: [...unit.subject_ids],
     child_ids: [...unit.child_ids],
     parentId: owner?.kind === 'unit' ? owner.id : 'story',
@@ -212,6 +210,7 @@ function emptyDraft(story: Story, parentId: string): UnitDraft {
     summary: '',
     notes: '',
     brief: '',
+    prose: '',
     subject_ids: [],
     child_ids: [],
     parentId: owner ? parentId : 'story',
@@ -231,6 +230,7 @@ function unitWrites(story: Story, draft: UnitDraft, unit: NarrativeUnit | undefi
         summary: draft.summary,
         notes: draft.notes,
         brief: draft.brief,
+        prose: draft.prose,
         subject_ids: draft.subject_ids,
       },
       to,
@@ -242,6 +242,7 @@ function unitWrites(story: Story, draft: UnitDraft, unit: NarrativeUnit | undefi
     summary: draft.summary,
     notes: draft.notes,
     brief: draft.brief,
+    prose: draft.prose,
     subject_ids: draft.subject_ids,
     child_ids: draft.child_ids,
   })

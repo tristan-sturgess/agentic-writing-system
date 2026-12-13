@@ -17,6 +17,7 @@ _SENT_WHOLE = ConfigDict(
 
 # A conversation belongs to one agent. The two do not share a thread.
 WorkflowName = Literal["chat", "narrative"]
+TurnWorkflow = Literal["chat", "narrative", "scene"]
 
 
 class StartTurn(BaseModel):
@@ -91,6 +92,12 @@ class TurnView(BaseModel):
             "The error, as Type: text, when status is error. Null otherwise. "
             "It never contains an API key."
         )
+    )
+    workflow: TurnWorkflow = Field(
+        description="Which workflow the turn ran. A scene run is scene."
+    )
+    unit_id: str = Field(
+        description="The unit a scene run writes. Empty for a chat turn."
     )
 
 
@@ -222,6 +229,49 @@ class ConversationDetail(BaseModel):
     )
 
 
+class StartScene(BaseModel):
+    """Start a scene run on one leaf. An omitted body means do not replace."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    replace: bool = Field(
+        default=False,
+        description=(
+            "When true, the run may replace prose already on the unit. "
+            "When false, a unit that already has prose is refused."
+        ),
+    )
+
+
+class StoryTurn(BaseModel):
+    """One turn on a story, enough to find a scene run that is going."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: str = Field(description="The turn's id.")
+    workflow: TurnWorkflow = Field(description="Which workflow the turn ran.")
+    status: TurnStatus = Field(description="The turn's status.")
+    interrupted: bool = Field(
+        description=(
+            "True when the turn is running and its process has no recent heartbeat."
+        )
+    )
+    unit_id: str = Field(
+        description="The unit a scene run writes. Empty for a chat turn."
+    )
+    conversation_id: str = Field(
+        description="The conversation a chat turn belongs to. Empty for a scene run."
+    )
+
+
+class StoryTurnList(BaseModel):
+    """The story's turns, newest first."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    turns: list[StoryTurn] = Field(description="Newest first.")
+
+
 def turn_view(turn: Turn, *, interrupted: bool) -> TurnView:
     """The API row for a turn. `interrupted` is derived, not stored."""
     return TurnView(
@@ -239,4 +289,14 @@ def turn_view(turn: Turn, *, interrupted: bool) -> TurnView:
         started_at=turn.started_at,
         finished_at=turn.finished_at,
         error=turn.error,
+        workflow=_stored_workflow(turn.workflow),
+        unit_id=turn.unit_id,
     )
+
+
+def _stored_workflow(value: str) -> TurnWorkflow:
+    if value == "narrative":
+        return "narrative"
+    if value == "scene":
+        return "scene"
+    return "chat"

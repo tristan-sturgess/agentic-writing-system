@@ -423,6 +423,68 @@ export async function startTurn(conversationId: string, body: StartTurn): Promis
   throw new ApiError(response.status, await errorMessage(response))
 }
 
+export type StoryTurn = Schemas['StoryTurn']
+export type StoryTurnList = Schemas['StoryTurnList']
+
+export function listStoryTurns(
+  storyId: string,
+  workflow?: 'chat' | 'narrative' | 'scene',
+): Promise<StoryTurnList> {
+  const query = workflow ? `?workflow=${workflow}` : ''
+  return get(`/stories/${encodeURIComponent(storyId)}/turns${query}`)
+}
+
+export type StartSceneOutcome =
+  | { status: 'started'; turnId: string }
+  | { status: 'running'; running: RunningTurn }
+  | { status: 'refused'; message: string }
+
+export async function startScene(
+  storyId: string,
+  unitId: string,
+  replace: boolean,
+): Promise<StartSceneOutcome> {
+  const response = await fetch(
+    `/api/stories/${encodeURIComponent(storyId)}/units/${encodeURIComponent(unitId)}/prose`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ replace }),
+    },
+  )
+  if (response.status === 201) {
+    const started = (await response.json()) as TurnStarted
+    return { status: 'started', turnId: started.turn_id }
+  }
+  if (response.status === 409) {
+    const body: unknown = await response.json()
+    if (isRunningTurn(body)) return { status: 'running', running: body }
+    return { status: 'refused', message: detailText(body) }
+  }
+  if (response.status === 422) {
+    return { status: 'refused', message: await errorMessage(response) }
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+function isRunningTurn(body: unknown): body is RunningTurn {
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    'turn_id' in body &&
+    typeof body.turn_id === 'string' &&
+    'detail' in body &&
+    typeof body.detail === 'string'
+  )
+}
+
+function detailText(body: unknown): string {
+  if (typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string') {
+    return body.detail
+  }
+  return 'The scene run was not started.'
+}
+
 export function getTurn(turnId: string): Promise<TurnView> {
   return get(`/turns/${encodeURIComponent(turnId)}`)
 }

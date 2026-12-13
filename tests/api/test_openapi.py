@@ -38,6 +38,15 @@ def test_openapi_lists_the_statuses_each_path_returns(client: TestClient) -> Non
         ("DELETE", "/api/stories/{story_id}"): ["204", "404", "409", "503"],
         ("GET", "/api/stories/{story_id}/conversations"): ["200", "400", "404", "503"],
         ("POST", "/api/stories/{story_id}/conversations"): ["201", "400", "404", "503"],
+        ("GET", "/api/stories/{story_id}/turns"): ["200", "400", "404", "503"],
+        ("POST", "/api/stories/{story_id}/units/{unit_id}/prose"): [
+            "201",
+            "400",
+            "404",
+            "409",
+            "422",
+            "503",
+        ],
         ("GET", "/api/conversations/{conversation_id}"): ["200", "404", "503"],
         ("DELETE", "/api/conversations/{conversation_id}"): [
             "204",
