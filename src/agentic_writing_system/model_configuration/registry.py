@@ -30,6 +30,15 @@ NODES: tuple[Node, ...] = (
         default_config_id="orchestration",
     ),
     Node(
+        node_id="narrative",
+        label="Narrative planning",
+        description=(
+            "Builds the story's Narrative Units and assigns records already "
+            "in the bible to them."
+        ),
+        default_config_id="orchestration",
+    ),
+    Node(
         node_id="judge",
         label="Evaluation judge",
         description=(

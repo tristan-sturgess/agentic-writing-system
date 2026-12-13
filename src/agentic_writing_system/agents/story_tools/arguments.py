@@ -27,6 +27,7 @@ from agentic_writing_system.story_bible.records import (
     AssertionFields,
     EntityFields,
     EventFields,
+    NarrativeUnitFields,
     PropertyFields,
     RecordKind,
     Span,
@@ -89,6 +90,8 @@ _UPDATE_CLAIM_WHEN = (
 _NULL_STRINGS = (
     "name",
     "notes",
+    "summary",
+    "brief",
     "statement",
     "title",
     "description",
@@ -102,6 +105,7 @@ _NULL_LISTS = (
     "entity_ids",
     "event_ids",
     "arc_ids",
+    "subject_ids",
     "when",
 )
 
@@ -520,4 +524,116 @@ class RevertCommitsArgs(_RuntimeArgs):
             "The commits to undo, from read_history. At least one. They are "
             "undone newest first, whatever order the ids are given in."
         ),
+    )
+
+
+def _reject_placement(payload: BaseModel) -> None:
+    """Null is not how a unit is put on the story or at the end of a list."""
+    if (
+        "parent_id" in payload.model_fields_set
+        and getattr(payload, "parent_id", None) is None
+    ):
+        msg = "parent_id cannot be null. Leave it out to put the unit on the story."
+        raise ValueError(msg)
+    if "index" in payload.model_fields_set and getattr(payload, "index", None) is None:
+        msg = (
+            "index cannot be null. Leave it out to put the unit at the end of the list."
+        )
+        raise ValueError(msg)
+
+
+class CreateUnitArgs(_RuntimeArgs):
+    title: str = Field(description=_text(NarrativeUnitFields, "title"))
+    summary: str = Field(default="", description=_text(NarrativeUnitFields, "summary"))
+    notes: str = Field(default="", description=_text(NarrativeUnitFields, "notes"))
+    brief: str = Field(default="", description=_text(NarrativeUnitFields, "brief"))
+    subject_ids: list[str] = Field(
+        default_factory=list, description=_text(NarrativeUnitFields, "subject_ids")
+    )
+    parent_id: str | None = Field(
+        default=None,
+        description=(
+            "The unit this one sits inside. Leave it out to put the unit on "
+            "the story, in unit_ids."
+        ),
+    )
+    index: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "The position in that list, counting from 0. Leave it out to add "
+            "the unit at the end."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def no_null_strings(self) -> CreateUnitArgs:
+        _reject_null(self)
+        _reject_placement(self)
+        return self
+
+
+class UpdateUnitArgs(_RuntimeArgs):
+    id: str = Field(
+        description="The Narrative Unit to change. Use an id a tool returned."
+    )
+    title: str | None = Field(
+        default=None, description=_text(NarrativeUnitFields, "title") + _KEEP
+    )
+    summary: str | None = Field(
+        default=None,
+        description=_text(NarrativeUnitFields, "summary") + _KEEP + _CLEAR_TEXT,
+    )
+    notes: str | None = Field(
+        default=None,
+        description=_text(NarrativeUnitFields, "notes") + _KEEP + _CLEAR_TEXT,
+    )
+    brief: str | None = Field(
+        default=None,
+        description=_text(NarrativeUnitFields, "brief") + _KEEP + _CLEAR_TEXT,
+    )
+    subject_ids: list[str] | None = Field(
+        default=None,
+        description=_text(NarrativeUnitFields, "subject_ids") + _KEEP + _CLEAR_LIST,
+    )
+
+    @model_validator(mode="after")
+    def no_null_strings(self) -> UpdateUnitArgs:
+        _reject_null(self)
+        return self
+
+
+class MoveUnitArgs(_RuntimeArgs):
+    id: str = Field(
+        description="The Narrative Unit to move. Use an id a tool returned."
+    )
+    parent_id: str | None = Field(
+        default=None,
+        description=(
+            "The unit this one should sit inside. Leave it out to put the unit "
+            "on the story. The same parent and a new index reorders it."
+        ),
+    )
+    index: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "The position in the destination list after this unit leaves its "
+            "current list, counting from 0. Leave it out to put the unit at "
+            "the end."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def no_null_strings(self) -> MoveUnitArgs:
+        _reject_placement(self)
+        return self
+
+
+class DeleteUnitArgs(_RuntimeArgs):
+    id: str = Field(
+        description=(
+            "The Narrative Unit to delete. A unit that still has units inside "
+            "it is refused. A unit whose prose is not empty is refused."
+        )
     )

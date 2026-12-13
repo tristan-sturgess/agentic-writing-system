@@ -79,6 +79,7 @@ conversations = Table(
         nullable=False,
     ),
     Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("workflow", Text, nullable=False, server_default="chat"),
 )
 
 turns = Table(
