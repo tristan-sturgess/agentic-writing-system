@@ -3200,6 +3200,12 @@ export interface components {
              */
             notes: string;
             /**
+             * Brief
+             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
+            /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
              */
@@ -3211,7 +3217,7 @@ export interface components {
             subject_ids?: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;
@@ -3241,6 +3247,12 @@ export interface components {
              */
             notes: string;
             /**
+             * Brief
+             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
+            /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
              */
@@ -3252,7 +3264,7 @@ export interface components {
             subject_ids?: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;
@@ -3278,6 +3290,12 @@ export interface components {
              */
             notes: string;
             /**
+             * Brief
+             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
+            /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
              */
@@ -3289,7 +3307,7 @@ export interface components {
             subject_ids?: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;
@@ -3314,6 +3332,12 @@ export interface components {
              */
             notes: string;
             /**
+             * Brief
+             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
+            /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
              */
@@ -3325,7 +3349,7 @@ export interface components {
             subject_ids: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;
@@ -3365,6 +3389,12 @@ export interface components {
              */
             notes: string;
             /**
+             * Brief
+             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
+            /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
              */
@@ -3376,7 +3406,7 @@ export interface components {
             subject_ids: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;

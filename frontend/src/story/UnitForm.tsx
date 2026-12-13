@@ -1,5 +1,6 @@
 // A Narrative Unit as structure: its text, where it sits, and the units inside
-// it. Prose is shown and is not part of the draft, so a save cannot write it.
+// it. The brief is edited with the other fields. Prose is shown as stored, so
+// a save leaves it unchanged.
 
 import { MultiSelect, Select, Text, Textarea, TextInput } from '@mantine/core'
 import type { UseFormReturnType } from '@mantine/form'
@@ -25,6 +26,7 @@ export type UnitDraft = {
   title: string
   summary: string
   notes: string
+  brief: string
   subject_ids: string[]
   child_ids: string[]
   /** `story`, or the id of the unit this one sits inside. */
@@ -126,6 +128,13 @@ function UnitFields({
         {...form.getInputProps('summary')}
       />
       <Textarea label="Notes" minRows={2} key={form.key('notes')} {...form.getInputProps('notes')} />
+      <Textarea
+        label="Brief"
+        description="What must happen, what must not happen, and what must not change."
+        minRows={3}
+        key={form.key('brief')}
+        {...form.getInputProps('brief')}
+      />
       <MultiSelect
         label="Depicts"
         placeholder="None"
@@ -188,6 +197,7 @@ function draftFromUnit(story: Story, unit: NarrativeUnit): UnitDraft {
     title: unit.title,
     summary: unit.summary,
     notes: unit.notes,
+    brief: unit.brief,
     subject_ids: [...unit.subject_ids],
     child_ids: [...unit.child_ids],
     parentId: owner?.kind === 'unit' ? owner.id : 'story',
@@ -201,6 +211,7 @@ function emptyDraft(story: Story, parentId: string): UnitDraft {
     title: '',
     summary: '',
     notes: '',
+    brief: '',
     subject_ids: [],
     child_ids: [],
     parentId: owner ? parentId : 'story',
@@ -219,6 +230,7 @@ function unitWrites(story: Story, draft: UnitDraft, unit: NarrativeUnit | undefi
         title: draft.title,
         summary: draft.summary,
         notes: draft.notes,
+        brief: draft.brief,
         subject_ids: draft.subject_ids,
       },
       to,
@@ -229,6 +241,7 @@ function unitWrites(story: Story, draft: UnitDraft, unit: NarrativeUnit | undefi
     title: draft.title,
     summary: draft.summary,
     notes: draft.notes,
+    brief: draft.brief,
     subject_ids: draft.subject_ids,
     child_ids: draft.child_ids,
   })

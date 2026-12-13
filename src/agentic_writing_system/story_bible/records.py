@@ -433,6 +433,13 @@ class NarrativeUnitFields(_RecordBase):
     title: str = Field(description="Short name.")
     summary: str = Field(default="", description="What this unit presents.")
     notes: str = Field(default="", description="Planning notes.")
+    brief: str = Field(
+        default="",
+        description=(
+            "The contract for this unit's prose: what must happen, what must "
+            "not happen, and what must not change. Empty when the unit has none."
+        ),
+    )
     child_ids: list[str] = Field(
         default_factory=list,
         description="The Narrative Units inside this one, in reading order.",
@@ -445,7 +452,9 @@ class NarrativeUnitFields(_RecordBase):
     )
     prose: str = Field(
         default="",
-        description="The text, once a prose workflow exists. Empty until then.",
+        description=(
+            "The text of this unit. Empty until the writer or a scene run writes it."
+        ),
     )
 
 
@@ -459,6 +468,13 @@ class NarrativeUnitPatch(_RecordBase):
     title: str = Field(default="", description="Short name.")
     summary: str = Field(default="", description="What this unit presents.")
     notes: str = Field(default="", description="Planning notes.")
+    brief: str = Field(
+        default="",
+        description=(
+            "The contract for this unit's prose: what must happen, what must "
+            "not happen, and what must not change. Empty when the unit has none."
+        ),
+    )
     child_ids: list[str] = Field(
         default_factory=list,
         description="The Narrative Units inside this one, in reading order.",
@@ -471,7 +487,9 @@ class NarrativeUnitPatch(_RecordBase):
     )
     prose: str = Field(
         default="",
-        description="The text, once a prose workflow exists. Empty until then.",
+        description=(
+            "The text of this unit. Empty until the writer or a scene run writes it."
+        ),
     )
 
 

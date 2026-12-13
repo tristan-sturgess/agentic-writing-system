@@ -22,6 +22,7 @@ export type UnitCreateFields = {
   title: string
   summary: string
   notes: string
+  brief: string
   subject_ids: readonly string[]
 }
 
@@ -140,6 +141,7 @@ export function createUnitWrites(
       title: fields.title,
       summary: fields.summary,
       notes: fields.notes,
+      brief: fields.brief,
       subject_ids: [...fields.subject_ids],
       child_ids: [],
       prose: '',
