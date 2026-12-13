@@ -532,8 +532,8 @@ def story_tools(story_store: StoryStore) -> list[BaseTool]:
             (
                 "List stored changes, newest first, up to limit. record_id keeps "
                 "commits that changed that record. Each commit has commit_id, "
-                "committed_at, source (user, tool, api, import, draft, revert, "
-                "or eval), by_this_conversation (true when this conversation "
+                "committed_at, source (user, tool, workflow, api, import, draft, "
+                "revert, or eval), by_this_conversation (true when this conversation "
                 "made it), reverts (the commit ids it undid), and reverted "
                 "(true when a later revert still in effect undid it). Each change has "
                 "operation (create, update, or delete), kind, id, text, and "

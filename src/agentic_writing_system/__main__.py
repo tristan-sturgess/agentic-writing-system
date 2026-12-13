@@ -1,4 +1,4 @@
-"""CLI entry: the server, the OpenAPI document, one model call, the chats, and evals."""
+"""CLI entry: the server, one model call, the chats, a scene, and evals."""
 
 from __future__ import annotations
 
@@ -47,6 +47,7 @@ from agentic_writing_system.agents.narrative import (
 from agentic_writing_system.agents.narrative import (
     turn_context as narrative_turn_context,
 )
+from agentic_writing_system.agents.scene import run_scene
 from agentic_writing_system.agents.stop import TurnControl
 from agentic_writing_system.agents.story_tools.history import history_summary
 from agentic_writing_system.api.app import create_app
@@ -121,6 +122,17 @@ def main(
         action="store_true",
         help="Start a new conversation instead of continuing the latest one",
     )
+    scene = sub.add_parser(
+        "scene",
+        help="Write one leaf's prose from its brief and print it",
+    )
+    scene.add_argument("story_id")
+    scene.add_argument("unit_id")
+    scene.add_argument(
+        "--replace",
+        action="store_true",
+        help="Replace prose already on the unit",
+    )
     evaluate = sub.add_parser("eval", help="Load fixtures or run one and print it")
     eval_sub = evaluate.add_subparsers(dest="eval_command", required=True)
     eval_sub.add_parser("load", help="Load samples/evals into the application database")
@@ -189,6 +201,25 @@ def main(
                     chat_model_factory=chat_model_factory,
                     recursion_limit=recursion_limit,
                     workflow=args.command,
+                )
+            )
+        except MissingApiKeyError:
+            _emit(_KEY_MESSAGE)
+            raise SystemExit(1) from None
+        except StoryNotFoundError:
+            _emit("Story not found")
+            raise SystemExit(1) from None
+        if code != 0:
+            raise SystemExit(code)
+    elif args.command == "scene":
+        try:
+            code = asyncio.run(
+                _run_scene(
+                    settings,
+                    story_id=args.story_id,
+                    unit_id=args.unit_id,
+                    replace=args.replace,
+                    chat_model_factory=chat_model_factory,
                 )
             )
         except MissingApiKeyError:
@@ -361,6 +392,54 @@ async def _run_chat(
         if limited or failure is not None:
             return 1
         return 0
+    finally:
+        await app_engine.dispose()
+        await secrets_engine.dispose()
+
+
+async def _run_scene(
+    settings: Settings,
+    *,
+    story_id: str,
+    unit_id: str,
+    replace: bool,
+    chat_model_factory: ChatModelFactory,
+) -> int:
+    """Run the scene graph on one unit and print the prose. Returns the exit code.
+
+    A missing key and an unknown story are raised. A unit that is not a leaf,
+    a unit that already has prose when ``replace`` is false, and a draft that
+    does not finish are printed and return 1. The unit is left unchanged when
+    the draft does not finish.
+    """
+    await asyncio.to_thread(run_migrations, settings)
+    app_engine = create_app_engine(settings)
+    secrets_engine = create_sqlite_engine(settings.secrets_db_path)
+    call_log = SqlCallLogStore(settings.call_log_db_path)
+    try:
+        await SqlUserStore(app_engine).ensure_user(LOCAL_USER_ID)
+        bindings = ModelBindings(
+            SqlConfigStore(app_engine),
+            SqlSecretsStore(secrets_engine),
+            call_log,
+            new_instance_id(),
+            chat_model_factory=chat_model_factory,
+        )
+        result = await run_scene(
+            bindings,
+            SqlStoryStore(app_engine),
+            user_id=LOCAL_USER_ID,
+            story_id=story_id,
+            unit_id=unit_id,
+            run_id=uuid4(),
+            turn_id=str(uuid4()),
+            replace=replace,
+        )
+        if result.status == "finished":
+            _emit(result.prose)
+            return 0
+        _emit(result.message)
+        return 1
     finally:
         await app_engine.dispose()
         await secrets_engine.dispose()

@@ -85,6 +85,10 @@ def test_nodes_select_and_its_rejections(client: TestClient) -> None:
     assert [node["node_id"] for node in body["nodes"]] == [
         "chat",
         "narrative",
+        "scene_outline",
+        "scene_draft",
+        "scene_critique",
+        "scene_rewrite",
         "judge",
         "probe",
     ]

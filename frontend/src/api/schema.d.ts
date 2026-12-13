@@ -1292,7 +1292,7 @@ export interface components {
              * @description Where the change came from: a hand edit, a tool, a client of the API, an import, a draft, a revert, or an evaluation.
              * @enum {string}
              */
-            source: "user" | "tool" | "import" | "draft" | "revert" | "eval" | "api";
+            source: "user" | "tool" | "workflow" | "import" | "draft" | "revert" | "eval" | "api";
             /**
              * Thread Id
              * @description The conversation, when a tool or a draft made the commit. Otherwise null.
@@ -5461,7 +5461,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Keep commits from these sources. Repeat the parameter for more than one. A value that is not a source is rejected. */
-                source?: ("user" | "tool" | "import" | "draft" | "revert" | "eval" | "api")[] | null;
+                source?: ("user" | "tool" | "workflow" | "import" | "draft" | "revert" | "eval" | "api")[] | null;
                 /** @description Keep commits from this conversation. An empty value keeps commits with no thread, such as a hand edit or a client's. */
                 thread_id?: string | null;
                 /** @description Keep commits with this run id: one turn, or one piece of a client's work. An empty value keeps commits with no run id. */

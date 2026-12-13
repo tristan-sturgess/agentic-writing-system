@@ -8,6 +8,7 @@ const SOURCE_LABEL: Record<CommitView['source'], string> = {
   import: 'Import',
   revert: 'Revert',
   tool: 'Tool',
+  workflow: 'Scene write',
   draft: 'Draft',
   eval: 'Evaluation',
   api: 'API',

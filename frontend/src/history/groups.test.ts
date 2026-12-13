@@ -73,6 +73,30 @@ test('a thread without run_id stays a lone commit', () => {
   expect(items).toEqual([{ kind: 'commit', commit: lone }])
 })
 
+test('workflow commits are a scene write', () => {
+  const newer = commit('w2', {
+    source: 'workflow',
+    run_id: 'run-s',
+    thread_id: 'turn-1',
+    committed_at: '2026-01-01T12:00:00Z',
+  })
+  const older = commit('w1', {
+    source: 'workflow',
+    run_id: 'run-s',
+    thread_id: 'turn-1',
+    committed_at: '2026-01-01T10:00:00Z',
+  })
+  const items = groupHistory([newer, older])
+  expect(items).toHaveLength(1)
+  expect(items[0]).toMatchObject({
+    kind: 'group',
+    groupKind: 'scene',
+    run_id: 'run-s',
+    thread_id: 'turn-1',
+    commits: [newer, older],
+  })
+})
+
 test('one commit with a run_id is still a group', () => {
   const only = commit('only', { run_id: 'run-1', thread_id: 'thread-1' })
   const items = groupHistory([only])

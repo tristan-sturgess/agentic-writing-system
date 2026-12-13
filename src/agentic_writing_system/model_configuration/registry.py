@@ -39,6 +39,35 @@ NODES: tuple[Node, ...] = (
         default_config_id="orchestration",
     ),
     Node(
+        node_id="scene_outline",
+        label="Scene outline",
+        description=(
+            "Writes the outline for one scene from its brief and the material "
+            "gathered for it."
+        ),
+        default_config_id="structure",
+    ),
+    Node(
+        node_id="scene_draft",
+        label="Scene draft",
+        description="Writes the scene's prose from that outline.",
+        default_config_id="writing",
+    ),
+    Node(
+        node_id="scene_critique",
+        label="Scene critique",
+        description=(
+            "Judges the draft against the brief and names the sections to rewrite."
+        ),
+        default_config_id="judgment",
+    ),
+    Node(
+        node_id="scene_rewrite",
+        label="Scene rewrite",
+        description="Rewrites one quoted section of the draft.",
+        default_config_id="judgment",
+    ),
+    Node(
         node_id="judge",
         label="Evaluation judge",
         description=(

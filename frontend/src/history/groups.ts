@@ -4,7 +4,7 @@
 import type { CommitView } from '../api/client'
 import { revertedBy } from './changes'
 
-export type GroupKind = 'agent' | 'client'
+export type GroupKind = 'agent' | 'client' | 'scene'
 
 export type HistoryCommit = { kind: 'commit'; commit: CommitView }
 
@@ -30,6 +30,13 @@ export function groupKey(commit: Pick<CommitView, 'thread_id' | 'run_id'>): stri
   const runId = commit.run_id
   if (runId == null || runId === '') return null
   return `${normalizeThreadId(commit.thread_id)}\0${runId}`
+}
+
+function groupKindOf(threadId: string, commits: readonly CommitView[]): GroupKind {
+  if (commits.length > 0 && commits.every((commit) => commit.source === 'workflow')) {
+    return 'scene'
+  }
+  return threadId === '' ? 'client' : 'agent'
 }
 
 function collectGroups(commits: readonly CommitView[]): Map<string, CommitView[]> {
@@ -67,7 +74,7 @@ export function groupHistory(commits: readonly CommitView[]): HistoryItem[] {
     const threadId = normalizeThreadId(commit.thread_id)
     items.push({
       kind: 'group',
-      groupKind: threadId === '' ? 'client' : 'agent',
+      groupKind: groupKindOf(threadId, groupCommits),
       thread_id: threadId,
       run_id: commit.run_id!,
       commits: groupCommits,
