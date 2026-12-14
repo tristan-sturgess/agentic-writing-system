@@ -3,6 +3,7 @@ import { Box, Button, Group, Stack, Text } from '@mantine/core'
 import type { NarrativeUnit, Story } from '../api/client'
 import { Empty, Prose, RecordId, RecordLink, RecordRefs, type SelectRecord } from './parts'
 import type { RecordIndex } from './records'
+import { UnitProse } from './UnitProse'
 
 /**
  * The Narrative Units as the tree they are stored as: the story's `unit_ids`
@@ -74,11 +75,7 @@ function UnitList({
                 Brief: {unit.brief}
               </Text>
             )}
-            {unit.prose && (
-              <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-                Prose: {unit.prose}
-              </Text>
-            )}
+            <UnitProse title={unit.title} prose={unit.prose} />
             {unit.subject_ids.length > 0 && (
               <Group gap="xs" mt={4}>
                 <Text size="sm" c="dimmed">

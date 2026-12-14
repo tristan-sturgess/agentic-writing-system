@@ -31,6 +31,7 @@ import { references } from './references'
 import { Empty, Prose, RecordId, RecordLink, When, type SelectRecord } from './parts'
 import type { CreateRequest } from './CreatePanel'
 import { deleteUnitWrites, unitOwner } from './units'
+import { UnitProse } from './UnitProse'
 import { WriteScene } from './WriteScene'
 import type { SceneRunView } from './useSceneRun'
 import { recordDelete, recordUpdate } from './writes'
@@ -397,11 +398,7 @@ function StoredFields({
             Brief: {unit.brief}
           </Text>
         )}
-        {unit.prose && (
-          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
-            Prose: {unit.prose}
-          </Text>
-        )}
+        <UnitProse title={unit.title} prose={unit.prose} />
         {!unit.summary && !unit.notes && !unit.brief && !unit.prose && (
           <Empty>No summary, notes, brief, or prose</Empty>
         )}
