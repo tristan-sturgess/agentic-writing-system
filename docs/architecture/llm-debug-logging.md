@@ -84,16 +84,18 @@ A missing field is stored empty, except `user_id`. The agent builder requires it
 | `tools` | Names of the tools offered on this call. A provider-side tool given as a dict is recorded by its `type`. |
 | `response_schema` | Name of the schema when `response_format` is set. Empty otherwise. |
 | `prompt_messages` | The request as structured messages: the system message, then each message. |
-| `response_text` | The text of the assistant message in `ModelResponse.result`. Empty on error. |
-| `response_tool_calls` | Tool calls the model requested: `name`, `args`, `id`. Kept when the tool later fails. |
-| `structured_response` | The parsed object for a structured one-shot. Empty when there is none. |
-| `usage` | The assistant message's `usage_metadata`: input, output, and total tokens, with the cached-input count and the reasoning count when the provider separates them. Empty on error, and when the message has none. |
-| `response_metadata` | Provider metadata, after secret scrubbing. Through `ChatOpenRouter` it has the provider's cost for the call and no token counts, which is why `usage` is its own field. |
+| `response_text` | The text of the assistant message. On success, the message in `ModelResponse.result`. On a structured-output failure, the message that exception carries. Empty when the call produced no message. |
+| `response_tool_calls` | Tool calls the model requested: `name`, `args`, `id`. Kept when the tool later fails, and kept from the message a structured-output failure carries. |
+| `structured_response` | The parsed object for a structured one-shot. Empty when parsing produced none, including a structured-output failure. |
+| `usage` | The assistant message's `usage_metadata`: input, output, and total tokens, with the cached-input count and the reasoning count when the provider separates them. Kept on a structured-output failure when that message has it, so an evaluation counts the tokens. Empty when the message has none, and when the call produced no message. |
+| `response_metadata` | Provider metadata, after secret scrubbing. Through `ChatOpenRouter` it has the provider's cost for the call and no token counts, which is why `usage` is its own field. Kept from the message a structured-output failure carries. |
 | `error` | The exception's type and text, as `Type: text`. Some exceptions, a read timeout among them, have no text, and the type is then all there is. Empty on success. |
 
 A structured message has `role`, which is `system`, `user`, `assistant`, or `tool`, then `content`, and, when present, `tool_calls` (`name`, `args`, `id`), `name`, and `tool_call_id`. The system message is included. Its content is the prefixed system message: the prefix block, then the base prompt's blocks. Plain text is stored as text. Block content is stored as the blocks. There is no separate text copy of the prompt. The view renders text from the structured messages, so one request is stored once. Version 2 stored both, with the text as a fallback, and doubled the record.
 
 `ModelResponse.result` is a list. It usually holds one assistant message, and it can also hold a tool message when the provider used a tool call to produce structured output. `response_text` and `response_tool_calls` come from the assistant message.
+
+Structured-output parsing runs inside the handler, after the model has replied. When that parsing fails, LangChain raises `StructuredOutputValidationError`, or another structured-output error, with the assistant message on `ai_message`. The error record keeps that message: `response_text`, `response_tool_calls`, `usage`, and `response_metadata` are filled the same way as on success, and `structured_response` stays empty because parsing produced no object. `error` is still the exception's type and text. The logger also reads `ai_message` from the exception's cause, so a wrapper that re-raises the validation error does not drop the message. A connection error, a timeout, a cancellation, or a provider error produces no message, and those response fields stay empty.
 
 ### Secrets
 

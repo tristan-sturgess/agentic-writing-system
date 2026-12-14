@@ -192,16 +192,21 @@ class CallLogMiddleware(AgentMiddleware[Any, Any, Any]):
     def _failed(
         self, running: ModelCallRecord, exc: BaseException, clock: float
     ) -> ModelCallRecord:
+        # Parsing structured output raises after the model has replied, and
+        # that exception carries the assistant message.
+        assistant = _message_on_error(exc)
+        tool_calls = _response_tool_calls(assistant)
+        self._remember(running.call_id, tool_calls)
         return running.model_copy(
             update={
                 "status": "error",
                 "finished_at": _now(),
                 "duration_ms": _duration_ms(clock),
-                "response_text": "",
-                "response_tool_calls": [],
+                "response_text": "" if assistant is None else assistant.text,
+                "response_tool_calls": tool_calls,
                 "structured_response": None,
-                "usage": None,
-                "response_metadata": None,
+                "usage": _usage(assistant),
+                "response_metadata": _metadata(assistant),
                 "error": exception_text(exc),
             }
         )
@@ -334,6 +339,26 @@ _ROLES = {"human": "user", "ai": "assistant"}
 def _role(kind: str) -> str:
     """`system`, `user`, `assistant`, or `tool`. Other LangChain types stay."""
     return _ROLES.get(kind, kind)
+
+
+def _message_on_error(exc: BaseException) -> AIMessage | None:
+    """The assistant message a structured-output failure still carries.
+
+    The caught exception is checked first, then its cause. A connection
+    error, a timeout, and a cancellation have no message.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        message = getattr(current, "ai_message", None)
+        if isinstance(message, AIMessage):
+            return message
+        chained = (
+            current.__cause__ if current.__cause__ is not None else current.__context__
+        )
+        current = chained if isinstance(chained, BaseException) else None
+    return None
 
 
 def exception_text(exc: BaseException) -> str:

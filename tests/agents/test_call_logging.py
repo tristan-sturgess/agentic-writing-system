@@ -10,6 +10,10 @@ from typing import Any, cast
 
 import httpx
 import pytest
+from langchain.agents.structured_output import (
+    ProviderStrategy,
+    StructuredOutputValidationError,
+)
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool
@@ -356,6 +360,54 @@ async def test_a_structured_response_keeps_the_schema_name_and_the_data(
     assert records[0].structured_response == {"score": 4}
 
 
+async def test_a_structured_output_failure_keeps_the_model_message(
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
+) -> None:
+    raw = "{outline: leave at dusk}"
+    model = ScriptedChatModel(
+        [
+            AIMessage(
+                content=raw,
+                usage_metadata={
+                    "input_tokens": 3,
+                    "output_tokens": 2,
+                    "total_tokens": 5,
+                },
+                response_metadata={"finish_reason": "stop", "api_key": "secret-a"},
+            )
+        ]
+    )
+    binding = await scripted_binding(
+        config_store, secrets_store, user_id, model, call_log_store
+    )
+    agent = binding.build_agent(
+        base_prompt=_BASE, response_format=ProviderStrategy(Outline)
+    )
+    with pytest.raises(StructuredOutputValidationError):
+        agent.invoke(
+            _payload(), context=binding.context(), config=_config("run-bad-json")
+        )
+    records = _models(await _owned(call_log_store, user_id, "run-bad-json"))
+    assert len(records) == 1
+    assert records[0].status == "error"
+    assert records[0].response_text == raw
+    assert records[0].structured_response is None
+    assert records[0].response_tool_calls == []
+    assert records[0].usage == {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5,
+    }
+    metadata = records[0].response_metadata
+    assert metadata is not None
+    assert metadata["finish_reason"] == "stop"
+    assert metadata["api_key"] == "[redacted]"
+    assert records[0].error.startswith("StructuredOutputValidationError:")
+
+
 async def test_secret_keys_are_redacted_and_token_counts_are_kept(
     config_store: ConfigStore,
     secrets_store: SecretsStore,
@@ -488,6 +540,12 @@ class Score(BaseModel):
     """A one-shot score."""
 
     score: int
+
+
+class Outline(BaseModel):
+    """A one-shot outline, used to force provider-side JSON."""
+
+    outline: str
 
 
 class _Faulty:
