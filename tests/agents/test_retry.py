@@ -110,6 +110,7 @@ from openrouter.errors.unprocessableentityresponse_error import (
     UnprocessableEntityResponseErrorData,
 )
 
+from agentic_writing_system.agents.call_logging import ContentFiltered
 from agentic_writing_system.agents.retry import is_transient
 from agentic_writing_system.stores.config_store import ConfigStore
 from agentic_writing_system.stores.secrets_store import SecretsStore
@@ -291,6 +292,7 @@ def _cases() -> list[tuple[Exception, bool]]:
             False,
         ),
         (ValueError("unclassified"), False),
+        (ContentFiltered(), False),
     ]
 
 

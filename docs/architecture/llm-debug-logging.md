@@ -18,13 +18,15 @@ The logger is one function around the handler:
 
 There is no separate start event and finish event. A finish cannot arrive without a start, and a start cannot be left waiting for a finish that took another path. A call that is cancelled while the handler runs is finished the same way, as an `error` that names the cancellation, and the cancellation is raised again. The one remaining gap is the process dying mid-call. That leaves the stored status at `running`. The view, below, is what presents those.
 
+A returned assistant message whose `finish_reason` is `content_filter` is an error. The provider accepted the request and stopped the response. The record keeps that message's text, requested tool calls, usage, and metadata, so the finish reason and the provider's cost stay on it, and `error` names the filter. The middleware then raises `ContentFiltered`. The agents doc does not retry this, and the filtered message is not the result the agent continues from.
+
 A retry middleware is listed before the logging middleware. Each attempt then calls the logger, and each attempt gets its own record, with its own error and duration. A logger outside the retry would fold the attempts into one record and drop the intermediate errors. When the last attempt fails, that exception propagates, so the log holds the three attempts and nothing after them. LangChain's default, `on_failure="continue"`, would instead return a synthetic assistant message made outside the logger. The agents doc chooses the retry settings, in [When a model call fails](agents.md#when-a-model-call-fails), and the last attempt raises.
 
 A fallback middleware, if one is ever listed, swaps `request.model` before the logger sees it. The record therefore stores the model the request names, not only the model the config names. See [The record](#the-record).
 
 Streaming has no second path. The handler returns the complete assistant message after the stream finishes. Tokens reach the frontend as the typed events the service emits from the LangGraph stream, as the application doc defines them, not through this middleware. Version 2 logged both the streaming and one-shot entry points of a chat-model subclass. That split is gone.
 
-Store calls are wrapped so they cannot raise. If writing the `running` record fails, the handler still runs. If updating the record fails, the model's result is still returned, and the model's exception is still re-raised unchanged. A logging failure must not fail the call, and it must not replace the model's error with a store error. In the async hook the store is awaited, not called through a blocking lock. A blocking write inside the async hook would stall every agent sharing the event loop.
+Store calls are wrapped so they cannot raise. If writing the `running` record fails, the handler still runs. If updating the record fails, the model's outcome is unchanged: a success is still returned, an exception is still re-raised, and a `content_filter` finish still raises. A logging failure must not fail a call the model completed, and it must not replace the model's error with a store error. In the async hook the store is awaited, not called through a blocking lock. A blocking write inside the async hook would stall every agent sharing the event loop.
 
 ## What is recorded
 
@@ -72,7 +74,7 @@ A missing field is stored empty, except `user_id`. The agent builder requires it
 | --- | --- |
 | `call_id`, `run_id`, `thread_id`, `workflow_run_id` | Identity, as above. |
 | `kind` | `model_call`. |
-| `status` | `running`, then `success` or `error`. |
+| `status` | `running`, then `success` or `error`. A `content_filter` finish is `error`. |
 | `started_at`, `finished_at` | ISO timestamps. `finished_at` is empty while `running`. |
 | `duration_ms` | Wall-clock time from just before the handler call to the handler's return or exception. Empty while `running`. |
 | `instance_id` | The process or replica that made the call. [The view](#the-view) uses it to tell an interrupted call from one still in flight. |
@@ -84,18 +86,18 @@ A missing field is stored empty, except `user_id`. The agent builder requires it
 | `tools` | Names of the tools offered on this call. A provider-side tool given as a dict is recorded by its `type`. |
 | `response_schema` | Name of the schema when `response_format` is set. Empty otherwise. |
 | `prompt_messages` | The request as structured messages: the system message, then each message. |
-| `response_text` | The text of the assistant message. On success, the message in `ModelResponse.result`. On a structured-output failure, the message that exception carries. Empty when the call produced no message. |
-| `response_tool_calls` | Tool calls the model requested: `name`, `args`, `id`. Kept when the tool later fails, and kept from the message a structured-output failure carries. |
-| `structured_response` | The parsed object for a structured one-shot. Empty when parsing produced none, including a structured-output failure. |
-| `usage` | The assistant message's `usage_metadata`: input, output, and total tokens, with the cached-input count and the reasoning count when the provider separates them. Kept on a structured-output failure when that message has it, so an evaluation counts the tokens. Empty when the message has none, and when the call produced no message. |
-| `response_metadata` | Provider metadata, after secret scrubbing. Through `ChatOpenRouter` it has the provider's cost for the call and no token counts, which is why `usage` is its own field. Kept from the message a structured-output failure carries. |
+| `response_text` | The text of the assistant message. On success, the message in `ModelResponse.result`. On a `content_filter` finish and on a structured-output failure, the message that response or exception carries. Empty when the call produced no message. |
+| `response_tool_calls` | Tool calls the model requested: `name`, `args`, `id`. Kept when the tool later fails, and kept from a `content_filter` finish and from the message a structured-output failure carries. |
+| `structured_response` | The parsed object for a structured one-shot. Empty when parsing produced none, including a structured-output failure. Kept when a `content_filter` finish had already parsed one. |
+| `usage` | The assistant message's `usage_metadata`: input, output, and total tokens, with the cached-input count and the reasoning count when the provider separates them. Kept on a `content_filter` finish and on a structured-output failure when that message has it, so an evaluation counts the tokens. Empty when the message has none, and when the call produced no message. |
+| `response_metadata` | Provider metadata, after secret scrubbing. Through `ChatOpenRouter` it has the provider's cost for the call and no token counts, which is why `usage` is its own field. Kept from a `content_filter` finish and from the message a structured-output failure carries. |
 | `error` | The exception's type and text, as `Type: text`. Some exceptions, a read timeout among them, have no text, and the type is then all there is. Empty on success. |
 
 A structured message has `role`, which is `system`, `user`, `assistant`, or `tool`, then `content`, and, when present, `tool_calls` (`name`, `args`, `id`), `name`, and `tool_call_id`. The system message is included. Its content is the prefixed system message: the prefix block, then the base prompt's blocks. Plain text is stored as text. Block content is stored as the blocks. There is no separate text copy of the prompt. The view renders text from the structured messages, so one request is stored once. Version 2 stored both, with the text as a fallback, and doubled the record.
 
 `ModelResponse.result` is a list. It usually holds one assistant message, and it can also hold a tool message when the provider used a tool call to produce structured output. `response_text` and `response_tool_calls` come from the assistant message.
 
-Structured-output parsing runs inside the handler, after the model has replied. When that parsing fails, LangChain raises `StructuredOutputValidationError`, or another structured-output error, with the assistant message on `ai_message`. The error record keeps that message: `response_text`, `response_tool_calls`, `usage`, and `response_metadata` are filled the same way as on success, and `structured_response` stays empty because parsing produced no object. `error` is still the exception's type and text. The logger also reads `ai_message` from the exception's cause, so a wrapper that re-raises the validation error does not drop the message. A connection error, a timeout, a cancellation, or a provider error produces no message, and those response fields stay empty.
+Structured-output parsing runs inside the handler, after the model has replied. When that parsing fails, LangChain raises `StructuredOutputValidationError`, or another structured-output error, with the assistant message on `ai_message`. The error record keeps that message: `response_text`, `response_tool_calls`, `usage`, and `response_metadata` are filled the same way as on success, and `structured_response` stays empty because parsing produced no object. `error` is still the exception's type and text. The logger also reads `ai_message` from the exception's cause, so a wrapper that re-raises the validation error does not drop the message. A `content_filter` finish is the other error that still has a message. The handler returned it. The record is `error`, the same response fields are kept, including `structured_response` when the handler parsed one, and `error` names the filter. The middleware raises after the record is written. A connection error, a timeout, a cancellation, or a provider error produces no message, and those response fields stay empty.
 
 ### Secrets
 

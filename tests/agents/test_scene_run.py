@@ -427,6 +427,7 @@ async def test_a_quote_that_matches_once_is_rewritten_and_the_rest_stays(
             "connection dropped",
         ),
         ("", None, None, EMPTY_REPLY),
+        ("", "content_filter", None, "content filter"),
         ("Hello <tool_call>x</tool_call>", None, None, TOOL_TAG),
     ],
 )

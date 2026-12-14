@@ -174,7 +174,7 @@ Creating two children of one parent in one batch conflicts on that parent's list
 
 The shared builder lists LangChain's `ModelRetryMiddleware` before the logging middleware, so every agent it builds retries the same way, and each attempt is its own record in the call log, as the logging doc says.
 
-A call is retried only when the failure is one that another attempt can fix: a connection error, a timeout, or a response from OpenRouter with status `408`, `429`, or `500` and above. Any other failure is not retried. A rejected API key, a request the provider refuses, or a model id that does not exist would fail the same way again. That exception leaves the agent and ends the turn with an error, as an unexpected exception from a tool does.
+A call is retried only when the failure is one that another attempt can fix: a connection error, a timeout, or a response from OpenRouter with status `408`, `429`, or `500` and above. Any other failure is not retried. A rejected API key, a request the provider refuses, a response the provider stops with `finish_reason` `content_filter`, or a model id that does not exist would fail the same way again. That exception leaves the agent and ends the turn with an error, as an unexpected exception from a tool does. A `content_filter` finish is the provider stopping the response, and it is not an HTTP error. The logging middleware records that call as an error and raises. The filtered message is not added to the thread.
 
 A call gets three attempts: the first, and two retries. The wait is about one second before the second attempt and about two before the third, each moved by up to a quarter either way so that parallel calls do not retry together.
 
