@@ -157,3 +157,206 @@ async def test_cited_ids_cover_the_writer_the_probe_and_the_judge(
         "judge-call",
     }
     assert await store.cited_call_ids("someone-else") == frozenset()
+
+
+@pytest.mark.asyncio
+async def test_membership_leaves_the_fixture_and_delete_leaves_runs(
+    engine: AsyncEngine, user_id: str
+) -> None:
+    from agentic_writing_system.stores.sql_eval_store import (
+        MemberAlreadyPresentError,
+        UnknownFixtureError,
+    )
+    from agentic_writing_system.stores.users import SqlUserStore
+
+    store = SqlEvalStore(engine)
+    await store.put_fixture(user_id, "alpha", _draft("Alpha"))
+    await store.put_fixture(user_id, "beta", _draft("Beta"))
+    await store.put_fixture(user_id, "gamma", _draft("Gamma"))
+    await SqlUserStore(engine).ensure_user("other")
+    await store.put_fixture("other", "theirs", _draft("Theirs"))
+
+    first = await store.create_set(user_id, "Morning", "the short list")
+    second = await store.create_set(user_id, "Evening", "")
+    await store.add_member(user_id, first.set_id, "alpha")
+    await store.add_member(user_id, first.set_id, "beta")
+    await store.add_member(user_id, first.set_id, "gamma")
+    await store.add_member(user_id, second.set_id, "beta")
+    with pytest.raises(MemberAlreadyPresentError):
+        await store.add_member(user_id, first.set_id, "beta")
+    with pytest.raises(UnknownFixtureError):
+        await store.add_member(user_id, first.set_id, "theirs")
+    with pytest.raises(UnknownFixtureError):
+        await store.add_member(user_id, first.set_id, "missing")
+    assert await store.add_member("other", first.set_id, "theirs") is None
+
+    removed = await store.remove_member(user_id, first.set_id, "beta")
+    assert removed is not None
+    assert [(member.fixture_id, member.position) for member in removed.members] == [
+        ("alpha", 0),
+        ("gamma", 1),
+    ]
+    assert await store.get_fixture(user_id, "beta") is not None
+    assert await store.remove_member(user_id, first.set_id, "beta") is None
+    again = await store.add_member(user_id, first.set_id, "beta")
+    assert again is not None
+    assert [member.fixture_id for member in again.members] == ["alpha", "gamma", "beta"]
+
+    run = _run(user_id)
+    await store.start_run(run)
+    assert await store.delete_set(user_id, first.set_id) is True
+    assert await store.get_set(user_id, first.set_id) is None
+    from sqlalchemy import select
+
+    from agentic_writing_system.stores.tables import eval_set_members
+
+    async with engine.connect() as conn:
+        left = (
+            await conn.execute(
+                select(eval_set_members).where(
+                    eval_set_members.c.set_id == first.set_id
+                )
+            )
+        ).all()
+    assert left == []
+    assert await store.get_fixture(user_id, "alpha") is not None
+    assert await store.get_run(user_id, run.eval_id) is not None
+    evening = await store.get_set(user_id, second.set_id)
+    assert evening is not None
+    assert [member.fixture_id for member in evening.members] == ["beta"]
+    assert await store.delete_set("other", second.set_id) is False
+    renamed = await store.rename_set(user_id, second.set_id, "Night", "later")
+    assert renamed is not None
+    assert renamed.title == "Night"
+    assert renamed.note == "later"
+    assert await store.rename_set("other", second.set_id, "Nope", "") is None
+
+
+@pytest.mark.asyncio
+async def test_a_batch_advances_on_success_or_error_and_stops_on_cancel(
+    engine: AsyncEngine, user_id: str
+) -> None:
+    from agentic_writing_system.stores.sql_eval_store import BatchAlreadyRunningError
+
+    store = SqlEvalStore(engine)
+    batch = await store.start_batch(
+        user_id,
+        fixture_ids=["alpha", "beta", "gamma"],
+        set_id="set-1",
+        comment="wip",
+        base_commit="abc",
+        config_id="",
+        judge_config_ids=[],
+        probe_config_ids=[],
+        instance_id="alive",
+        live_instance_ids=frozenset({"alive"}),
+    )
+    with pytest.raises(BatchAlreadyRunningError):
+        await store.start_batch(
+            user_id,
+            fixture_ids=["alpha"],
+            set_id="",
+            comment="",
+            base_commit="",
+            config_id="",
+            judge_config_ids=[],
+            probe_config_ids=[],
+            instance_id="alive",
+            live_instance_ids=frozenset({"alive"}),
+        )
+    # A batch whose process is gone does not count as the running batch.
+    waiting = await store.start_batch(
+        user_id,
+        fixture_ids=["alpha"],
+        set_id="",
+        comment="",
+        base_commit="",
+        config_id="",
+        judge_config_ids=[],
+        probe_config_ids=[],
+        instance_id="other",
+        live_instance_ids=frozenset(),
+    )
+    assert waiting.batch_id != batch.batch_id
+    assert await store.running_batch(user_id, frozenset({"alive"})) is not None
+    # The new row is also running, on an instance that is not alive, so the
+    # live read is still the first batch. Drop the extra row's claim by
+    # cancelling it so the advance assertions stay on one batch.
+    await store.cancel_batch(user_id, waiting.batch_id)
+
+    moved = await store.advance_batch(
+        user_id, batch.batch_id, fixture_id="alpha", status="success"
+    )
+    assert moved is not None
+    assert moved.fixture_id == "beta"
+    assert moved.batch.next_index == 1
+    assert moved.batch.status == "running"
+    again = await store.advance_batch(
+        user_id, batch.batch_id, fixture_id="alpha", status="success"
+    )
+    assert again is None
+    erred = await store.advance_batch(
+        user_id, batch.batch_id, fixture_id="beta", status="error"
+    )
+    assert erred is not None
+    assert erred.fixture_id == "gamma"
+    stopped = await store.advance_batch(
+        user_id, batch.batch_id, fixture_id="gamma", status="cancelled"
+    )
+    assert stopped is not None
+    assert stopped.fixture_id is None
+    assert stopped.batch.status == "cancelled"
+    assert stopped.batch.next_index == 2
+    stored = await store.get_batch(user_id, batch.batch_id)
+    assert stored is not None
+    assert stored.status == "cancelled"
+    assert await store.running_batch(user_id, frozenset({"alive"})) is None
+    assert await store.get_batch("other", batch.batch_id) is None
+
+
+@pytest.mark.asyncio
+async def test_the_last_fixture_finishes_the_batch(
+    engine: AsyncEngine, user_id: str
+) -> None:
+    store = SqlEvalStore(engine)
+    batch = await store.start_batch(
+        user_id,
+        fixture_ids=["alpha", "beta"],
+        set_id="",
+        comment="",
+        base_commit="",
+        config_id="writer",
+        judge_config_ids=["judge"],
+        probe_config_ids=[],
+        instance_id="alive",
+        live_instance_ids=frozenset({"alive"}),
+    )
+    await store.advance_batch(
+        user_id, batch.batch_id, fixture_id="alpha", status="error"
+    )
+    done = await store.advance_batch(
+        user_id, batch.batch_id, fixture_id="beta", status="success"
+    )
+    assert done is not None
+    assert done.fixture_id is None
+    assert done.batch.status == "finished"
+    assert done.batch.next_index == 2
+    assert done.batch.config_id == "writer"
+    assert done.batch.judge_config_ids == ["judge"]
+    assert done.batch.set_id == ""
+
+
+@pytest.mark.asyncio
+async def test_a_run_stores_the_comment_the_base_commit_and_the_batch(
+    engine: AsyncEngine, user_id: str
+) -> None:
+    store = SqlEvalStore(engine)
+    run = _run(user_id).model_copy(
+        update={"comment": "uncommitted", "base_commit": "abc123", "batch_id": ""}
+    )
+    await store.start_run(run)
+    stored = await store.get_run(user_id, run.eval_id)
+    assert stored is not None
+    assert stored.comment == "uncommitted"
+    assert stored.base_commit == "abc123"
+    assert stored.batch_id == ""

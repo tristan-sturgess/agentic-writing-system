@@ -1,4 +1,4 @@
-"""SQLite adapter for fixtures and evaluation runs.
+"""SQLite adapter for fixtures, sets, batches, and evaluation runs.
 
 Rows live in the application database. They are not part of a story and they
 are not in a story export. An existing fixture version is not overwritten.
@@ -7,29 +7,60 @@ are not in a story export. An existing fixture version is not overwritten.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, cast
+from uuid import uuid4
 
-from sqlalchemy import and_, desc, insert, select, update
+from sqlalchemy import and_, delete, desc, insert, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from agentic_writing_system.evaluations.models import (
+    Batch,
     Check,
     Fixture,
     FixtureDraft,
+    FixtureSet,
     PriceEntry,
     ProbeResult,
     Run,
     RunFilters,
     RunStatus,
     Score,
+    SetMember,
     ToolSummary,
     Usage,
 )
 from agentic_writing_system.stores.story_store import StoreBusyError
-from agentic_writing_system.stores.tables import fixtures, runs
+from agentic_writing_system.stores.tables import (
+    eval_batches,
+    eval_set_members,
+    eval_sets,
+    fixtures,
+    runs,
+)
 from agentic_writing_system.story_bible.records import StoryDocument
+
+
+class UnknownFixtureError(Exception):
+    """The user has no fixture with this id."""
+
+
+class MemberAlreadyPresentError(Exception):
+    """That fixture is already a member of this set."""
+
+
+class BatchAlreadyRunningError(Exception):
+    """This user already has a batch whose process is still alive."""
+
+
+@dataclass(frozen=True)
+class BatchStep:
+    """How far a batch moved, and the next fixture when one should start."""
+
+    batch: Batch
+    fixture_id: str | None = None
 
 
 def _utc_now() -> datetime:
@@ -139,6 +170,327 @@ class SqlEvalStore:
                     )
                 ).all()
             return [_fixture_from_row(row) for row in rows]
+
+        return await self._run(op)
+
+    async def create_set(self, user_id: str, title: str, note: str = "") -> FixtureSet:
+        """Insert a named list. It starts with no members."""
+
+        created = FixtureSet(
+            set_id=str(uuid4()),
+            user_id=user_id,
+            title=title,
+            note=note,
+        )
+
+        async def op() -> FixtureSet:
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    insert(eval_sets).values(
+                        set_id=created.set_id,
+                        user_id=created.user_id,
+                        title=created.title,
+                        note=created.note,
+                    )
+                )
+            return created
+
+        return await self._run(op)
+
+    async def rename_set(
+        self, user_id: str, set_id: str, title: str, note: str
+    ) -> FixtureSet | None:
+        """Replace the title and the note. None when the user does not own it."""
+
+        async def op() -> FixtureSet | None:
+            async with self._engine.begin() as conn:
+                result = await conn.execute(
+                    update(eval_sets)
+                    .where(eval_sets.c.set_id == set_id, eval_sets.c.user_id == user_id)
+                    .values(title=title, note=note)
+                )
+            if result.rowcount == 0:
+                return None
+            return await self._set(user_id, set_id)
+
+        return await self._run(op)
+
+    async def delete_set(self, user_id: str, set_id: str) -> bool:
+        """Drop the set and its membership. Fixtures and runs stay."""
+
+        async def op() -> bool:
+            async with self._engine.begin() as conn:
+                result = await conn.execute(
+                    delete(eval_sets).where(
+                        eval_sets.c.set_id == set_id, eval_sets.c.user_id == user_id
+                    )
+                )
+            return result.rowcount > 0
+
+        return await self._run(op)
+
+    async def get_set(self, user_id: str, set_id: str) -> FixtureSet | None:
+        return await self._run(lambda: self._set(user_id, set_id))
+
+    async def list_sets(self, user_id: str) -> list[FixtureSet]:
+        """The user's sets, each with its members in position order."""
+
+        async def op() -> list[FixtureSet]:
+            async with self._engine.connect() as conn:
+                rows = (
+                    await conn.execute(
+                        select(eval_sets)
+                        .where(eval_sets.c.user_id == user_id)
+                        .order_by(eval_sets.c.title, eval_sets.c.set_id)
+                    )
+                ).all()
+            listed: list[FixtureSet] = []
+            for row in rows:
+                listed.append(await self._set_from_row(row))
+            return listed
+
+        return await self._run(op)
+
+    async def add_member(
+        self, user_id: str, set_id: str, fixture_id: str
+    ) -> FixtureSet | None:
+        """Append a fixture the user has. None when the set is not theirs.
+
+        A fixture already in the set is refused. A fixture the user does not
+        have is refused. The fixture is not copied.
+        """
+
+        async def op() -> FixtureSet | None:
+            owned = await self._set(user_id, set_id)
+            if owned is None:
+                return None
+            if await self._latest(user_id, fixture_id) is None:
+                raise UnknownFixtureError
+            if any(member.fixture_id == fixture_id for member in owned.members):
+                raise MemberAlreadyPresentError
+            position = len(owned.members)
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    insert(eval_set_members).values(
+                        set_id=set_id, fixture_id=fixture_id, position=position
+                    )
+                )
+            stored = await self._set(user_id, set_id)
+            return stored
+
+        return await self._run(op)
+
+    async def remove_member(
+        self, user_id: str, set_id: str, fixture_id: str
+    ) -> FixtureSet | None:
+        """Drop one member and close the position gap. The fixture stays.
+
+        None when the user does not own the set, or the fixture is not in it.
+        """
+
+        async def op() -> FixtureSet | None:
+            owned = await self._set(user_id, set_id)
+            if owned is None:
+                return None
+            if not any(member.fixture_id == fixture_id for member in owned.members):
+                return None
+            remaining = [
+                member.fixture_id
+                for member in owned.members
+                if member.fixture_id != fixture_id
+            ]
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    delete(eval_set_members).where(
+                        eval_set_members.c.set_id == set_id,
+                        eval_set_members.c.fixture_id == fixture_id,
+                    )
+                )
+                for position, member_id in enumerate(remaining):
+                    await conn.execute(
+                        update(eval_set_members)
+                        .where(
+                            eval_set_members.c.set_id == set_id,
+                            eval_set_members.c.fixture_id == member_id,
+                        )
+                        .values(position=position)
+                    )
+            return await self._set(user_id, set_id)
+
+        return await self._run(op)
+
+    async def start_batch(
+        self,
+        user_id: str,
+        *,
+        fixture_ids: list[str],
+        set_id: str,
+        comment: str,
+        base_commit: str,
+        config_id: str,
+        judge_config_ids: list[str],
+        probe_config_ids: list[str],
+        instance_id: str,
+        live_instance_ids: frozenset[str],
+    ) -> Batch:
+        """Insert a running batch. A live running batch for this user is refused."""
+
+        if not fixture_ids:
+            msg = "A batch needs at least one fixture."
+            raise ValueError(msg)
+        started = datetime.now(UTC)
+        batch = Batch(
+            batch_id=str(uuid4()),
+            user_id=user_id,
+            set_id=set_id,
+            fixture_ids=list(fixture_ids),
+            comment=comment,
+            base_commit=base_commit,
+            config_id=config_id,
+            judge_config_ids=list(judge_config_ids),
+            probe_config_ids=list(probe_config_ids),
+            status="running",
+            next_index=0,
+            instance_id=instance_id,
+            started_at=started,
+        )
+
+        async def op() -> Batch:
+            async with self._engine.begin() as conn:
+                rows = (
+                    await conn.execute(
+                        select(eval_batches).where(
+                            eval_batches.c.user_id == user_id,
+                            eval_batches.c.status == "running",
+                        )
+                    )
+                ).all()
+                if any(row.instance_id in live_instance_ids for row in rows):
+                    raise BatchAlreadyRunningError
+                await conn.execute(insert(eval_batches).values(**_batch_row(batch)))
+            return batch
+
+        return await self._run(op)
+
+    async def get_batch(self, user_id: str, batch_id: str) -> Batch | None:
+        return await self._run(lambda: self._batch(user_id, batch_id))
+
+    async def running_batch(
+        self, user_id: str, live_instance_ids: frozenset[str]
+    ) -> Batch | None:
+        """The user's batch that is running on a live instance, or none.
+
+        A batch left running because its process died is not this batch.
+        """
+
+        async def op() -> Batch | None:
+            async with self._engine.connect() as conn:
+                rows = (
+                    await conn.execute(
+                        select(eval_batches)
+                        .where(
+                            eval_batches.c.user_id == user_id,
+                            eval_batches.c.status == "running",
+                        )
+                        .order_by(desc(eval_batches.c.started_at))
+                    )
+                ).all()
+            for row in rows:
+                if row.instance_id in live_instance_ids:
+                    return _batch_from_row(row)
+            return None
+
+        return await self._run(op)
+
+    async def advance_batch(
+        self,
+        user_id: str,
+        batch_id: str,
+        *,
+        fixture_id: str,
+        status: RunStatus,
+    ) -> BatchStep | None:
+        """Record a fixture that reached a terminal status.
+
+        Success or error moves to the next fixture. Cancelled stops the batch
+        and does not move. None when this fixture is not the one in progress.
+        """
+
+        async def op() -> BatchStep | None:
+            async with self._engine.begin() as conn:
+                row = (
+                    await conn.execute(
+                        select(eval_batches).where(
+                            eval_batches.c.batch_id == batch_id,
+                            eval_batches.c.user_id == user_id,
+                        )
+                    )
+                ).one_or_none()
+                if row is None:
+                    return None
+                batch = _batch_from_row(row)
+                if batch.status != "running":
+                    return None
+                if batch.next_index >= len(batch.fixture_ids):
+                    return None
+                if batch.fixture_ids[batch.next_index] != fixture_id:
+                    return None
+                if status == "cancelled":
+                    await conn.execute(
+                        update(eval_batches)
+                        .where(eval_batches.c.batch_id == batch_id)
+                        .values(status="cancelled")
+                    )
+                    return BatchStep(batch.model_copy(update={"status": "cancelled"}))
+                if status not in {"success", "error"}:
+                    return None
+                nxt = batch.next_index + 1
+                if nxt >= len(batch.fixture_ids):
+                    await conn.execute(
+                        update(eval_batches)
+                        .where(eval_batches.c.batch_id == batch_id)
+                        .values(status="finished", next_index=nxt)
+                    )
+                    return BatchStep(
+                        batch.model_copy(
+                            update={"status": "finished", "next_index": nxt}
+                        )
+                    )
+                await conn.execute(
+                    update(eval_batches)
+                    .where(eval_batches.c.batch_id == batch_id)
+                    .values(next_index=nxt)
+                )
+                return BatchStep(
+                    batch.model_copy(update={"next_index": nxt}),
+                    batch.fixture_ids[nxt],
+                )
+
+        return await self._run(op)
+
+    async def cancel_batch(self, user_id: str, batch_id: str) -> Batch | None:
+        """Stop a running batch without starting another fixture.
+
+        A batch that has already finished or been cancelled is left as it is.
+        """
+
+        async def op() -> Batch | None:
+            current = await self._batch(user_id, batch_id)
+            if current is None:
+                return None
+            if current.status != "running":
+                return current
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    update(eval_batches)
+                    .where(
+                        eval_batches.c.batch_id == batch_id,
+                        eval_batches.c.user_id == user_id,
+                        eval_batches.c.status == "running",
+                    )
+                    .values(status="cancelled")
+                )
+            return await self._batch(user_id, batch_id)
 
         return await self._run(op)
 
@@ -328,6 +680,53 @@ class SqlEvalStore:
 
         return await self._run(op)
 
+    async def _set(self, user_id: str, set_id: str) -> FixtureSet | None:
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    select(eval_sets).where(
+                        eval_sets.c.user_id == user_id, eval_sets.c.set_id == set_id
+                    )
+                )
+            ).one_or_none()
+        if row is None:
+            return None
+        return await self._set_from_row(row)
+
+    async def _set_from_row(self, row: Any) -> FixtureSet:
+        async with self._engine.connect() as conn:
+            members = (
+                await conn.execute(
+                    select(eval_set_members)
+                    .where(eval_set_members.c.set_id == row.set_id)
+                    .order_by(eval_set_members.c.position)
+                )
+            ).all()
+        return FixtureSet(
+            set_id=row.set_id,
+            user_id=row.user_id,
+            title=row.title,
+            note=row.note,
+            members=[
+                SetMember(fixture_id=member.fixture_id, position=member.position)
+                for member in members
+            ],
+        )
+
+    async def _batch(self, user_id: str, batch_id: str) -> Batch | None:
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    select(eval_batches).where(
+                        eval_batches.c.user_id == user_id,
+                        eval_batches.c.batch_id == batch_id,
+                    )
+                )
+            ).one_or_none()
+        if row is None:
+            return None
+        return _batch_from_row(row)
+
     async def _latest(self, user_id: str, fixture_id: str) -> Fixture | None:
         async with self._engine.connect() as conn:
             row = (
@@ -452,6 +851,9 @@ def _run_row(run: Run) -> dict[str, Any]:
         "error": run.error,
         "judge_error": run.judge_error,
         "stop_requested": 1 if run.stop_requested else 0,
+        "comment": run.comment,
+        "base_commit": run.base_commit,
+        "batch_id": run.batch_id,
     }
 
 
@@ -506,4 +908,47 @@ def _run_from_row(row: Any) -> Run:
         error=row.error,
         judge_error=row.judge_error,
         stop_requested=bool(row.stop_requested),
+        comment=row.comment,
+        base_commit=row.base_commit,
+        batch_id=row.batch_id,
+    )
+
+
+def _batch_row(batch: Batch) -> dict[str, Any]:
+    return {
+        "batch_id": batch.batch_id,
+        "user_id": batch.user_id,
+        "set_id": batch.set_id,
+        "fixture_ids": list(batch.fixture_ids),
+        "comment": batch.comment,
+        "base_commit": batch.base_commit,
+        "config_id": batch.config_id,
+        "judge_config_ids": list(batch.judge_config_ids),
+        "probe_config_ids": list(batch.probe_config_ids),
+        "status": batch.status,
+        "next_index": batch.next_index,
+        "instance_id": batch.instance_id,
+        "started_at": batch.started_at,
+    }
+
+
+def _batch_from_row(row: Any) -> Batch:
+    started = _as_utc(row.started_at)
+    if started is None:
+        msg = "a batch row has no started_at"
+        raise RuntimeError(msg)
+    return Batch(
+        batch_id=row.batch_id,
+        user_id=row.user_id,
+        set_id=row.set_id,
+        fixture_ids=_str_list(_json(row.fixture_ids)),
+        comment=row.comment,
+        base_commit=row.base_commit,
+        config_id=row.config_id,
+        judge_config_ids=_str_list(_json(row.judge_config_ids)),
+        probe_config_ids=_str_list(_json(row.probe_config_ids)),
+        status=row.status,
+        next_index=row.next_index,
+        instance_id=row.instance_id,
+        started_at=started,
     )

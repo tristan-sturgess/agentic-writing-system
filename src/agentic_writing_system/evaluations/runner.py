@@ -142,6 +142,9 @@ class Runner:
         config_id: str | None = None,
         judge_config_ids: list[str] | None = None,
         probe_config_ids: list[str] | None = None,
+        comment: str = "",
+        base_commit: str = "",
+        batch_id: str = "",
     ) -> Run:
         """Execute the fixture and return the stored run, scores included.
 
@@ -153,6 +156,9 @@ class Runner:
             config_id=config_id,
             judge_config_ids=judge_config_ids,
             probe_config_ids=probe_config_ids,
+            comment=comment,
+            base_commit=base_commit,
+            batch_id=batch_id,
         )
         try:
             return await self.complete(
@@ -178,6 +184,9 @@ class Runner:
         config_id: str | None = None,
         judge_config_ids: list[str] | None = None,
         probe_config_ids: list[str] | None = None,
+        comment: str = "",
+        base_commit: str = "",
+        batch_id: str = "",
     ) -> Run:
         """Create the story and the run row at ``running``. No message is sent.
 
@@ -214,6 +223,9 @@ class Runner:
                 workflow_run_id=workflow_run_id,
                 bible_before=bible_before,
                 started=started,
+                comment=comment,
+                base_commit=base_commit,
+                batch_id=batch_id,
             )
             await self._store.start_run(run)
         except Exception:
@@ -231,6 +243,9 @@ class Runner:
         workflow_run_id: str,
         bible_before: StoryDocument,
         started: datetime,
+        comment: str = "",
+        base_commit: str = "",
+        batch_id: str = "",
     ) -> Run:
         return Run(
             eval_id=str(uuid4()),
@@ -255,6 +270,9 @@ class Runner:
             bible_before=bible_before,
             instance_id=self._instance_id,
             started_at=started,
+            comment=comment,
+            base_commit=base_commit,
+            batch_id=batch_id,
         )
 
     async def complete(
@@ -300,21 +318,22 @@ class Runner:
         if finished is None:
             msg = f"run {run.eval_id} disappeared"
             raise RuntimeError(msg)
-        if status != "success":
-            return finished
-        await self._probes(
-            finished,
-            fixture,
-            bible_after,
-            probe_config_ids,
-        )
-        if "bible" in fixture.judge_targets or "prose" in fixture.judge_targets:
-            await self._judge(finished, fixture, bible_after, judge_config_ids)
-        stored = await self._store.get_run(self._user_id, run.eval_id)
-        if stored is None:
-            msg = f"run {run.eval_id} disappeared"
-            raise RuntimeError(msg)
-        return stored
+        try:
+            if status == "success":
+                await self._probes(
+                    finished,
+                    fixture,
+                    bible_after,
+                    probe_config_ids,
+                )
+                if "bible" in fixture.judge_targets or "prose" in fixture.judge_targets:
+                    await self._judge(finished, fixture, bible_after, judge_config_ids)
+                stored = await self._store.get_run(self._user_id, run.eval_id)
+                if stored is not None:
+                    finished = stored
+        finally:
+            await self._continue_batch(finished)
+        return finished
 
     async def abandon(self, run: Run, *, status: RunStatus, error: str) -> None:
         """Finish a run the task left at ``running``. A finished run stays."""
@@ -338,6 +357,71 @@ class Runner:
             checks=list(current.checks),
             error=error,
         )
+        finished = await self._store.get_run(run.user_id, run.eval_id)
+        if finished is not None:
+            await self._continue_batch(finished)
+
+    async def _continue_batch(self, run: Run) -> None:
+        """Start the next fixture after success or error. A stop starts nothing.
+
+        The story of this run is removed here when the run belongs to a batch.
+        A single-fixture run leaves that to the caller.
+        """
+        if not run.batch_id:
+            return
+        await self.discard(run.story_id, run.thread_id)
+        step = await self._store.advance_batch(
+            run.user_id,
+            run.batch_id,
+            fixture_id=run.fixture_id,
+            status=run.status,
+        )
+        if step is None or step.fixture_id is None:
+            return
+        fixture = await self._store.get_fixture(run.user_id, step.fixture_id)
+        if fixture is None:
+            logger.error(
+                "batch %s cannot start %s; the fixture is gone",
+                run.batch_id,
+                step.fixture_id,
+            )
+            await self._store.cancel_batch(run.user_id, run.batch_id)
+            return
+        config_id = step.batch.config_id or None
+        judge_config_ids = step.batch.judge_config_ids or None
+        probe_config_ids = step.batch.probe_config_ids or None
+        try:
+            started = await self.begin(
+                fixture,
+                config_id=config_id,
+                judge_config_ids=judge_config_ids,
+                probe_config_ids=probe_config_ids,
+                comment=step.batch.comment,
+                base_commit=step.batch.base_commit,
+                batch_id=step.batch.batch_id,
+            )
+        except Exception:
+            logger.exception(
+                "batch %s could not start %s", run.batch_id, step.fixture_id
+            )
+            await self._store.cancel_batch(run.user_id, run.batch_id)
+            return
+        try:
+            await self.complete(
+                started,
+                fixture,
+                config_id=config_id,
+                judge_config_ids=judge_config_ids,
+                probe_config_ids=probe_config_ids,
+            )
+        except asyncio.CancelledError:
+            await self.abandon(started, status="cancelled", error="")
+            raise
+        except Exception as exc:
+            logger.exception("evaluation run %s failed", started.eval_id)
+            await self.abandon(started, status="error", error=str(exc))
+        finally:
+            await self.discard(started.story_id, started.thread_id)
 
     async def _messages(
         self, run: Run, fixture: Fixture, config_id: str | None

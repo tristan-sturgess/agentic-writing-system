@@ -647,6 +647,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sets */
+        get: operations["list_sets_api_sets_get"];
+        put?: never;
+        /** Create Set */
+        post: operations["create_set_api_sets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sets/{set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename Set */
+        put: operations["rename_set_api_sets__set_id__put"];
+        post?: never;
+        /** Delete Set */
+        delete: operations["delete_set_api_sets__set_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sets/{set_id}/fixtures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Set Member */
+        post: operations["add_set_member_api_sets__set_id__fixtures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sets/{set_id}/fixtures/{fixture_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Set Member */
+        delete: operations["remove_set_member_api_sets__set_id__fixtures__fixture_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs": {
         parameters: {
             query?: never;
@@ -665,6 +735,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Running Batch */
+        get: operations["get_running_batch_api_runs_batch_get"];
+        put?: never;
+        /** Launch Batch */
+        post: operations["launch_batch_api_runs_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run History */
+        get: operations["run_history_api_runs_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{eval_id}": {
         parameters: {
             query?: never;
@@ -674,6 +779,23 @@ export interface paths {
         };
         /** Get Run */
         get: operations["get_run_api_runs__eval_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{eval_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Run */
+        get: operations["export_run_api_runs__eval_id__export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -733,10 +855,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evaluations/base-commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Base Commit */
+        get: operations["read_base_commit_api_evaluations_base_commit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddMember
+         * @description A fixture to append. Membership stores the id, not a version.
+         */
+        AddMember: {
+            /**
+             * Fixture Id
+             * @description A fixture the user has.
+             */
+            fixture_id: string;
+        };
         /** AfterSpan */
         AfterSpan: {
             /**
@@ -1112,6 +1262,83 @@ export interface components {
              */
             at: components["schemas"]["TimestampPoint"] | components["schemas"]["EventPoint"];
         };
+        /**
+         * BaseCommit
+         * @description The commit a launch can send. Empty when git could not be read.
+         */
+        BaseCommit: {
+            /**
+             * Base Commit
+             * @description git rev-parse HEAD in the service working directory, or empty when git fails. A launch stores the string it is sent.
+             */
+            base_commit: string;
+        };
+        /**
+         * BatchView
+         * @description A batch, including which fixture is running and which are waiting.
+         */
+        BatchView: {
+            /**
+             * Batch Id
+             * @description This batch's key.
+             */
+            batch_id: string;
+            /**
+             * Set Id
+             * @description The set, when the launch was a set. Empty on a run-all.
+             */
+            set_id: string;
+            /**
+             * Fixture Ids
+             * @description The ordered fixture ids the launch started with.
+             */
+            fixture_ids: string[];
+            /**
+             * Comment
+             * @description Shared by every run. Empty when the launch sent none.
+             */
+            comment: string;
+            /**
+             * Base Commit
+             * @description Shared by every run. The string the launch sent, or empty.
+             */
+            base_commit: string;
+            /**
+             * Config Id
+             * @description Writer config the launch named. Empty uses the saved selection.
+             */
+            config_id: string;
+            /**
+             * Judge Config Ids
+             * @description Judge configs the launch named. Empty uses the saved selection.
+             */
+            judge_config_ids: string[];
+            /**
+             * Probe Config Ids
+             * @description Probe configs the launch named. Empty uses the saved selection.
+             */
+            probe_config_ids: string[];
+            /**
+             * Status
+             * @description running, then finished or cancelled.
+             */
+            status: string;
+            /**
+             * Next Index
+             * @description Index in fixture_ids of the fixture that is running or will run next.
+             */
+            next_index: number;
+            /**
+             * Running Fixture Id
+             * @description The fixture at next_index while the batch is running. Empty otherwise.
+             */
+            running_fixture_id: string | null;
+            /**
+             * Waiting Fixture Ids
+             * @description Fixture ids after the one that is running or will run next.
+             */
+            waiting_fixture_ids: string[];
+        };
         /** BeforeSpan */
         BeforeSpan: {
             /**
@@ -1450,6 +1677,16 @@ export interface components {
              * @description SHA-256 of the prefix.
              */
             prefix_hash: string;
+            /**
+             * Comment
+             * @description Text the launch sent. Empty when the launch sent none.
+             */
+            comment: string;
+            /**
+             * Base Commit
+             * @description The commit the launch sent. Empty when the launch sent none.
+             */
+            base_commit: string;
             /**
              * Checks
              * @description Deterministic checks.
@@ -1924,6 +2161,23 @@ export interface components {
              */
             ref?: string | null;
         };
+        /**
+         * CreateSet
+         * @description A new named list of fixtures.
+         */
+        CreateSet: {
+            /**
+             * Title
+             * @description Name shown in the list.
+             */
+            title: string;
+            /**
+             * Note
+             * @description What this set is for.
+             * @default
+             */
+            note: string;
+        };
         /** CreateUnit */
         CreateUnit: {
             /**
@@ -1983,6 +2237,39 @@ export interface components {
              * @description The revision the caller loaded for this record. The commit conflicts when the stored revision is different, or the record is gone. An update or delete whose id is a ref carries none, because the record did not exist when the caller loaded.
              */
             revision?: number | null;
+        };
+        /**
+         * DimensionMedian
+         * @description The median of one dimension across the judge models of one run.
+         *
+         *     One judge's score is that median. A dimension no judge scored is absent.
+         */
+        DimensionMedian: {
+            /**
+             * Target
+             * @description bible, arc, or prose.
+             */
+            target: string;
+            /**
+             * Subject
+             * @description The record the scores are about. Empty for the whole artifact.
+             */
+            subject: string;
+            /**
+             * Dimension
+             * @description The dimension the models scored.
+             */
+            dimension: string;
+            /**
+             * Rubric Version
+             * @description The rubric version the scores share.
+             */
+            rubric_version: string;
+            /**
+             * Median
+             * @description The median of the judge scores. Not stored on the run.
+             */
+            median: number;
         };
         /**
          * DimensionSpread
@@ -2521,6 +2808,18 @@ export interface components {
             arc_titled?: string | null;
         };
         /**
+         * ExportUsage
+         * @description Writer, probe, and judge usage. Probe and judge are not in the writer total.
+         */
+        ExportUsage: {
+            /** @description The writer run's usage. */
+            writer: components["schemas"]["Usage"] | null;
+            /** @description The probe calls' usage. Empty when the run cited none. */
+            probe: components["schemas"]["UsageStep"] | null;
+            /** @description The judge calls' usage. Empty when the run cited none. */
+            judge: components["schemas"]["UsageStep"] | null;
+        };
+        /**
          * Fixture
          * @description One immutable version of a task.
          */
@@ -2636,6 +2935,49 @@ export interface components {
             fixtures: components["schemas"]["Fixture"][];
         };
         /**
+         * FixtureSet
+         * @description The user's named, ordered list of fixtures. It does not own them.
+         */
+        FixtureSet: {
+            /**
+             * Set Id
+             * @description Stable id.
+             */
+            set_id: string;
+            /**
+             * User Id
+             * @description Owner.
+             */
+            user_id: string;
+            /**
+             * Title
+             * @description Name shown in the list.
+             */
+            title: string;
+            /**
+             * Note
+             * @description What this set is for.
+             * @default
+             */
+            note: string;
+            /**
+             * Members
+             * @description Members in position order.
+             */
+            members?: components["schemas"]["SetMember"][];
+        };
+        /**
+         * FixtureSetList
+         * @description The acting user's sets.
+         */
+        FixtureSetList: {
+            /**
+             * Sets
+             * @description The acting user's sets, each with its members in order.
+             */
+            sets: components["schemas"]["FixtureSet"][];
+        };
+        /**
          * FixtureVersions
          * @description Every version of one fixture, newest first.
          */
@@ -2693,6 +3035,69 @@ export interface components {
             unit_ids: string[];
             /** @description How many records of each kind. */
             counts: components["schemas"]["KindCounts"];
+        };
+        /**
+         * HistoryPoint
+         * @description One finished run, as the history series shows it.
+         */
+        HistoryPoint: {
+            /**
+             * Eval Id
+             * @description The run this point was read from.
+             */
+            eval_id: string;
+            /**
+             * Finished At
+             * Format: date-time
+             * @description When the run's status left running.
+             */
+            finished_at: string;
+            /**
+             * Fixture Id
+             * @description The fixture the run executed.
+             */
+            fixture_id: string;
+            /**
+             * Fixture Version
+             * @description The fixture version the run executed.
+             */
+            fixture_version: number;
+            /**
+             * Checks Passed
+             * @description How many checks passed.
+             */
+            checks_passed: number;
+            /**
+             * Checks Total
+             * @description How many checks the run recorded.
+             */
+            checks_total: number;
+            /**
+             * Duration Ms
+             * @description Wall clock from start to finish.
+             */
+            duration_ms: number | null;
+            /**
+             * Cost Usd
+             * @description The writer total in USD. Empty when the run could not price it, which is not a zero.
+             */
+            cost_usd: number | null;
+            /**
+             * Dimensions
+             * @description Each judge dimension as the median across the judge models on this run. A dimension no judge scored is absent.
+             */
+            dimensions: components["schemas"]["DimensionMedian"][];
+        };
+        /**
+         * HistorySeries
+         * @description Finished runs, newest finish first.
+         */
+        HistorySeries: {
+            /**
+             * Points
+             * @description One point per finished run. A run still running is not a point.
+             */
+            points: components["schemas"]["HistoryPoint"][];
         };
         /**
          * HumanScore
@@ -2872,6 +3277,44 @@ export interface components {
             arc: number;
         };
         /**
+         * LaunchBatch
+         * @description A set launch, or a run of every fixture the user has.
+         */
+        LaunchBatch: {
+            /**
+             * Set Id
+             * @description The set to launch. Empty runs every fixture the user has, in fixture id order.
+             */
+            set_id?: string | null;
+            /**
+             * Config Id
+             * @description Writer config. Empty uses the saved selection, which is not changed.
+             */
+            config_id?: string | null;
+            /**
+             * Judge Config Ids
+             * @description Judge configs. Empty uses the saved selection. Each writes its own scores.
+             */
+            judge_config_ids?: string[];
+            /**
+             * Probe Config Ids
+             * @description Probe configs. Empty uses the saved selection. Each answers on its own.
+             */
+            probe_config_ids?: string[];
+            /**
+             * Comment
+             * @description Stored on the batch and copied onto every run. Empty when omitted.
+             * @default
+             */
+            comment: string;
+            /**
+             * Base Commit
+             * @description Stored on the batch and copied onto every run. The string sent, or empty.
+             * @default
+             */
+            base_commit: string;
+        };
+        /**
          * LaunchRun
          * @description What a launch names. A config id does not change the saved selection.
          */
@@ -2907,6 +3350,18 @@ export interface components {
              * @description Probe configs. Empty uses the saved selection. Each answers on its own.
              */
             probe_config_ids?: string[];
+            /**
+             * Comment
+             * @description Text stored on the run. Empty when omitted. The service does not read a diff.
+             * @default
+             */
+            comment: string;
+            /**
+             * Base Commit
+             * @description The commit stored on the run. Empty when omitted. The service stores this string and does not read git for the launch.
+             * @default
+             */
+            base_commit: string;
         };
         /**
          * LoggedToolCallView
@@ -4049,6 +4504,23 @@ export interface components {
             problems: components["schemas"]["Problem"][];
         };
         /**
+         * RenameSet
+         * @description A new title and note. Both replace what the set stored.
+         */
+        RenameSet: {
+            /**
+             * Title
+             * @description Name shown in the list.
+             */
+            title: string;
+            /**
+             * Note
+             * @description What this set is for. Omitted clears the note.
+             * @default
+             */
+            note: string;
+        };
+        /**
          * RevertRequest
          * @description The commits to undo, or one turn. Exactly one of those.
          */
@@ -4065,6 +4537,117 @@ export interface components {
              * @description The id a client that is not the app's screens gives this revert. It marks the revert itself and does not choose what is undone. The source stays revert. An empty id is rejected.
              */
             run_id?: string | null;
+        };
+        /**
+         * RunExport
+         * @description One run's stored result, without bible copies or fixture message text.
+         */
+        RunExport: {
+            /**
+             * Eval Id
+             * @description Id of this run.
+             */
+            eval_id: string;
+            /**
+             * Fixture Id
+             * @description The fixture this run executed.
+             */
+            fixture_id: string;
+            /**
+             * Fixture Version
+             * @description The fixture version this run executed.
+             */
+            fixture_version: number;
+            /**
+             * Workflow
+             * @description The workflow. chat, narrative, or scene.
+             */
+            workflow: string;
+            /**
+             * Workflow Version
+             * @description The workflow version string.
+             */
+            workflow_version: string;
+            /**
+             * Config Id
+             * @description The writer config.
+             */
+            config_id: string;
+            /**
+             * Model
+             * @description The writer model id.
+             */
+            model: string;
+            /**
+             * Temperature
+             * @description The writer temperature. Empty means the provider default.
+             */
+            temperature: number | null;
+            /**
+             * Max Tokens
+             * @description The writer output cap. Empty means no cap.
+             */
+            max_tokens: number | null;
+            /**
+             * Reasoning Effort
+             * @description The writer reasoning effort. Empty means none was sent.
+             */
+            reasoning_effort: string;
+            /**
+             * Prefix Hash
+             * @description SHA-256 of the prefix.
+             */
+            prefix_hash: string;
+            /**
+             * Status
+             * @description running, success, error, or cancelled.
+             */
+            status: string;
+            /**
+             * Comment
+             * @description Text the launch sent. Empty when it sent none.
+             */
+            comment: string;
+            /**
+             * Base Commit
+             * @description The commit the launch sent. Empty when it sent none.
+             */
+            base_commit: string;
+            /**
+             * Started At
+             * Format: date-time
+             * @description When the run row was written.
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @description When the status left running. Empty while the run is going.
+             */
+            finished_at: string | null;
+            /**
+             * Duration Ms
+             * @description How long the run took, once it finished.
+             */
+            duration_ms: number | null;
+            /**
+             * Checks
+             * @description Deterministic checks.
+             */
+            checks: components["schemas"]["Check"][];
+            /**
+             * Probes
+             * @description Presence answers.
+             */
+            probes: components["schemas"]["ProbeResult"][];
+            /**
+             * Scores
+             * @description Judge and human scores, with their notes.
+             */
+            scores: components["schemas"]["Score"][];
+            /** @description Tool counts. Not a score. */
+            tool_summary: components["schemas"]["ToolSummary"] | null;
+            /** @description Usage for the writer, the probe, and the judge. */
+            usage: components["schemas"]["ExportUsage"];
         };
         /**
          * RunList
@@ -4249,6 +4832,24 @@ export interface components {
              */
             stop_requested: boolean;
             /**
+             * Comment
+             * @description Text the launch sent. Empty when the launch sent none. The service does not read a diff.
+             * @default
+             */
+            comment: string;
+            /**
+             * Base Commit
+             * @description The commit the launch sent. Empty when the launch sent none. The stored value is that string.
+             * @default
+             */
+            base_commit: string;
+            /**
+             * Batch Id
+             * @description The batch this run belongs to. Empty on a single-fixture run.
+             * @default
+             */
+            batch_id: string;
+            /**
              * Interrupted
              * @description True when status is running and this run's process has no heartbeat in the last 90 seconds. Derived on read.
              * @default false
@@ -4368,6 +4969,22 @@ export interface components {
              * @default
              */
             judge_model: string;
+        };
+        /**
+         * SetMember
+         * @description One fixture in a set. Membership stores no version.
+         */
+        SetMember: {
+            /**
+             * Fixture Id
+             * @description The fixture. A launch uses its latest version.
+             */
+            fixture_id: string;
+            /**
+             * Position
+             * @description The place in the set. Removing a member closes the gap.
+             */
+            position: number;
         };
         /** SetStoryWrite */
         SetStoryWrite: {
@@ -7648,6 +8265,276 @@ export interface operations {
             };
         };
     };
+    list_sets_api_sets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureSetList"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    create_set_api_sets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureSet"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    rename_set_api_sets__set_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The set id. */
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameSet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureSet"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_set_api_sets__set_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The set id. */
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    add_set_member_api_sets__set_id__fixtures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The set id. */
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMember"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureSet"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description That fixture is already in the set. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    remove_set_member_api_sets__set_id__fixtures__fixture_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The set id. */
+                set_id: string;
+                /** @description The fixture id. */
+                fixture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixtureSet"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     list_runs_api_runs_get: {
         parameters: {
             query?: {
@@ -7755,6 +8642,136 @@ export interface operations {
             };
         };
     };
+    get_running_batch_api_runs_batch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchView"] | null;
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    launch_batch_api_runs_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaunchBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchView"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description A batch is already running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The launch was refused. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    run_history_api_runs_history_get: {
+        parameters: {
+            query?: {
+                /** @description Only runs of this fixture. */
+                fixture_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorySeries"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     get_run_api_runs__eval_id__get: {
         parameters: {
             query?: never;
@@ -7774,6 +8791,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    export_run_api_runs__eval_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run id. */
+                eval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunExport"];
                 };
             };
             /** @description No such story for the acting user */
@@ -7939,6 +8997,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    read_base_commit_api_evaluations_base_commit_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseCommit"];
                 };
             };
             /** @description The store is busy; retry */

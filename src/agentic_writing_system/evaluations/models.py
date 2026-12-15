@@ -17,6 +17,7 @@ _FORBID = ConfigDict(extra="forbid")
 
 JudgeTarget = Literal["arc", "bible", "prose"]
 RunStatus = Literal["running", "success", "error", "cancelled"]
+BatchStatus = Literal["running", "finished", "cancelled"]
 CheckStatus = Literal["pass", "fail"]
 ScoreSource = Literal["judge", "human"]
 
@@ -489,6 +490,24 @@ class Run(BaseModel):
         default=False,
         description=("Stop was asked. Cancelled is written when the turn ends."),
     )
+    comment: str = Field(
+        default="",
+        description=(
+            "Text the launch sent. Empty when the launch sent none. "
+            "The service does not read a diff."
+        ),
+    )
+    base_commit: str = Field(
+        default="",
+        description=(
+            "The commit the launch sent. Empty when the launch sent none. "
+            "The stored value is that string."
+        ),
+    )
+    batch_id: str = Field(
+        default="",
+        description="The batch this run belongs to. Empty on a single-fixture run.",
+    )
 
 
 class RunFilters(BaseModel):
@@ -500,3 +519,78 @@ class RunFilters(BaseModel):
     fixture_version: int | None = None
     workflow_version: str | None = None
     model: str | None = None
+
+
+class SetMember(BaseModel):
+    """One fixture in a set. Membership stores no version."""
+
+    model_config = _FORBID
+
+    fixture_id: str = Field(
+        description="The fixture. A launch uses its latest version."
+    )
+    position: int = Field(
+        ge=0, description="The place in the set. Removing a member closes the gap."
+    )
+
+
+class FixtureSet(BaseModel):
+    """The user's named, ordered list of fixtures. It does not own them."""
+
+    model_config = _FORBID
+
+    set_id: str = Field(description="Stable id.")
+    user_id: str = Field(description="Owner.")
+    title: str = Field(description="Name shown in the list.")
+    note: str = Field(default="", description="What this set is for.")
+    members: list[SetMember] = Field(
+        default_factory=list, description="Members in position order."
+    )
+
+
+class Batch(BaseModel):
+    """One set launch or run-all. A single-fixture run is not a batch."""
+
+    model_config = _FORBID
+
+    batch_id: str = Field(description="This batch's key.")
+    user_id: str = Field(description="The user who launched the batch.")
+    set_id: str = Field(
+        default="",
+        description="The set, when the launch was a set. Empty on a run-all.",
+    )
+    fixture_ids: list[str] = Field(
+        description="The ordered fixture ids the launch started with."
+    )
+    comment: str = Field(
+        default="", description="Shared by every run. Empty when the launch sent none."
+    )
+    base_commit: str = Field(
+        default="",
+        description="Shared by every run. The string the launch sent, or empty.",
+    )
+    config_id: str = Field(
+        default="",
+        description=("Writer config the launch named. Empty uses the saved selection."),
+    )
+    judge_config_ids: list[str] = Field(
+        default_factory=list,
+        description="Judge configs the launch named. Empty uses the saved selection.",
+    )
+    probe_config_ids: list[str] = Field(
+        default_factory=list,
+        description="Probe configs the launch named. Empty uses the saved selection.",
+    )
+    status: BatchStatus = Field(
+        description="running, then finished or cancelled. A dead process stays running."
+    )
+    next_index: int = Field(
+        ge=0,
+        description=(
+            "Index in fixture_ids of the fixture that is running or will run next."
+        ),
+    )
+    instance_id: str = Field(
+        description="The process that started the batch. The interrupted rule reads it."
+    )
+    started_at: datetime = Field(description="When the batch row was written.")

@@ -1,6 +1,6 @@
 # Evaluations
 
-This is how a prompt, model, or workflow change is judged, and what that run cost. The logging doc owns the call record. This doc cites those records. It does not capture a prompt a second way. The agents doc owns the workflows this scores. The persistence doc owns the story commit and the call-log retention rule. This doc owns the fixture, the run, the scores, and the comparison.
+This is how a prompt, model, or workflow change is judged, and what that run cost. The logging doc owns the call record. This doc cites those records. It does not capture a prompt a second way. The agents doc owns the workflows this scores. The persistence doc owns the story commit and the call-log retention rule. This doc owns the fixture, the set, the batch, the run, the scores, the comparison, the export, and the history.
 
 ## What is scored
 
@@ -87,6 +87,9 @@ The writer model is the user's saved selection for the writer node, unless the l
 | `checks` | Pass or fail from the deterministic checks, written when the run finishes. |
 | `probes` | Pass or fail from the presence questions. Empty when the fixture asked none. |
 | `scores` | The judge's scores. Empty until the judge has run. A person can add a score on the same dimension. |
+| `comment` | Optional text the launch sent. A summary of uncommitted changes goes here. The service does not read the diff. Empty when the launch sent none. |
+| `base_commit` | The commit the launch sent. Empty when the launch sent none. Use current commit asks the service for `git rev-parse HEAD` in its working directory, and the launch sends that string. The stored value is the string the launch sends. If git fails, the field stays empty. |
+| `batch_id` | The batch this run belongs to. Empty on a single-fixture run. |
 | `instance_id`, `started_at`, `finished_at`, `duration_ms`, `error` | Wall clock from start to finish. `error` is the exception text. |
 
 The version string is declared beside the base prompt. It changes when the base prompt or the tool behavior changes. For the scene graph the string is the graph's, and the hash is of the four node prompts joined in the order outline, draft, critique, rewrite. The hash makes a prompt change visible when the string was not bumped. A tool change that forgets the bump is not something the hash can see. The string is the label a comparison uses.
@@ -96,6 +99,38 @@ The version string is declared beside the base prompt. It changes when the base 
 Status is `success` when the workflow returns: every message was sent and each invoke returned, or the scene graph returned. A draft that does not finish, and an empty reply, end the scene graph in error, as the agents doc says, so the run's status is `error` and the unit is unchanged. Status is `error` when an invoke raises, and `cancelled` when the operator stops the run. A stop uses that workflow's cancel, at a superstep boundary. Commits that landed stay in the story and in `bible_after`. A run left `running` because the process died is shown as interrupted under the same instance rule as a call record. The stored status stays `running`.
 
 Quality is not a status. A failed check does not change it. An unscored run is still a finished run.
+
+## A set
+
+A set is the user's named, ordered list of fixtures. It does not own them. Removing a fixture from a set leaves the fixture. Deleting a set drops the set and its membership. It does not drop the fixtures or past runs. A fixture may sit in more than one set.
+
+| Field | Role |
+| --- | --- |
+| `set_id` | Stable id. |
+| `user_id` | Owner. |
+| `title` | Name shown in the list. |
+| `note` | What this set is for. |
+
+Membership stores `fixture_id` and `position` only. It does not store a version. A launch of the set uses each fixture's latest version. The run row records the version that run executed.
+
+## A batch
+
+A set launch or a run-all is one batch. Run all launches every fixture the user has, including a fixture that sits in no set. The batch stores the fixture ids it started with, in order, so a later edit to a set does not rewrite that launch. A set launch stores the membership order and that set's id. A run-all stores the user's fixtures in fixture id order, and no set id.
+
+The service starts the first fixture, and starts the next only when that run ends `success` or `error`. The runs do not overlap. Stop cancels the run in progress and does not start the rest. `cancelled` is that stop. One batch at a time per user. A second batch while one is running is refused. A batch left `running` because the process died is shown as interrupted, the same way a run is, and it does not start the rest. It does not count as the one running batch, so the next launch is not blocked. A single-fixture run is not a batch.
+
+Each run in the batch copies the same optional comment and the same optional base commit.
+
+| Field | Role |
+| --- | --- |
+| `batch_id` | This batch's key. |
+| `user_id` | Owner. The launching user. |
+| `set_id` | The set, when the launch was a set. Empty on a run-all. |
+| `fixture_ids` | The ordered fixture ids the launch started with. |
+| `comment`, `base_commit` | Shared by every run in the batch. The same rules as on a run. |
+| `config_id`, `judge_config_ids`, `probe_config_ids` | The writer, judge, and probe configs the launch named. Naming one does not change the saved selection. Empty uses the saved selection, as on a single run. |
+| `status` | `running`, then `finished` or `cancelled`. `finished` is the last fixture ending `success` or `error`. `cancelled` is a stop, or the current run ending `cancelled`. The stored status stays `running` when the process dies, and the read reports the batch as interrupted. |
+| `next_index` | The index in `fixture_ids` of the fixture that is running, or that will run next. The ids before it have reached `success` or `error`. The ids after it are waiting. |
 
 ## Checks
 
@@ -265,7 +300,7 @@ Optional exploration, once it exists, is another step in this breakdown. A run t
 
 ## Comparison
 
-A comparison is two or more runs with the same `fixture_id` and the same `fixture_version`. The view lines up the workflow version, the base-prompt hash, the resolved model and sampling, the prefix hash, the status, the bible copies, the checks, the probes, the tool summary, the scores, and the usage, including the total cost and the cost of each step, and the probe and judge cost on their own lines.
+A comparison is two or more runs with the same `fixture_id` and the same `fixture_version`. The view lines up the workflow version, the base-prompt hash, the resolved model and sampling, the prefix hash, the status, the comment, the base commit, the bible copies, the checks, the probes, the tool summary, the scores, and the usage, including the total cost and the cost of each step, and the probe and judge cost on their own lines.
 
 A check lines up with another by name and `after_message`. A probe lines up with another by name, `after_message`, and model. When two probe models disagree, the view shows both. It does not pick one. A score lines up with another only when the target, the subject, the dimension, the rubric version, and the judge model match. A missing score is unscored. It is not a zero. The view shows the dimension scores and their notes, and, when one run was judged by more than one model, the median and the min–max range of those scores. The median is a reading of the rows. It is not a new record, and it is not a winner. A range wider than 1 is a spread to read. The view does not collapse the scores into one number. A small gap on the 1–5 scale is a reason to read the notes, not a result by itself.
 
@@ -275,14 +310,34 @@ A higher score on one fixture is evidence about that fixture. It is evidence abo
 
 The cited model calls are where the prompt and the response are read, including the prefix and the base prompt, and where the tool calls the model requested are read. The tool records are where the checks read what the tool returned.
 
+## Export
+
+The export is a JSON file of one run's stored result. It holds the fixture id and version, the workflow and version, the model binding, the status, the comment, the base commit, the timestamps, the checks, the probes, the scores with their notes, the tool summary, and the usage. The usage is the writer usage, the probe usage, and the judge usage.
+
+The file does not hold the bible copies or the fixture message text. Those stay on the run and on the comparison. Prompts stay in the call log. The export is not a second copy of them.
+
+## History
+
+History is a reading of the stored runs. It is not a new aggregate table. For each finished run the series carries the finish time, the fixture, the checks that passed and the checks in total, the duration, the estimated cost, and each judge dimension as the median across the judge models on that run.
+
+That median is the one the comparison computes when it lines a run up. It is not stored. One judge's score is that median. A dimension no judge scored is absent from the point. A missing score is a gap, not a zero.
+
+The estimated cost is the writer total. When the run could not price it, the cost is empty, as [Cost and latency](#cost-and-latency) says, and an empty cost is not a zero.
+
+A finished run is one whose status has left `running`. An unscored run is still finished. A run that is still `running` is not a point. An optional fixture filter limits the series to that fixture.
+
 ## Where a run is stored
 
-Fixtures and runs are rows in the application database: `data/app.sqlite` locally, Postgres on Railway, in the place the persistence doc reserved. They are scoped by `user_id`. They are not part of a story, and they are not in a story export. The bible copies are the story document, the same JSON the story row holds. An evaluation has no blob, and it does not use the bucket. Prompts stay in the call log.
+Fixtures, sets, batches, and runs are rows in the application database: `data/app.sqlite` locally, Postgres on Railway, in the place the persistence doc reserved. They are scoped by `user_id`. They are not part of a story, and they are not in a story export. The bible copies are the story document, the same JSON the story row holds. An evaluation has no blob, and it does not use the bucket. Prompts stay in the call log.
 
 | Operation | Role |
 | --- | --- |
 | `put_fixture`, `get_fixture`, `list_fixtures` | A new fixture, or a new version of one. An existing version is not overwritten. |
-| `start_run` | Insert `running`, with the fixture copy, the version, the binding, `bible_before`, and the `workflow_run_id`. |
+| `create_set`, `rename_set`, `delete_set`, `list_sets` | A named list. Delete drops the set and its membership, not the fixtures or the runs. |
+| `add_member`, `remove_member` | Membership is the fixture id and its position. Removing a member leaves the fixture. |
+| `start_run` | Insert `running`, with the fixture copy, the version, the binding, `bible_before`, the `workflow_run_id`, and the comment, base commit, and batch id when the launch set them. |
+| `start_batch` | Insert the batch with the ordered fixture ids, the shared comment and base commit, the set id when the launch was a set, and the configs. |
+| `advance_batch` | Record how far the batch got. The next fixture starts only after the current run ends `success` or `error`. A stop, a `cancelled` run, or an interrupted batch does not start the rest. |
 | `finish_run` | Status, `bible_after`, `workflow_call_ids`, usage, the price snapshot, the tool summary, and the checks. |
 | `add_probes` | The probe results. Their call ids join the cited set. |
 | `add_score` | Append a score. Judge call ids join the cited set. |
@@ -296,7 +351,9 @@ The runner writes this record itself. A library may replace that runner only if 
 
 ## The first surface
 
-The user launches a fixture against a workflow version and a model config, then reads the comparison. That launch runs the workflow, the checks, the probes the fixture asked for, and the judge targets it named. The launch may name a writer config, a list of judge configs, and a list of probe configs. Naming one does not change the saved selection. That user is the owner of the run. There is no separate admin role. The launch and the comparison are endpoints of the API in [application.md](application.md), and the screen is in the frontend that doc describes. This doc says what the surface does, and not how the screen is laid out.
+The user launches a fixture against a workflow version and a model config, then reads the comparison. That launch runs the workflow, the checks, the probes the fixture asked for, and the judge targets it named. The launch may name a writer config, a list of judge configs, and a list of probe configs, and it may send a comment and a base commit. Naming a config does not change the saved selection. A single-fixture launch is not a batch.
+
+The user can also keep named sets of fixtures, launch a set or every fixture as one batch, export one run's result, and read the history of finished runs. That user is the owner of the set, the batch, and the run. There is no separate admin role. The launch, the batch, the export, the history, and the comparison are endpoints of the API in [application.md](application.md), and the screen is in the frontend that doc describes. This doc says what the surface does, and not how the screen is laid out.
 
 Evaluations do not run in CI.
 

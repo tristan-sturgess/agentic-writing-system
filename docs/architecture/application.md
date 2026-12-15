@@ -27,7 +27,7 @@ The resolver is an adapter chosen when the service starts:
 
 The service refuses to start with the local resolver unless it is configured as a local install. A hosted deployment that forgot to configure authentication fails at startup rather than serving every request as the implicit user.
 
-Ownership is the persistence doc's rule: a story, a conversation, a config document, a fixture, and a run belong to one user, and a store call by another user does not return them. The API reports a resource the acting user does not own as `404`. For the acting user, it does not exist. An evaluation run's story belongs to the evaluation user in that doc. The local resolver never returns that user, so the story list and a story read do not include the run's story.
+Ownership is the persistence doc's rule: a story, a conversation, a config document, a fixture, a set, a batch, and a run belong to one user, and a store call by another user does not return them. The API reports a resource the acting user does not own as `404`. For the acting user, it does not exist. An evaluation run's story belongs to the evaluation user in that doc. The local resolver never returns that user, so the story list and a story read do not include the run's story.
 
 ## The contract
 
@@ -310,19 +310,30 @@ A config on the wire has the fields that doc gives a config, and `is_role`, whic
 
 `GET /models` returns `{ "models": [...], "fetched_at": "..." }`, each model its `id` and `name`, sorted by name. The service fetches the catalog from OpenRouter, because the frontend never calls OpenRouter, and keeps the list in the process. A request with `refresh=true` fetches it again. A fetch that fails is `503` with one sentence, and a list fetched earlier is kept. The config editor then accepts a typed model id, as that doc says. The catalog needs no API key.
 
-### Fixtures and runs
+### Fixtures, sets, and runs
 
-These endpoints are planned. They are built with the evaluations.
+These endpoints are the evaluations. The evaluations doc owns the fixture, the set, the batch, the run, the export, and the history.
 
 | Method and path | What it does |
 | --- | --- |
 | `GET /fixtures`, `GET /fixtures/{fixture_id}` | The acting user's fixtures and their versions. |
 | `PUT /fixtures/{fixture_id}` | `put_fixture`: a new fixture, or a new immutable version of one. |
-| `POST /runs` | Launches a run: the fixture id and version, the workflow, and optionally a writer `config_id`, `judge_config_ids`, and `probe_config_ids`. Creates the story and the conversation for the evaluation user, writes the run row at `running`, and starts the run task. Returns the run id. When the run finishes, that story and its thread are removed. Naming a config does not change the saved selection. |
+| `GET /sets` | The acting user's sets, each with its members in order. |
+| `POST /sets` | Creates a set. The body is the title and an optional note. |
+| `PUT /sets/{set_id}` | Renames the set and replaces its note. |
+| `DELETE /sets/{set_id}` | Drops the set and its membership. The fixtures and past runs stay. |
+| `POST /sets/{set_id}/fixtures` | Adds a fixture the user has, by fixture id, at the end of the order. Membership stores the fixture id only. |
+| `DELETE /sets/{set_id}/fixtures/{fixture_id}` | Removes that member. The fixture stays. |
+| `POST /runs` | Launches one run: the fixture id and version, the workflow, optionally a writer `config_id`, `judge_config_ids`, and `probe_config_ids`, and optionally a comment and a `base_commit`. Creates the story and the conversation for the evaluation user, writes the run row at `running`, and starts the run task. Returns the run id. When the run finishes, that story and its thread are removed. Naming a config does not change the saved selection. A single-fixture run is not a batch, and its batch id is empty. The stored comment and base commit are the strings the launch sends. |
+| `POST /runs/batch` | Launches one batch. The body names a set id, or every fixture the user has, plus the same optional writer, judge, and probe configs as `POST /runs`, and the optional comment and base commit. The service starts the first fixture and starts the next only when that run ends `success` or `error`. Returns the batch: the ordered fixture ids, the shared comment and base commit, the set id when the launch was a set, the configs, the status, and the next index. One batch at a time per user. A second batch while one is running is refused. A batch the read reports as interrupted does not count as that running batch. |
+| `GET /runs/batch` | The acting user's batch that is still running, or none. The same record the launch returned, including which fixture is running and which are waiting. A batch left `running` because the process died is reported as interrupted, and this read does not return it as the running batch. |
 | `GET /runs`, `GET /runs/{eval_id}` | Runs, newest first, with the evaluations doc's filters. A `running` run carries `interrupted`. |
-| `POST /runs/{eval_id}/stop` | Stops the run: a stop on its current turn, and no further fixture message is sent. The run's status becomes `cancelled` when that turn has ended. |
+| `POST /runs/{eval_id}/stop` | Stops the run: a stop on its current turn, and no further fixture message is sent. The run's status becomes `cancelled` when that turn has ended. When the run belongs to a batch, the batch does not start the rest. |
+| `GET /runs/{eval_id}/export` | A JSON file of that run's result: fixture id and version, workflow and version, model binding, status, comment, base commit, timestamps, checks, probes, scores with notes, tool summary, and usage for the writer, the probe, and the judge. The bible copies and the fixture message text are not in the file. |
+| `GET /runs/history` | The history series over finished runs. An optional fixture filter limits it to one fixture. Each point carries the finish time, the fixture, the checks passed and the checks total, the duration, the estimated cost, and each judge dimension as the median across the judge models on that run. A missing score is absent, not zero. |
+| `GET /evaluations/base-commit` | `git rev-parse HEAD` in the service working directory. The result is that commit, or empty when git fails. The request does not fail. The launch still stores the string it is sent. |
 | `POST /runs/{eval_id}/scores` | A human score on a finished run. `add_score` with source `human`. |
-| `GET /fixtures/{fixture_id}/versions/{version}/comparison` | The runs of that fixture version lined up as the evaluations doc's comparison: version, hashes, binding, status, checks, probes, tool summary, scores with notes, the median and range when one run has several judge models, usage, and the bible copies. The API lines them up; the frontend draws them. |
+| `GET /fixtures/{fixture_id}/versions/{version}/comparison` | The runs of that fixture version lined up as the evaluations doc's comparison: version, hashes, binding, status, comment, base commit, checks, probes, tool summary, scores with notes, the median and range when one run has several judge models, usage, and the bible copies. The API lines them up; the frontend draws them. |
 
 `POST /runs/pairs`, the optional pairwise comparison, waits. The evaluations doc specifies it. This slice does not build it.
 
@@ -438,7 +449,7 @@ The routines run as tasks on the service's event loop, locally and hosted. There
 | Heartbeat | Lifespan | Writes the instance's heartbeat row to the call-log store at start and about every 30 seconds, as the persistence doc defines it. The `interrupted` rule on calls, turns, and runs reads these rows. |
 | Retention | Lifespan | The persistence doc's one deletion routine: heartbeat rows older than a day, and on Railway uncited call records older than 90 days. Runs at start and then once a day. It is one idempotent delete that excludes the cited ids, so two replicas running it at once do no harm. The local install deletes heartbeat rows only; the 90-day rule is built with the hosted deployment. |
 | Turn task | `POST .../turns` or `POST .../prose` | [A turn](#a-turn) or [A scene run](#a-scene-run). One task per turn, on the instance that accepted the request. |
-| Evaluation run | `POST /runs` | The turn task once per fixture message, then the checks, the probes, and the judge. One task per run. Its row carries the instance like a turn's. |
+| Evaluation run | `POST /runs`, or the next fixture of a batch from `POST /runs/batch` | The turn task once per fixture message, then the checks, the probes, and the judge. One task per run. Its row carries the instance like a turn's. A batch starts the next fixture only when that run ends `success` or `error`. A stop does not start the rest. |
 
 A task dies with its process. The row says so: the turn or run stays `running` in the store and is read as `interrupted`. The story is consistent because every change was a commit, and the agents doc's thread rules mean the next prompt on that conversation is valid once the stale turn is no longer counted as running. On shutdown the server first cuts the connections still open after three seconds, the stream of a running turn among them, so a subscriber does not hold the shutdown open. The service then sets `stop_requested_at` on its own running turns and gives them three seconds to reach a boundary, with the heartbeat still running; whatever is still running when the process exits is interrupted, and nothing is lost that a commit had not already kept.
 

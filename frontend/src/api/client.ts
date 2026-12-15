@@ -279,6 +279,16 @@ async function deleteJson<T>(path: string): Promise<T> {
   return (await response.json()) as T
 }
 
+/** DELETE that succeeds with an empty body, such as removing a set. */
+async function deleteEmpty(path: string): Promise<void> {
+  const response = await fetch(`/api${path}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.ok) return
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
 export function getKeyState(): Promise<KeyState> {
   return get('/key')
 }
@@ -573,6 +583,96 @@ export function launchRun(body: LaunchRun): Promise<RunView> {
 
 export function stopRun(evalId: string): Promise<RunView> {
   return postJson(`/runs/${encodeURIComponent(evalId)}/stop`, {})
+}
+
+export type FixtureSet = Schemas['FixtureSet']
+export type BatchView = Schemas['BatchView']
+export type HistorySeries = Schemas['HistorySeries']
+export type HistoryPoint = Schemas['HistoryPoint']
+export type BaseCommit = Schemas['BaseCommit']
+export type CreateSet = Schemas['CreateSet']
+export type RenameSet = Schemas['RenameSet']
+export type LaunchBatch = Schemas['LaunchBatch']
+
+export function listSets(): Promise<FixtureSet[]> {
+  return get<Schemas['FixtureSetList']>('/sets').then((body) => body.sets)
+}
+
+export function createSet(body: CreateSet): Promise<FixtureSet> {
+  return postJson('/sets', body)
+}
+
+export function renameSet(setId: string, body: RenameSet): Promise<FixtureSet> {
+  return putJson(`/sets/${encodeURIComponent(setId)}`, body)
+}
+
+export function deleteSet(setId: string): Promise<void> {
+  return deleteEmpty(`/sets/${encodeURIComponent(setId)}`)
+}
+
+export function addSetMember(setId: string, fixtureId: string): Promise<FixtureSet> {
+  return postJson(`/sets/${encodeURIComponent(setId)}/fixtures`, { fixture_id: fixtureId })
+}
+
+export function removeSetMember(setId: string, fixtureId: string): Promise<FixtureSet> {
+  return deleteJson(
+    `/sets/${encodeURIComponent(setId)}/fixtures/${encodeURIComponent(fixtureId)}`,
+  )
+}
+
+export function launchBatch(body: LaunchBatch): Promise<BatchView> {
+  return postJson('/runs/batch', body)
+}
+
+/** The running batch, or null when none is running. */
+export function getRunningBatch(): Promise<BatchView | null> {
+  return get('/runs/batch')
+}
+
+export function listRuns(fixtureId?: string): Promise<RunView[]> {
+  const params = new URLSearchParams()
+  if (fixtureId) params.set('fixture_id', fixtureId)
+  const text = params.toString()
+  return get<Schemas['RunList']>(`/runs${text ? `?${text}` : ''}`).then((body) => body.runs)
+}
+
+export function getRunHistory(fixtureId: string | null): Promise<HistorySeries> {
+  const params = new URLSearchParams()
+  if (fixtureId) params.set('fixture_id', fixtureId)
+  const text = params.toString()
+  return get(`/runs/history${text ? `?${text}` : ''}`)
+}
+
+export function getBaseCommit(): Promise<BaseCommit> {
+  return get('/evaluations/base-commit')
+}
+
+/** Download the run export. The file has no bible copies. */
+export async function downloadRunExport(evalId: string): Promise<void> {
+  const response = await fetch(`/api/runs/${encodeURIComponent(evalId)}/export`, {
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response))
+  }
+  const blob = await response.blob()
+  const filename =
+    filenameFromDisposition(response.headers.get('Content-Disposition')) ??
+    `eval-${evalId}.json`
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+function filenameFromDisposition(header: string | null): string | null {
+  if (header == null) return null
+  const match = /filename="([^"]+)"/.exec(header)
+  return match?.[1] ?? null
 }
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {

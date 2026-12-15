@@ -16,6 +16,7 @@
     "check": "npm run api-types:check && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
+    "@mantine/charts": "^9.9.1",
     "@mantine/core": "^9.8.0",
     "@mantine/form": "^9.8.0",
     "@mantine/hooks": "^9.8.0",
@@ -24,7 +25,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
-    "react-router": "^7.18.5"
+    "react-router": "^7.18.5",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
