@@ -7,5 +7,7 @@ __pycache__/
 .env
 data/
 tmp/
+.scratch-*/
+.vite/
 frontend/node_modules/
 frontend/dist/
