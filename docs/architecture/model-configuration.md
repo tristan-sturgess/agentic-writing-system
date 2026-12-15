@@ -63,7 +63,7 @@ The registry holds the chat agents, the scene graph's nodes, the evaluation judg
 | `scene_outline` | Scene outline | Writes the outline for one unit of prose, a scene or a section, from its brief and the material gathered for it. | `structure` |
 | `scene_draft` | Scene draft | Writes that unit's prose from the outline. | `writing` |
 | `scene_critique` | Scene critique | Judges a draft against its brief and names the passages to rewrite. The same node judges a scene made of sections. | `judgment` |
-| `scene_rewrite` | Scene rewrite | Rewrites one quoted passage of the draft. | `judgment` |
+| `scene_rewrite` | Scene rewrite | Replaces one marked passage of the draft. The reply is that prose. | `judgment` |
 | `judge` | Evaluation judge | Scores the judge targets a fixture names. | `judgment` |
 | `probe` | Presence probe | Answers present or absent about an extract of a Story Bible. | `structure` |
 

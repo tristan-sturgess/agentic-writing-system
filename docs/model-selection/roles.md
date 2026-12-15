@@ -23,7 +23,7 @@ The same model is a different purchase on different steps.
 | Tool-calling agent work, including gathering context for a later writer | `orchestration` |
 | Long prose, one shot, no tools | `writing` |
 | Structured critique | `judgment` |
-| Targeted revision: an exact quote and a short replacement | `judgment` |
+| Targeted revision: the prose that replaces one marked passage | `judgment` |
 | Schema-filling and summarization | `structure` |
 
 Critique and revision share a role because they share a cost shape and a need for a strong model. Their reasoning effort differs. That compromise is below.
@@ -44,9 +44,9 @@ A drafting step that also calls tools pays the writer's input price on every tur
 
 Two kinds of work.
 
-Critique is a structured call whose value is noticing. A schema-shaped answer that misses a flat scene or a contradicted motivation is a failed call. The requirement is literary and continuity judgment, reliable structured output, and enough context to hold the prose and the continuity material.
+Critique is a structured call whose value is noticing. A schema-shaped answer that misses a flat scene or a contradicted motivation is a failed call. The requirement is literary and continuity judgment, reliable structured output, and enough context to hold the prose and the continuity material. Exact quoting is model-sensitive: a quote that matches nothing, or matches twice, is an annotation the apply step skips. A model adopted for critique has to be watched on real edits.
 
-Revision quotes a span of existing text exactly and writes a short replacement in the voice already on the page. The output is a few hundred tokens. The requirement is precise tool use and prose that can sit in the draft. Exact quoting is model-sensitive: a model adopted for revision has to be watched on real edits, because a quote that matches nothing, or matches twice, is an error the tool returns.
+Revision writes a short replacement for one passage the critique has already marked, in the voice already on the page. The output is that prose, not a schema. It is a few hundred tokens. The requirement is prose that can sit in the draft, and attention enough to change only the marked passage.
 
 Both are cheap places to buy a strong model. Revision stays on `judgment`, which leaves the writing role free to be a weak tool caller.
 
@@ -60,7 +60,7 @@ A node that calls a model is classified before it gets a selector.
 
 - It selects tools, or it gathers context for a later writer: `orchestration`.
 - It writes long prose and does not call tools: `writing`.
-- It judges a draft, or it applies a short exact edit: `judgment`.
+- It judges a draft, or it writes a short replacement for one marked passage: `judgment`.
 - It fills a schema or writes a summary: `structure`.
 
 A node that has to be both the best writer and a reliable tool caller is a sign the step should be split. The writing role stays a prose specialist.
@@ -74,6 +74,6 @@ Each role carries its own effort.
 - Critique is where high effort earns its tokens. The judgment is the product.
 - Drafting stays low. The planning has already happened on an earlier step, and the writing specialists do the job at low effort.
 - Structure stays low. The schema is the constraint.
-- Revision is closer to structure than to critique. The exact quote matters more than a long hidden trace.
+- Revision writes a replacement the critique has already located. The span and the instruction are chosen, so the step does not need critique's effort.
 
 One `judgment` config serves critique and revision, so the seed effort is a compromise. Splitting them, so critique can sit at high and revision at low, is a change to the model-configuration doc.

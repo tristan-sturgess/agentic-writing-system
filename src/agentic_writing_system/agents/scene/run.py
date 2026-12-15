@@ -1,7 +1,8 @@
 """The scene-writing graph: outline, draft, critique, rewrite, apply.
 
 Each model node is an agent from the shared builder. The draft's reply is the
-prose. It is committed only when the model finishes it. A quote that does not
+prose, and a rewrite's reply is the prose that replaces one marked passage.
+Either is committed only when the model finishes it. A quote that does not
 occur exactly once, or that overlaps a quote already applied, is left as the
 draft wrote it.
 """
@@ -30,8 +31,8 @@ from agentic_writing_system.agents.scene.schemas import (
     SceneAnnotation,
     SceneCritique,
     SceneOutline,
+    ScenePassAnnotation,
     ScenePassCritique,
-    SceneRewrite,
 )
 from agentic_writing_system.agents.stop import StopCheckMiddleware, TurnControl
 from agentic_writing_system.agents.story_tools.markup import contains_tool_tag
@@ -290,7 +291,7 @@ async def run_scene(
         rewrite_binding,
         brief=ready.brief,
         outline=critique.outline,
-        draft=draft,
+        draft=_mark_spans(draft, _span_marks(kept)),
         annotations=kept,
         story_id=story_id,
         workflow_run_id=workflow_run_id,
@@ -553,9 +554,13 @@ async def _critique_scene(
         rewrite_binding,
         brief=context,
         outline=critique.outline,
-        draft=_joined_prose(scene, by_id),
+        draft=_marked_sections(scene, by_id, kept),
         annotations=[
-            SceneAnnotation(quote=item.quote, instruction=item.instruction)
+            SceneAnnotation(
+                quote=item.quote,
+                commentary=item.commentary,
+                instruction=item.instruction,
+            )
             for item in kept
         ],
         story_id=story_id,
@@ -648,14 +653,64 @@ def _scene_context(scene: NarrativeUnit, by_id: dict[str, NarrativeUnit]) -> str
     return "\n\n".join(lines)
 
 
-def _joined_prose(scene: NarrativeUnit, by_id: dict[str, NarrativeUnit]) -> str:
+def _marked_sections(
+    scene: NarrativeUnit,
+    by_id: dict[str, NarrativeUnit],
+    annotations: list[ScenePassAnnotation],
+) -> str:
+    """Each section's prose, with that section's annotations marked in place."""
     parts: list[str] = []
     for child_id in scene.child_ids:
         child = by_id.get(child_id)
         if child is None:
             continue
-        parts.append(f"Section {child.id}\n{child.prose}")
+        marks = [
+            (str(index), item.quote, item.commentary)
+            for index, item in enumerate(annotations, start=1)
+            if item.unit_id == child.id
+        ]
+        parts.append(f"Section {child.id}\n{_mark_spans(child.prose, marks)}")
     return "\n\n".join(parts)
+
+
+def _span_marks(annotations: list[SceneAnnotation]) -> list[tuple[str, str, str]]:
+    return [
+        (str(index), item.quote, item.commentary)
+        for index, item in enumerate(annotations, start=1)
+    ]
+
+
+def _mark_spans(prose: str, marks: list[tuple[str, str, str]]) -> str:
+    """Wrap each quote that occurs once and does not overlap an earlier wrap.
+
+    ``marks`` is ``(id, quote, commentary)`` in critique order. The commentary
+    follows the passage it describes. A quote that is empty, repeated, or
+    overlapping is left unmarked.
+    """
+    placed: list[tuple[int, int, str, str]] = []
+    for mark_id, quote, commentary in marks:
+        if quote == "" or prose.count(quote) != 1:
+            continue
+        start = prose.find(quote)
+        end = start + len(quote)
+        if any(
+            start < span_end and end > span_start
+            for span_start, span_end, _, _ in placed
+        ):
+            continue
+        placed.append((start, end, mark_id, commentary))
+    updated = prose
+    for start, end, mark_id, commentary in sorted(placed, reverse=True):
+        wrapped = (
+            f'<passage id="{mark_id}">{prose[start:end]}</passage>\n'
+            f'<commentary id="{mark_id}">{_xml_text(commentary)}</commentary>'
+        )
+        updated = updated[:start] + wrapped + updated[end:]
+    return updated
+
+
+def _xml_text(value: str) -> str:
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _critique_message(material: str, outline: str, draft: str) -> str:
@@ -667,32 +722,27 @@ def _rewrite_message(
     brief: str,
     outline: str,
     draft: str,
-    annotations: list[SceneAnnotation],
-    index: int,
-    unit_ids: list[str] | None = None,
+    mark_id: str,
+    quote: str,
+    instruction: str,
 ) -> str:
-    def line(number: int, item: SceneAnnotation) -> str:
-        unit = ""
-        if unit_ids is not None and number - 1 < len(unit_ids):
-            unit = f"unit_id: {unit_ids[number - 1]}\n"
-        return f"{number}. {unit}quote: {item.quote}\ninstruction: {item.instruction}"
-
-    listed = "\n\n".join(
-        line(number, item) for number, item in enumerate(annotations, start=1)
-    )
-    yours = annotations[index]
-    yours_unit = ""
-    if unit_ids is not None and index < len(unit_ids):
-        yours_unit = f"unit_id: {unit_ids[index]}\n"
+    if f'<passage id="{mark_id}">' in draft:
+        task = (
+            f'Replace id="{mark_id}". The reply is only the prose that replaces '
+            f'the passage in <passage id="{mark_id}">.'
+        )
+    else:
+        task = (
+            f'Replace id="{mark_id}". That passage is not marked in the draft. '
+            "The reply is only the prose that replaces this quote:\n"
+            f"{quote}"
+        )
     return (
         f"Brief:\n{brief}\n\n"
         f"Outline:\n{outline}\n\n"
         f"Draft:\n{draft}\n\n"
-        f"Annotations:\n{listed}\n\n"
-        "Your annotation:\n"
-        f"{yours_unit}"
-        f"quote: {yours.quote}\n"
-        f"instruction: {yours.instruction}"
+        f"{task}\n\n"
+        f"Instruction:\n{instruction}"
     )
 
 
@@ -742,9 +792,33 @@ async def _draft_text(
     control: TurnControl,
     owner_id: str = "",
 ) -> tuple[str | None, str | None]:
+    """The finished draft, or an error. A partial reply is not returned."""
+    return await _finished_reply(
+        binding,
+        DRAFT_PROMPT,
+        message,
+        story_id=story_id,
+        workflow_run_id=workflow_run_id,
+        config=config,
+        control=control,
+        owner_id=owner_id,
+    )
+
+
+async def _finished_reply(
+    binding: ModelBinding,
+    prompt: str,
+    message: str,
+    *,
+    story_id: str,
+    workflow_run_id: str,
+    config: RunnableConfig,
+    control: TurnControl,
+    owner_id: str = "",
+) -> tuple[str | None, str | None]:
     """The finished reply, or an error. A partial reply is not returned."""
     agent = binding.build_agent(
-        base_prompt=DRAFT_PROMPT,
+        base_prompt=prompt,
         stop_check=StopCheckMiddleware(control),
     )
     chunks: list[str] = []
@@ -802,12 +876,6 @@ async def _rewrites(
     unit_id: str = "",
     unit_ids: list[str] | None = None,
 ) -> list[str | None]:
-    agent = binding.build_agent(
-        base_prompt=REWRITE_PROMPT,
-        response_format=SceneRewrite,
-        stop_check=StopCheckMiddleware(control),
-    )
-
     async def one(index: int) -> str | None:
         if await _stopped(control):
             return None
@@ -815,31 +883,27 @@ async def _rewrites(
         if unit_ids is not None and index < len(unit_ids):
             writing = unit_ids[index]
         await _step(hooks, "rewrite", "started", unit_id=writing)
-        message = _rewrite_message(
-            brief=brief,
-            outline=outline,
-            draft=draft,
-            annotations=annotations,
-            index=index,
-            unit_ids=unit_ids,
+        item = annotations[index]
+        text, error = await _finished_reply(
+            binding,
+            REWRITE_PROMPT,
+            _rewrite_message(
+                brief=brief,
+                outline=outline,
+                draft=draft,
+                mark_id=str(index + 1),
+                quote=item.quote,
+                instruction=item.instruction,
+            ),
+            story_id=story_id,
+            workflow_run_id=workflow_run_id,
+            config=config,
+            control=control,
+            owner_id=owner_id,
         )
-        try:
-            state = await agent.ainvoke(
-                {"messages": [HumanMessage(content=message)]},
-                context=binding.context(
-                    story_id=story_id,
-                    workflow=SCENE_WORKFLOW,
-                    workflow_run_id=workflow_run_id,
-                    owner_id=owner_id,
-                ),
-                config=config,
-            )
-        except Exception:  # noqa: BLE001 - one rewrite that raises is skipped
+        if error is not None or text is None:
             return None
-        parsed = _read_structured(state, SceneRewrite)
-        if parsed is None:
-            return None
-        return parsed.replacement
+        return text
 
     return list(
         await asyncio.gather(*(one(index) for index in range(len(annotations))))

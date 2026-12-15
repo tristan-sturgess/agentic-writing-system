@@ -1,4 +1,4 @@
-"""Structured replies for the outline, the critique, and one rewrite."""
+"""Structured replies for the outline and the critique."""
 
 from __future__ import annotations
 
@@ -16,11 +16,14 @@ class SceneOutline(BaseModel):
 
 
 class SceneAnnotation(BaseModel):
-    """One span of the draft, and what the rewrite should do with it."""
+    """One span of the draft: what is wrong with it, and what to do about it."""
 
     model_config = _FORBID
 
     quote: str = Field(description="A quote copied exactly from the draft.")
+    commentary: str = Field(
+        description="What is wrong with that quote. Do not say what to write instead."
+    )
     instruction: str = Field(description="What the rewrite should do to that quote.")
 
 
@@ -38,8 +41,8 @@ class SceneCritique(BaseModel):
     annotations: list[SceneAnnotation] = Field(
         default_factory=list,
         description=(
-            "Quotes copied exactly from the draft, each with an instruction. "
-            "Empty when the scene is finished."
+            "Quotes copied exactly from the draft, each with what is wrong and "
+            "what the rewrite should do. Empty when the scene is finished."
         ),
     )
 
@@ -51,6 +54,9 @@ class ScenePassAnnotation(BaseModel):
 
     unit_id: str = Field(description="The section this quote is copied from.")
     quote: str = Field(description="A quote copied exactly from that section.")
+    commentary: str = Field(
+        description="What is wrong with that quote. Do not say what to write instead."
+    )
     instruction: str = Field(description="What the rewrite should do to that quote.")
 
 
@@ -65,17 +71,7 @@ class ScenePassCritique(BaseModel):
     annotations: list[ScenePassAnnotation] = Field(
         default_factory=list,
         description=(
-            "Passages in the sections, each naming its section. Empty when "
-            "the scene is finished."
+            "Passages in the sections, each naming its section, what is wrong, "
+            "and what the rewrite should do. Empty when the scene is finished."
         ),
-    )
-
-
-class SceneRewrite(BaseModel):
-    """The text that replaces one quote."""
-
-    model_config = _FORBID
-
-    replacement: str = Field(
-        description="The text that replaces the quote, in the voice of the draft."
     )

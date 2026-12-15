@@ -64,7 +64,9 @@ NODES: tuple[Node, ...] = (
     Node(
         node_id="scene_rewrite",
         label="Scene rewrite",
-        description="Rewrites one quoted section of the draft.",
+        description=(
+            "Replaces one marked passage of the draft. The reply is that prose."
+        ),
         default_config_id="judgment",
     ),
     Node(

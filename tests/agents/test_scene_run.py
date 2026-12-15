@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -115,13 +116,17 @@ class SceneModel(ScriptedChatModel):
                 "SceneCritique",
                 {"outline": self._critique_outline, "annotations": self._annotations},
             )
-        if "SceneRewrite" in names:
-            quote = _your_quote(_text(messages))
-            return _tool("SceneRewrite", {"replacement": self._replacements[quote]})
+        text = _text(messages)
         meta: dict[str, str] = {}
         if self._finish is not None:
             meta["finish_reason"] = self._finish
-        text = _text(messages)
+        if 'Replace id="' in text:
+            quote = _target_quote(text)
+            return AIMessage(
+                content=self._replacements[quote],
+                response_metadata=meta,
+                usage_metadata=_USAGE,
+            )
         content = self._draft
         for key, draft in self._drafts.items():
             if key in text:
@@ -205,13 +210,18 @@ def _tool_names(tools: object) -> set[str]:
     return names
 
 
-def _your_quote(text: str) -> str:
-    marker = "Your annotation:\n"
+def _target_quote(text: str) -> str:
+    match = re.search(r'Replace id="(\d+)"', text)
+    assert match is not None
+    mark_id = match.group(1)
+    span = re.search(rf'<passage id="{mark_id}">(.*?)</passage>', text, re.DOTALL)
+    if span is not None:
+        return span.group(1)
+    marker = "replaces this quote:\n"
     start = text.rfind(marker)
     assert start != -1
-    rest = text[start + len(marker) :]
-    quote_line = next(line for line in rest.splitlines() if line.startswith("quote: "))
-    return quote_line.removeprefix("quote: ")
+    quote, _, _ = text[start + len(marker) :].partition("\n\nInstruction:\n")
+    return quote
 
 
 def _factory(model: BaseChatModel) -> ChatModelFactory:
@@ -341,10 +351,26 @@ async def test_a_quote_that_matches_once_is_rewritten_and_the_rest_stays(
     by_ref = {item.ref: item.id for item in created.created}
     leaf_id = by_ref["leaf"]
     annotations = [
-        {"quote": "The road was long.", "instruction": "Shorten the road."},
-        {"quote": "Mara", "instruction": "Do not change the name."},
-        {"quote": "the castle", "instruction": "There is no castle."},
-        {"quote": "", "instruction": "Nothing."},
+        {
+            "quote": "The road was long.",
+            "commentary": "The road delays the exit.",
+            "instruction": "Shorten the road.",
+        },
+        {
+            "quote": "Mara",
+            "commentary": "The name is repeated.",
+            "instruction": "Do not change the name.",
+        },
+        {
+            "quote": "the castle",
+            "commentary": "No castle is in the brief.",
+            "instruction": "There is no castle.",
+        },
+        {
+            "quote": "",
+            "commentary": "This marks nothing.",
+            "instruction": "Drop the empty note.",
+        },
     ]
     model = SceneModel(
         annotations=annotations,
@@ -393,12 +419,25 @@ async def test_a_quote_that_matches_once_is_rewritten_and_the_rest_stays(
     rewrite_texts = [
         _human(call.messages)
         for call in model.calls
-        if "SceneRewrite" in _tool_names(list(call.tools))
+        if 'Replace id="' in _human(call.messages)
     ]
     assert len(rewrite_texts) == 4
     assert all("Leave at dusk, and do not look back." in text for text in rewrite_texts)
     assert all("The road was short." not in text for text in rewrite_texts)
-    assert any("quote: The road was long." in text for text in rewrite_texts)
+    assert all(
+        '<passage id="1">The road was long.</passage>' in text for text in rewrite_texts
+    )
+    assert all(
+        '<commentary id="1">The road delays the exit.</commentary>' in text
+        for text in rewrite_texts
+    )
+    road = next(text for text in rewrite_texts if "Shorten the road." in text)
+    assert "Do not change the name." not in road
+    assert "There is no castle." not in road
+    assert "Drop the empty note." not in road
+    name = next(text for text in rewrite_texts if "Do not change the name." in text)
+    assert "Shorten the road." not in name
+    assert '<passage id="2">' not in name
 
     commits = await story_store.history(user_id, story_id, run_id=str(run_id))
     assert [commit.source for commit in commits] == ["workflow", "workflow"]
@@ -510,11 +549,15 @@ async def test_annotations_past_four_are_dropped(
     )
     leaf_id = created.created[0].id
     annotations = [
-        {"quote": "Alpha", "instruction": "Shorten."},
-        {"quote": "nope1", "instruction": "Skip."},
-        {"quote": "nope2", "instruction": "Skip."},
-        {"quote": "nope3", "instruction": "Skip."},
-        {"quote": "gamma.", "instruction": "This one is past four."},
+        {"quote": "Alpha", "commentary": "Too long.", "instruction": "Shorten."},
+        {"quote": "nope1", "commentary": "Missing.", "instruction": "Skip one."},
+        {"quote": "nope2", "commentary": "Missing.", "instruction": "Skip two."},
+        {"quote": "nope3", "commentary": "Missing.", "instruction": "Skip three."},
+        {
+            "quote": "gamma.",
+            "commentary": "Past the bound.",
+            "instruction": "This one is past four.",
+        },
     ]
     model = SceneModel(
         draft="Alpha beta gamma.",
@@ -541,10 +584,7 @@ async def test_annotations_past_four_are_dropped(
     assert result.prose == "A beta gamma."
     assert result.dropped == 1
     assert result.rewritten == 1
-    assert (
-        sum("SceneRewrite" in _tool_names(list(call.tools)) for call in model.calls)
-        == 4
-    )
+    assert sum('Replace id="' in _human(call.messages) for call in model.calls) == 4
 
 
 async def test_a_unit_with_children_or_prose_is_refused_before_a_model_call(
@@ -728,7 +768,11 @@ async def test_a_stop_commits_nothing_until_the_draft_has_finished(
             super().__init__(
                 draft="She left the gate.",
                 annotations=[
-                    {"quote": "She left the gate.", "instruction": "Shorten."}
+                    {
+                        "quote": "She left the gate.",
+                        "commentary": "It can be shorter.",
+                        "instruction": "Shorten.",
+                    }
                 ],
                 replacements={"She left the gate.": "She left."},
             )
@@ -830,6 +874,7 @@ async def test_a_scene_fills_empty_sections_then_edits_one_so_they_cohere(
             {
                 "unit_id": banter_id,
                 "quote": "Already here.",
+                "commentary": "The gate is unnamed.",
                 "instruction": "Name the gate.",
             }
         ],
@@ -864,7 +909,7 @@ async def test_a_scene_fills_empty_sections_then_edits_one_so_they_cohere(
     drafts = [
         _human(call.messages)
         for call in model.calls
-        if not _tool_names(list(call.tools))
+        if "Write this section." in _human(call.messages)
     ]
     assert len(drafts) == 2
     assert "Write this section." in drafts[0]
@@ -881,6 +926,17 @@ async def test_a_scene_fills_empty_sections_then_edits_one_so_they_cohere(
     assert "They met at the gate." in scene_pass
     assert "They fought in the rain." in scene_pass
     assert "One stretch at the gate." in scene_pass
+    rewrites = [
+        _human(call.messages)
+        for call in model.calls
+        if 'Replace id="' in _human(call.messages)
+    ]
+    assert len(rewrites) == 1
+    assert '<passage id="1">Already here.</passage>' in rewrites[0]
+    assert '<commentary id="1">The gate is unnamed.</commentary>' in rewrites[0]
+    assert "Name the gate." in rewrites[0]
+    assert "They met at the gate." in rewrites[0]
+    assert "They fought in the rain." in rewrites[0]
 
 
 async def test_a_cut_off_section_stops_the_walk(

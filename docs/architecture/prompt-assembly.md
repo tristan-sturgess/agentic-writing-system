@@ -55,7 +55,7 @@ That filter is part of keeping a system prompt out of the transcript. The other 
 
 The scene draft's ordinary reply is the prose. The agents doc owns what the run does with that reply. The reply is the unit's prose. It is not assistant text, and the scene stream does not emit it as a reply. The scene run has no transcript. A consumer that rendered every chunk of that reply as assistant text would dump the scene into a chat, which is how a system prompt leaked into version 2's transcript.
 
-The outline, the critique, and each rewrite are one-shot calls. Their input, including the gathered material, is the user message for that step. Their base prompt is the system prompt. A structured call sets `response_format`. The draft does not. The long text stays in the reply, and not in a JSON field.
+The outline, the critique, the draft, and each rewrite are one-shot calls. Their input, including the gathered material, is the user message for that step. Their base prompt is the system prompt. A structured call sets `response_format`. The outline and the critique do. The draft and the rewrite do not. The prose stays in the reply, and not in a JSON field. The rewrite's reply is the passage that replaces one marked span.
 
 ## Where a new piece of context goes
 
