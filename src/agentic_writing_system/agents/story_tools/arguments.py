@@ -547,6 +547,9 @@ class CreateUnitArgs(_RuntimeArgs):
     summary: str = Field(default="", description=_text(NarrativeUnitFields, "summary"))
     notes: str = Field(default="", description=_text(NarrativeUnitFields, "notes"))
     brief: str = Field(default="", description=_text(NarrativeUnitFields, "brief"))
+    type: Literal["", "scene", "section"] = Field(
+        default="", description=_text(NarrativeUnitFields, "type")
+    )
     subject_ids: list[str] = Field(
         default_factory=list, description=_text(NarrativeUnitFields, "subject_ids")
     )
@@ -592,6 +595,14 @@ class UpdateUnitArgs(_RuntimeArgs):
         default=None,
         description=_text(NarrativeUnitFields, "brief") + _KEEP + _CLEAR_TEXT,
     )
+    type: Literal["", "scene", "section"] | None = Field(
+        default=None,
+        description=(
+            _text(NarrativeUnitFields, "type")
+            + _KEEP
+            + " An empty string makes it an ordinary unit."
+        ),
+    )
     subject_ids: list[str] | None = Field(
         default=None,
         description=_text(NarrativeUnitFields, "subject_ids") + _KEEP + _CLEAR_LIST,
@@ -600,6 +611,12 @@ class UpdateUnitArgs(_RuntimeArgs):
     @model_validator(mode="after")
     def no_null_strings(self) -> UpdateUnitArgs:
         _reject_null(self)
+        if "type" in self.model_fields_set and self.type is None:
+            msg = (
+                "type cannot be null. Leave it out to keep the stored value, "
+                "or pass scene, section, or an empty string."
+            )
+            raise ValueError(msg)
         return self
 
 

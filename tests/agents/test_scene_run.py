@@ -58,9 +58,11 @@ class SceneModel(ScriptedChatModel):
     """Answers each scene node from the prompt, so parallel rewrites stay paired."""
 
     _draft: str = PrivateAttr(default="")
+    _drafts: dict[str, str] = PrivateAttr(default_factory=dict)
     _outline: str = PrivateAttr(default="")
     _critique_outline: str = PrivateAttr(default="")
     _annotations: list[dict[str, str]] = PrivateAttr(default_factory=list)
+    _pass_annotations: list[dict[str, str]] = PrivateAttr(default_factory=list)
     _replacements: dict[str, str] = PrivateAttr(default_factory=dict)
     _finish: str | None = PrivateAttr(default=None)
     _fail: Exception | None = PrivateAttr(default=None)
@@ -69,18 +71,22 @@ class SceneModel(ScriptedChatModel):
         self,
         *,
         draft: str = _DRAFT,
+        drafts: dict[str, str] | None = None,
         outline: str = "Mara leaves at dusk.",
         critique_outline: str = "Leave at dusk, and do not look back.",
         annotations: list[dict[str, str]] | None = None,
+        pass_annotations: list[dict[str, str]] | None = None,
         replacements: dict[str, str] | None = None,
         finish: str | None = None,
         fail: Exception | None = None,
     ) -> None:
         super().__init__([])
         self._draft = draft
+        self._drafts = drafts or {}
         self._outline = outline
         self._critique_outline = critique_outline
         self._annotations = annotations or []
+        self._pass_annotations = pass_annotations or []
         self._replacements = replacements or {}
         self._finish = finish
         self._fail = fail
@@ -96,6 +102,14 @@ class SceneModel(ScriptedChatModel):
             raise self._fail
         if "SceneOutline" in names:
             return _tool("SceneOutline", {"outline": self._outline})
+        if "ScenePassCritique" in names:
+            return _tool(
+                "ScenePassCritique",
+                {
+                    "outline": self._critique_outline,
+                    "annotations": self._pass_annotations,
+                },
+            )
         if "SceneCritique" in names:
             return _tool(
                 "SceneCritique",
@@ -107,9 +121,13 @@ class SceneModel(ScriptedChatModel):
         meta: dict[str, str] = {}
         if self._finish is not None:
             meta["finish_reason"] = self._finish
-        return AIMessage(
-            content=self._draft, response_metadata=meta, usage_metadata=_USAGE
-        )
+        text = _text(messages)
+        content = self._draft
+        for key, draft in self._drafts.items():
+            if key in text:
+                content = draft
+                break
+        return AIMessage(content=content, response_metadata=meta, usage_metadata=_USAGE)
 
 
 class _FlagReader:
@@ -188,10 +206,12 @@ def _tool_names(tools: object) -> set[str]:
 
 
 def _your_quote(text: str) -> str:
-    marker = "Your annotation:\nquote: "
+    marker = "Your annotation:\n"
     start = text.rfind(marker)
     assert start != -1
-    return text[start + len(marker) :].split("\n", 1)[0]
+    rest = text[start + len(marker) :]
+    quote_line = next(line for line in rest.splitlines() if line.startswith("quote: "))
+    return quote_line.removeprefix("quote: ")
 
 
 def _factory(model: BaseChatModel) -> ChatModelFactory:
@@ -752,3 +772,167 @@ async def test_a_stop_commits_nothing_until_the_draft_has_finished(
     commits = await story_store.history(user_id, story_id, run_id=str(run_id))
     assert len(commits) == 1
     assert commits[0].source == "workflow"
+
+
+async def test_a_scene_fills_empty_sections_then_edits_one_so_they_cohere(
+    story_store: SqlStoryStore,
+    config_store: SqlConfigStore,
+    secrets_store: SqlSecretsStore,
+    call_log_store: SqlCallLogStore,
+    user_id: str,
+) -> None:
+    story_id, created = await _commit_story(
+        story_store,
+        user_id,
+        [
+            CreateUnit(
+                fields=NarrativeUnitFields(title="They meet", type="section"),
+                ref="meet",
+            ),
+            CreateUnit(
+                fields=NarrativeUnitFields(
+                    title="They banter",
+                    type="section",
+                    prose="Already here.",
+                    brief="Keep the joke.",
+                ),
+                ref="banter",
+            ),
+            CreateUnit(
+                fields=NarrativeUnitFields(title="They fight", type="section"),
+                ref="fight",
+            ),
+            CreateUnit(
+                fields=NarrativeUnitFields(
+                    title="The gate",
+                    type="scene",
+                    brief="One stretch at the gate.",
+                    prose="DO NOT USE SCENE PROSE",
+                    child_ids=["@meet", "@banter", "@fight"],
+                ),
+                ref="scene",
+            ),
+            SetStoryWrite(fields={"unit_ids": ["@scene"]}),
+        ],
+    )
+    by_ref = {item.ref: item.id for item in created.created}
+    scene_id = by_ref["scene"]
+    meet_id = by_ref["meet"]
+    banter_id = by_ref["banter"]
+    fight_id = by_ref["fight"]
+    model = SceneModel(
+        drafts={
+            f"This unit {meet_id}": "They met at the gate.",
+            f"This unit {fight_id}": "They fought in the rain.",
+        },
+        annotations=[],
+        pass_annotations=[
+            {
+                "unit_id": banter_id,
+                "quote": "Already here.",
+                "instruction": "Name the gate.",
+            }
+        ],
+        replacements={"Already here.": "Already there, at the gate."},
+    )
+    bindings = await _key(secrets_store, config_store, call_log_store, model, user_id)
+    result = await run_scene(
+        bindings,
+        story_store,
+        user_id=user_id,
+        story_id=story_id,
+        unit_id=scene_id,
+        run_id=uuid4(),
+        turn_id="scene-sections",
+        replace=True,
+    )
+
+    assert result.status == "finished"
+    assert result.rewritten == 1
+    assert (await _unit_fields(story_store, user_id, story_id, meet_id))["prose"] == (
+        "They met at the gate."
+    )
+    assert (await _unit_fields(story_store, user_id, story_id, fight_id))["prose"] == (
+        "They fought in the rain."
+    )
+    assert (await _unit_fields(story_store, user_id, story_id, banter_id))["prose"] == (
+        "Already there, at the gate."
+    )
+    assert (await _unit_fields(story_store, user_id, story_id, scene_id))["prose"] == (
+        "DO NOT USE SCENE PROSE"
+    )
+    drafts = [
+        _human(call.messages)
+        for call in model.calls
+        if not _tool_names(list(call.tools))
+    ]
+    assert len(drafts) == 2
+    assert "Write this section." in drafts[0]
+    assert "Already here." in drafts[0]
+    assert "They fought in the rain." not in drafts[0]
+    assert "DO NOT USE SCENE PROSE" not in drafts[0]
+    assert "They met at the gate." in drafts[1]
+    assert "Already here." in drafts[1]
+    scene_pass = next(
+        _human(call.messages)
+        for call in model.calls
+        if "ScenePassCritique" in _tool_names(list(call.tools))
+    )
+    assert "They met at the gate." in scene_pass
+    assert "They fought in the rain." in scene_pass
+    assert "One stretch at the gate." in scene_pass
+
+
+async def test_a_cut_off_section_stops_the_walk(
+    story_store: SqlStoryStore,
+    config_store: SqlConfigStore,
+    secrets_store: SqlSecretsStore,
+    call_log_store: SqlCallLogStore,
+    user_id: str,
+) -> None:
+    story_id, created = await _commit_story(
+        story_store,
+        user_id,
+        [
+            CreateUnit(
+                fields=NarrativeUnitFields(title="They meet", type="section"),
+                ref="meet",
+            ),
+            CreateUnit(
+                fields=NarrativeUnitFields(title="They fight", type="section"),
+                ref="fight",
+            ),
+            CreateUnit(
+                fields=NarrativeUnitFields(
+                    title="The gate",
+                    type="scene",
+                    child_ids=["@meet", "@fight"],
+                ),
+                ref="scene",
+            ),
+            SetStoryWrite(fields={"unit_ids": ["@scene"]}),
+        ],
+    )
+    by_ref = {item.ref: item.id for item in created.created}
+    model = SceneModel(draft="partial sentence", finish="length")
+    bindings = await _key(secrets_store, config_store, call_log_store, model, user_id)
+    result = await run_scene(
+        bindings,
+        story_store,
+        user_id=user_id,
+        story_id=story_id,
+        unit_id=by_ref["scene"],
+        run_id=uuid4(),
+        turn_id="scene-cutoff",
+    )
+    assert result.status == "error"
+    assert result.message == CUT_OFF
+    assert (await _unit_fields(story_store, user_id, story_id, by_ref["meet"]))[
+        "prose"
+    ] == ""
+    assert (await _unit_fields(story_store, user_id, story_id, by_ref["fight"]))[
+        "prose"
+    ] == ""
+    assert "ScenePassCritique" not in {
+        name for call in model.calls for name in _tool_names(list(call.tools))
+    }

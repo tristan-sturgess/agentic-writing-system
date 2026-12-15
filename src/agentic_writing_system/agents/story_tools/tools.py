@@ -726,6 +726,7 @@ def _unit_write_tools(story_store: StoryStore) -> list[BaseTool]:
                 summary=payload.summary,
                 notes=payload.notes,
                 brief=payload.brief,
+                type=payload.type,
                 subject_ids=list(payload.subject_ids),
                 parent_id=payload.parent_id,
                 index=payload.index,
@@ -762,14 +763,18 @@ def _unit_write_tools(story_store: StoryStore) -> list[BaseTool]:
             "create_unit",
             (
                 "Create one Narrative Unit and place it in the tree. title is "
-                "required. summary, notes, brief, and subject_ids are optional. "
-                "parent_id is the unit this one sits inside; leave it out to put "
-                "the unit on the story. index is the position in that list, "
-                "counting from 0; leave it out to add at the end. You do not "
-                "choose an id, and you do not pass prose or child_ids. A scene "
-                "that will get prose needs a brief: what must happen, what must "
-                "not happen, and what must not change. subject_ids are Entities, "
-                "Events, and Arcs already in the story."
+                "required. type is scene, section, or left off for an ordinary "
+                "unit such as an act or a chapter. summary, notes, brief, and "
+                "subject_ids are optional. parent_id is the unit this one sits "
+                "inside; leave it out to put the unit on the story. A section's "
+                "parent is a scene. index is the position in that list, counting "
+                "from 0; leave it out to add at the end. You do not choose an "
+                "id, and you do not pass prose or child_ids. A scene and each "
+                "of its sections need a brief: why it is here, what must happen, "
+                "what must not, and what must not change, and whose point of "
+                "view or what to push or hold back when the telling differs. "
+                "subject_ids are Entities, Events, and Arcs already in the "
+                "story. Put a record on the section that depicts it."
             )
             + _RETURNS,
             CreateUnitArgs,
@@ -779,10 +784,12 @@ def _unit_write_tools(story_store: StoryStore) -> list[BaseTool]:
             "update_unit",
             (
                 "Change one Narrative Unit. Pass the id and only the fields "
-                "that change: title, summary, notes, brief, or subject_ids. "
-                "This does not change prose, children, or which list the unit "
-                "is in. When the unit already has prose, change the brief, the "
-                "summary, or the subjects only when the writer asks."
+                "that change: title, type, summary, notes, brief, or subject_ids. "
+                "type is scene, section, or an empty string for an ordinary "
+                "unit. This does not change prose, children, or which list the "
+                "unit is in. When the unit already has prose, or a scene's "
+                "section already has prose, change the brief, the summary, or "
+                "the subjects only when the writer asks."
             )
             + _RETURNS,
             UpdateUnitArgs,

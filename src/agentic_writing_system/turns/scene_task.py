@@ -60,6 +60,7 @@ class SceneTask(SceneHooks):
         name: str,
         status: str,
         *,
+        unit_id: str = "",
         dropped: int | None = None,
         skipped: bool | int | None = None,
         rewritten: int | None = None,
@@ -69,6 +70,7 @@ class SceneTask(SceneHooks):
             StepData(
                 name=_step_name(name),
                 status="started" if status == "started" else "finished",
+                unit_id=unit_id,
                 dropped=dropped,
                 skipped=skipped,
                 rewritten=rewritten,

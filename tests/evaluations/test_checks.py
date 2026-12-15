@@ -161,6 +161,48 @@ def test_prose_only_fails_when_the_prose_is_empty_or_the_brief_changes() -> None
     assert "tool-call" in tagged.detail
 
 
+def test_prose_only_accepts_a_scene_written_as_sections() -> None:
+    before = _sectioned()
+    after = _sectioned(meet="They met.", fight="They fought.")
+    assert prose_only_check(before, after).status == "pass"
+    empty = prose_only_check(before, _sectioned(meet="They met."))
+    assert empty.status == "fail"
+    assert "empty" in empty.detail
+    scene_prose = _sectioned(meet="They met.", fight="They fought.")
+    scene_prose.units[0].prose = "joined by the run"
+    changed = prose_only_check(before, scene_prose)
+    assert changed.status == "fail"
+
+
+def _sectioned(meet: str = "", fight: str = "") -> StoryDocument:
+    return StoryDocument(
+        units=[
+            NarrativeUnit(
+                id="gate",
+                title="The gate",
+                type="scene",
+                brief="One stretch.",
+                child_ids=["meet", "fight"],
+            ),
+            NarrativeUnit(
+                id="meet",
+                title="They meet",
+                type="section",
+                brief="They arrive.",
+                prose=meet,
+            ),
+            NarrativeUnit(
+                id="fight",
+                title="They fight",
+                type="section",
+                brief="End it.",
+                prose=fight,
+            ),
+        ],
+        unit_ids=["gate"],
+    )
+
+
 def test_no_prose_fails_when_a_unit_has_prose() -> None:
     assert no_prose_check(_scene()).status == "pass"
     written = no_prose_check(_scene("She left."))

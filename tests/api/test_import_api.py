@@ -91,6 +91,7 @@ def test_import_unit_without_brief_keeps_schema_version(client: TestClient) -> N
     for unit in body["units"]:
         assert unit["brief"] == ""
         assert unit["prose"] == ""
+        assert unit["type"] == ""
 
 
 def test_import_wrong_schema_version_422(client: TestClient) -> None:

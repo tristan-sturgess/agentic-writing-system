@@ -118,6 +118,13 @@ class StepData(BaseModel):
     status: Literal["started", "finished"] = Field(
         description="Whether the step started or finished."
     )
+    unit_id: str = Field(
+        default="",
+        description=(
+            "The unit this step is writing. A scene critique names the scene. "
+            "A rewrite names the section. Empty on an older event."
+        ),
+    )
     dropped: int | None = Field(
         default=None,
         description=(
@@ -192,8 +199,8 @@ class StreamEvent(BaseModel):
             "text. tool_call carries tool_call_id, name, and arguments. "
             "tool_result carries tool_call_id, status, and result or error. "
             "commit carries commit_id, record_ids, and tool_call_id. "
-            "step carries name and status, and dropped, skipped, or rewritten "
-            "when that step finished with them. "
+            "step carries name, status, and unit_id, and dropped, skipped, or "
+            "rewritten when that step finished with them. "
             "cancelled carries ended_by. error carries message. done is empty."
         )
     )

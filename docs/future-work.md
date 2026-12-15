@@ -44,8 +44,8 @@ The narrative planner and the scene graph are the proof of concept's prose. Thes
 
 - **Marking prose stale.** When the brief, the subjects, or a neighbor's prose change, the unit can show that the prose was written from an older contract. The scene button already asks before it replaces prose. A fingerprint and a badge are the rest.
 - **Watching the draft arrive.** The run commits the prose when the model finishes the reply. Showing the tokens in the panel while the draft streams is a later view of that reply.
-- **A queue of scenes.** One scene run at a time is the first shape. A list of leaves to write, or a way to write every leaf that has no prose, waits. So does an evaluation that plans the units and writes several scenes. The first scene fixtures are one leaf each.
-- **Another critique pass.** The graph critiques once and rewrites the sections that pass names. A second pass waits.
+- **A queue of scenes.** One scene run at a time is the first shape. A run writes one unit, or the sections of one scene. A list of scenes to write, or a way to write every scene that has no prose, waits. So does an evaluation that plans the units and writes several scenes. The first scene fixtures are one leaf each.
+- **Another critique pass.** A scene with sections is critiqued once as a joined scene, after its empty sections are drafted. A second pass over the same prose waits.
 - **The outline on the unit.** The outline lasts for the scene run. A field the writer can edit, and a run that reads it, waits until that is wanted.
 - **The narrative planner editing Events.** It assigns records that are already in the bible. Creating or editing Events from that chat waits.
 - **A judge for the unit structure.** The narrative fixtures are checks. A rubric for the tree waits until a check cannot see a failure that matters.

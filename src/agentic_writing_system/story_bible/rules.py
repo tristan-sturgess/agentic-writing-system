@@ -42,6 +42,7 @@ RuleProblemCode = Literal[
     "unit_not_placed",
     "unit_placed_twice",
     "unit_contains_itself",
+    "unit_type",
     "duplicate_in_list",
     "range_start_after_end",
     "at_needs_edge",
@@ -581,6 +582,91 @@ def _find_unit_contains_itself(document: StoryDocument) -> list[Problem]:
                 )
                 break
     return problems
+
+
+def _find_unit_type_problems(document: StoryDocument) -> list[Problem]:
+    """A section sits in a scene, and a scene's children are sections."""
+    units = _units_by_id(document)
+    parent_of: dict[str, str | None] = {}
+    for unit_id in document.unit_ids:
+        parent_of.setdefault(unit_id, None)
+    for unit in document.units:
+        for child_id in unit.child_ids:
+            parent_of[child_id] = unit.id
+    problems: list[Problem] = []
+    for unit in document.units:
+        parent_id = parent_of.get(unit.id)
+        parent = units.get(parent_id) if parent_id else None
+        if unit.type == "section":
+            if unit.child_ids:
+                problems.append(
+                    _type_problem(
+                        unit.id,
+                        (
+                            f"{unit.id} is a section and has units inside it. "
+                            "A section has no children."
+                        ),
+                    )
+                )
+            if parent is None or parent.type != "scene":
+                problems.append(
+                    _type_problem(
+                        unit.id,
+                        (
+                            f"{unit.id} is a section and its parent is not a "
+                            "scene. A section sits inside a scene."
+                        ),
+                    )
+                )
+            continue
+        if unit.type == "scene":
+            for child_id in unit.child_ids:
+                child = units.get(child_id)
+                if child is not None and child.type != "section":
+                    problems.append(
+                        _type_problem(
+                            unit.id,
+                            (
+                                f"{unit.id} is a scene and {child.id} is not a "
+                                "section. A scene's children are sections."
+                            ),
+                        )
+                    )
+                    break
+            if parent is not None and parent.type != "":
+                problems.append(
+                    _type_problem(
+                        unit.id,
+                        (
+                            f"{unit.id} is a scene inside {parent.id}. A scene "
+                            "sits on the story or inside an ordinary unit."
+                        ),
+                    )
+                )
+            continue
+        for child_id in unit.child_ids:
+            child = units.get(child_id)
+            if child is not None and child.type == "section":
+                problems.append(
+                    _type_problem(
+                        unit.id,
+                        (
+                            f"{unit.id} contains {child.id}, a section. A "
+                            "section sits inside a scene."
+                        ),
+                    )
+                )
+                break
+    return problems
+
+
+def _type_problem(unit_id: str, message: str) -> Problem:
+    return Problem(
+        code="unit_type",
+        message=message,
+        record_id=unit_id,
+        field="type",
+    )
 
 
 def _id_lists(record: Record) -> list[tuple[str, list[str]]]:
@@ -1346,6 +1432,7 @@ def check_document(
     problems.extend(_find_assertion_needs_two(document))
     problems.extend(_find_unit_placement_problems(document))
     problems.extend(_find_unit_contains_itself(document))
+    problems.extend(_find_unit_type_problems(document))
     problems.extend(_find_duplicates_in_lists(document))
     problems.extend(_find_ranges_that_start_after_they_end(document))
     problems.extend(_find_at_spans_that_need_an_edge(document))

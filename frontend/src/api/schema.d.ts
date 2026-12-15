@@ -345,7 +345,7 @@ export interface paths {
         put?: never;
         /**
          * Start Scene
-         * @description Start a scene run on a leaf. The stream names the step, not the draft.
+         * @description Start a scene run on a scene or a section. The stream names the step.
          */
         post: operations["start_scene_api_stories__story_id__units__unit_id__prose_post"];
         delete?: never;
@@ -3277,6 +3277,13 @@ export interface components {
              */
             title: string;
             /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
+            /**
              * Summary
              * @description What this unit presents.
              * @default
@@ -3290,7 +3297,7 @@ export interface components {
             notes: string;
             /**
              * Brief
-             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
              * @default
              */
             brief: string;
@@ -3324,6 +3331,13 @@ export interface components {
              */
             title: string;
             /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
+            /**
              * Summary
              * @description What this unit presents.
              * @default
@@ -3337,7 +3351,7 @@ export interface components {
             notes: string;
             /**
              * Brief
-             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
              * @default
              */
             brief: string;
@@ -3367,6 +3381,13 @@ export interface components {
              */
             title: string;
             /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
+            /**
              * Summary
              * @description What this unit presents.
              * @default
@@ -3380,7 +3401,7 @@ export interface components {
             notes: string;
             /**
              * Brief
-             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
              * @default
              */
             brief: string;
@@ -3409,6 +3430,13 @@ export interface components {
              */
             title: string;
             /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
+            /**
              * Summary
              * @description What this unit presents.
              * @default
@@ -3422,7 +3450,7 @@ export interface components {
             notes: string;
             /**
              * Brief
-             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
              * @default
              */
             brief: string;
@@ -3466,6 +3494,13 @@ export interface components {
              */
             title: string;
             /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
+            /**
              * Summary
              * @description What this unit presents.
              * @default
@@ -3479,7 +3514,7 @@ export interface components {
             notes: string;
             /**
              * Brief
-             * @description The contract for this unit's prose: what must happen, what must not happen, and what must not change. Empty when the unit has none.
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
              * @default
              */
             brief: string;
@@ -3704,7 +3739,7 @@ export interface components {
              * Code
              * @description Which rule refused the save, so a caller can branch on it.
              */
-            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle" | "order_contradicted") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit" | "unknown_turn" | "nothing_to_revert");
+            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "unit_type" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle" | "order_contradicted") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit" | "unknown_turn" | "nothing_to_revert");
             /**
              * Message
              * @description What is wrong, and what to correct.
@@ -4440,6 +4475,12 @@ export interface components {
              */
             status: "started" | "finished";
             /**
+             * Unit Id
+             * @description The unit this step is writing. A scene critique names the scene. A rewrite names the section. Empty on an older event.
+             * @default
+             */
+            unit_id: string;
+            /**
              * Dropped
              * @description On a finished critique, how many annotations past four were set aside.
              */
@@ -4764,7 +4805,7 @@ export interface components {
             id: string;
             /** @description The event type. */
             event: components["schemas"]["EventName"];
-            /** @description The payload. started carries turn_id. assistant_delta carries text. tool_call carries tool_call_id, name, and arguments. tool_result carries tool_call_id, status, and result or error. commit carries commit_id, record_ids, and tool_call_id. step carries name and status, and dropped, skipped, or rewritten when that step finished with them. cancelled carries ended_by. error carries message. done is empty. */
+            /** @description The payload. started carries turn_id. assistant_delta carries text. tool_call carries tool_call_id, name, and arguments. tool_result carries tool_call_id, status, and result or error. commit carries commit_id, record_ids, and tool_call_id. step carries name, status, and unit_id, and dropped, skipped, or rewritten when that step finished with them. cancelled carries ended_by. error carries message. done is empty. */
             data: components["schemas"]["EventData"];
         };
         /** TimestampPoint */
@@ -6693,14 +6734,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
-            /** @description A scene run is already going, or the unit already has prose and replace is false. */
+            /** @description A scene run is already going, the unit already has prose and replace is false, or a scene's section already has prose and replace is false. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The unit has children, or no OpenRouter API key is set. */
+            /** @description Prose is not written on this unit, or no OpenRouter API key is set. */
             422: {
                 headers: {
                     [name: string]: unknown;

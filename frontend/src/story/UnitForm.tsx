@@ -21,8 +21,11 @@ import {
 } from './units'
 import { recordUpdate } from './writes'
 
+export type UnitTypeChoice = 'ordinary' | 'scene' | 'section'
+
 export type UnitDraft = {
   title: string
+  type: UnitTypeChoice
   summary: string
   notes: string
   brief: string
@@ -117,6 +120,13 @@ function UnitFields({
   return (
     <>
       <TextInput label="Title" key={form.key('title')} {...form.getInputProps('title')} />
+      <Select
+        label="Type"
+        data={TYPE_OPTIONS}
+        allowDeselect={false}
+        key={form.key('type')}
+        {...form.getInputProps('type')}
+      />
       <Textarea
         label="Summary"
         minRows={2}
@@ -126,7 +136,7 @@ function UnitFields({
       <Textarea label="Notes" minRows={2} key={form.key('notes')} {...form.getInputProps('notes')} />
       <Textarea
         label="Brief"
-        description="What must happen, what must not happen, and what must not change."
+        description="Why this is here, what must happen, what must not, and what must not change."
         minRows={3}
         key={form.key('brief')}
         {...form.getInputProps('brief')}
@@ -188,10 +198,26 @@ function UnitFields({
   )
 }
 
+const TYPE_OPTIONS: { value: UnitTypeChoice; label: string }[] = [
+  { value: 'ordinary', label: 'Ordinary' },
+  { value: 'scene', label: 'Scene' },
+  { value: 'section', label: 'Section' },
+]
+
+function formType(stored: string): UnitTypeChoice {
+  if (stored === 'scene' || stored === 'section') return stored
+  return 'ordinary'
+}
+
+function storedType(choice: UnitTypeChoice): '' | 'scene' | 'section' {
+  return choice === 'ordinary' ? '' : choice
+}
+
 function draftFromUnit(story: Story, unit: NarrativeUnit): UnitDraft {
   const owner = unitOwner(story, unit.id)
   return {
     title: unit.title,
+    type: formType(unit.type),
     summary: unit.summary,
     notes: unit.notes,
     brief: unit.brief,
@@ -207,6 +233,7 @@ function emptyDraft(story: Story, parentId: string): UnitDraft {
   const owner = ownerByParent(story, parentId)
   return {
     title: '',
+    type: 'ordinary',
     summary: '',
     notes: '',
     brief: '',
@@ -227,6 +254,7 @@ function unitWrites(story: Story, draft: UnitDraft, unit: NarrativeUnit | undefi
     return createUnitWrites(
       {
         title: draft.title,
+        type: storedType(draft.type),
         summary: draft.summary,
         notes: draft.notes,
         brief: draft.brief,
@@ -239,6 +267,7 @@ function unitWrites(story: Story, draft: UnitDraft, unit: NarrativeUnit | undefi
   }
   const fields = recordUpdate('unit', unit, {
     title: draft.title,
+    type: storedType(draft.type),
     summary: draft.summary,
     notes: draft.notes,
     brief: draft.brief,

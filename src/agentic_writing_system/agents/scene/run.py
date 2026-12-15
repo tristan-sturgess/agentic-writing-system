@@ -18,17 +18,19 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ValidationError
 
 from agentic_writing_system.agents.binding import ModelBinding, ModelBindings
-from agentic_writing_system.agents.scene.gather import gather_material
+from agentic_writing_system.agents.scene.gather import gather_material, gather_scene
 from agentic_writing_system.agents.scene.prompts import (
     CRITIQUE_PROMPT,
     DRAFT_PROMPT,
     OUTLINE_PROMPT,
     REWRITE_PROMPT,
+    SCENE_PASS_PROMPT,
 )
 from agentic_writing_system.agents.scene.schemas import (
     SceneAnnotation,
     SceneCritique,
     SceneOutline,
+    ScenePassCritique,
     SceneRewrite,
 )
 from agentic_writing_system.agents.stop import StopCheckMiddleware, TurnControl
@@ -41,7 +43,11 @@ from agentic_writing_system.stores.story_store import (
 )
 from agentic_writing_system.story_bible.commit import Committed, commit
 from agentic_writing_system.story_bible.document import document_from_stored
-from agentic_writing_system.story_bible.records import NarrativeUnitPatch
+from agentic_writing_system.story_bible.records import (
+    NarrativeUnit,
+    NarrativeUnitPatch,
+    StoryDocument,
+)
 from agentic_writing_system.story_bible.rules import Refusal
 from agentic_writing_system.story_bible.writes import UpdateUnit
 
@@ -51,8 +57,9 @@ CRITIQUE_NODE = "scene_critique"
 REWRITE_NODE = "scene_rewrite"
 SCENE_WORKFLOW = "scene"
 
-NOT_A_LEAF = "Prose is written on a leaf. This unit has units inside it."
+NOT_A_LEAF = "Prose is written on a scene or a section."
 WOULD_REPLACE = "This run would replace the prose already on this unit."
+WOULD_EDIT = "This run would edit a section that already has prose."
 UNIT_MISSING = "Unit not found."
 CUT_OFF = "The reply was cut off by the length limit."
 EMPTY_REPLY = "The reply was empty."
@@ -70,6 +77,7 @@ SceneStatus = Literal[
     "cancelled",
     "not_a_leaf",
     "would_replace",
+    "would_edit",
     "missing",
 ]
 
@@ -94,6 +102,7 @@ class SceneHooks(Protocol):
         name: str,
         status: str,
         *,
+        unit_id: str = "",
         dropped: int | None = None,
         skipped: bool | int | None = None,
         rewritten: int | None = None,
@@ -135,16 +144,22 @@ async def run_scene(
 ) -> SceneResult:
     """Run the scene graph on one unit.
 
-    A unit with children, or prose that this run was not told to replace, is
-    refused before any model is resolved. ``turn_id`` is the scene turn id
-    stored on each prose commit as ``thread_id``. ``run_id`` is passed to
-    every node so the call list groups them. ``key_user_id`` is whose saved
-    key and model selection the nodes use, when that is not the story's owner.
+    An ordinary unit with children, or prose this run was not told it may
+    change, is refused before any model is resolved. A scene with sections
+    fills each empty section and then critiques the stretch. ``turn_id`` is
+    the scene turn id stored on each prose commit as ``thread_id``. ``run_id``
+    is passed to every node so the call list groups them. ``key_user_id`` is
+    whose saved key and model selection the nodes use, when that is not the
+    story's owner.
     """
     stored = await story_store.load(user_id, story_id)
-    ready = _ready(stored, unit_id, replace=replace)
-    if isinstance(ready, SceneResult):
-        return ready
+    document = document_from_stored(stored)
+    unit = _find_unit(document, unit_id)
+    if unit is None:
+        return SceneResult(status="missing", prose="", message=UNIT_MISSING)
+    refused = refuse_start(unit, document, replace=replace)
+    if refused is not None:
+        return refused
     if control is None:
         control = TurnControl(None, user_id)
 
@@ -165,16 +180,43 @@ async def run_scene(
         thread_id=turn_id,
         run_id=str(run_id),
     )
+    if _is_sectioned(unit, document):
+        return await _write_sections(
+            bindings,
+            story_store,
+            scene_id=unit_id,
+            user_id=user_id,
+            story_id=story_id,
+            run_id=run_id,
+            turn_id=turn_id,
+            workflow_run_id=workflow_run_id,
+            key_user_id=key_user_id,
+            draft_config_id=draft_config_id,
+            critique_binding=critique_binding,
+            rewrite_binding=rewrite_binding,
+            config=config,
+            control=control,
+            hooks=hooks,
+            owner_id=owner_id,
+            source=source,
+        )
+    ready = _Ready(
+        revision=_revision(stored, unit_id),
+        prose=unit.prose,
+        brief=unit.brief,
+        material=gather_material(document, unit),
+    )
+    kind = "section" if unit.type == "section" else "scene"
 
     if await _stopped(control):
         return _cancelled(ready.prose)
 
-    await _step(hooks, "outline", "started")
+    await _step(hooks, "outline", "started", unit_id=unit_id)
     outline, outline_error = await _structured(
         outline_binding,
         OUTLINE_PROMPT,
         SceneOutline,
-        _outline_message(ready.material),
+        _outline_message(ready.material, kind=kind),
         story_id=story_id,
         workflow_run_id=workflow_run_id,
         config=config,
@@ -185,14 +227,14 @@ async def run_scene(
         if await _stopped(control):
             return _cancelled(ready.prose)
         return _failed(outline_error or OUTLINE_FAILED, ready.prose)
-    await _step(hooks, "outline", "finished")
+    await _step(hooks, "outline", "finished", unit_id=unit_id)
     if await _stopped(control):
         return _cancelled(ready.prose)
 
-    await _step(hooks, "draft", "started")
+    await _step(hooks, "draft", "started", unit_id=unit_id)
     draft, draft_error = await _draft_text(
         draft_binding,
-        _draft_message(ready.material, outline.outline),
+        _draft_message(ready.material, outline.outline, kind=kind),
         story_id=story_id,
         workflow_run_id=workflow_run_id,
         config=config,
@@ -216,11 +258,11 @@ async def run_scene(
     if commit_error is not None:
         return _failed(commit_error, ready.prose)
     await _landed(hooks, commit_id, unit_id)
-    await _step(hooks, "draft", "finished")
+    await _step(hooks, "draft", "finished", unit_id=unit_id)
     if await _stopped(control):
         return _cancelled(draft)
 
-    await _step(hooks, "critique", "started")
+    await _step(hooks, "critique", "started", unit_id=unit_id)
     critique, critique_error = await _structured(
         critique_binding,
         CRITIQUE_PROMPT,
@@ -238,7 +280,7 @@ async def run_scene(
         return _failed(critique_error or CRITIQUE_FAILED, draft)
     kept = critique.annotations[:_KEPT_ANNOTATIONS]
     dropped = len(critique.annotations) - len(kept)
-    await _step(hooks, "critique", "finished", dropped=dropped)
+    await _step(hooks, "critique", "finished", unit_id=unit_id, dropped=dropped)
     if not kept or await _stopped(control):
         if await _stopped(control):
             return _cancelled(draft, dropped=dropped)
@@ -256,6 +298,7 @@ async def run_scene(
         control=control,
         hooks=hooks,
         owner_id=owner_id,
+        unit_id=unit_id,
     )
     planned: list[str | None] = []
     prose = draft
@@ -267,8 +310,10 @@ async def run_scene(
         prose, spans, applied = _apply_one(prose, annotation.quote, replacement, spans)
         planned.append(prose if applied else None)
     for prose_after in planned:
-        await _step(hooks, "rewrite", "finished", skipped=prose_after is None)
-    await _step(hooks, "apply", "started")
+        await _step(
+            hooks, "rewrite", "finished", unit_id=unit_id, skipped=prose_after is None
+        )
+    await _step(hooks, "apply", "started", unit_id=unit_id)
     committed = draft
     current = revision
     rewritten = 0
@@ -298,7 +343,14 @@ async def run_scene(
         await _landed(hooks, commit_id, unit_id)
         committed = prose_after
         rewritten += 1
-    await _step(hooks, "apply", "finished", rewritten=rewritten, skipped=skipped)
+    await _step(
+        hooks,
+        "apply",
+        "finished",
+        unit_id=unit_id,
+        rewritten=rewritten,
+        skipped=skipped,
+    )
     if await _stopped(control):
         return _cancelled(
             committed, dropped=dropped, rewritten=rewritten, skipped=skipped
@@ -312,44 +364,298 @@ async def run_scene(
     )
 
 
-def _ready(stored: StoredStory, unit_id: str, *, replace: bool) -> _Ready | SceneResult:
-    row = next(
-        (
-            record
-            for record in stored.records
-            if record.record_id == unit_id and record.kind == "unit"
-        ),
-        None,
-    )
-    if row is None:
-        return SceneResult(status="missing", prose="", message=UNIT_MISSING)
-    document = document_from_stored(stored)
-    unit = next(item for item in document.units if item.id == unit_id)
-    if unit.child_ids:
+def refuse_start(
+    unit: NarrativeUnit, document: StoryDocument, *, replace: bool
+) -> SceneResult | None:
+    """Why this run must not start, or none when it may.
+
+    The prose endpoint uses the same check as the graph.
+    """
+    if unit.child_ids and not _is_sectioned(unit, document):
         return SceneResult(status="not_a_leaf", prose=unit.prose, message=NOT_A_LEAF)
+    if _is_sectioned(unit, document):
+        by_id = {item.id: item for item in document.units}
+        sections = [by_id[child_id] for child_id in unit.child_ids if child_id in by_id]
+        if any(section.prose for section in sections) and not replace:
+            return SceneResult(
+                status="would_edit", prose=unit.prose, message=WOULD_EDIT
+            )
+        return None
     if unit.prose and not replace:
         return SceneResult(
             status="would_replace", prose=unit.prose, message=WOULD_REPLACE
         )
-    return _Ready(
-        revision=row.revision,
-        prose=unit.prose,
-        brief=unit.brief,
-        material=gather_material(document, unit),
+    return None
+
+
+def _is_sectioned(unit: NarrativeUnit, document: StoryDocument) -> bool:
+    if unit.type != "scene" or not unit.child_ids:
+        return False
+    by_id = {item.id: item for item in document.units}
+    return all(
+        (child := by_id.get(child_id)) is not None and child.type == "section"
+        for child_id in unit.child_ids
     )
 
 
-def _outline_message(material: str) -> str:
-    return f"{material}\n\nWrite the outline for this scene."
+def _find_unit(document: StoryDocument, unit_id: str) -> NarrativeUnit | None:
+    return next((item for item in document.units if item.id == unit_id), None)
 
 
-def _draft_message(material: str, outline: str) -> str:
-    return (
-        f"{material}\n\n"
-        "Outline:\n"
-        f"{outline}\n\n"
-        "Write the scene. The reply is only the prose."
+def _revision(stored: StoredStory, unit_id: str) -> int:
+    row = next(
+        record
+        for record in stored.records
+        if record.record_id == unit_id and record.kind == "unit"
     )
+    return row.revision
+
+
+def _outline_message(material: str, *, kind: str) -> str:
+    label = "section" if kind == "section" else "scene"
+    return f"{material}\n\nWrite the outline for this {label}."
+
+
+def _draft_message(material: str, outline: str, *, kind: str) -> str:
+    if kind == "section":
+        closing = (
+            "Write this section. The reply is only this section's prose. "
+            "Fit the prose of the sections that are already written. "
+            "Do not rewrite those sections."
+        )
+    else:
+        closing = "Write the scene. The reply is only the prose."
+    return f"{material}\n\nOutline:\n{outline}\n\n{closing}"
+
+
+async def _write_sections(
+    bindings: ModelBindings,
+    story_store: StoryStore,
+    *,
+    scene_id: str,
+    user_id: str,
+    story_id: str,
+    run_id: UUID,
+    turn_id: str,
+    workflow_run_id: str,
+    key_user_id: str | None,
+    draft_config_id: str | None,
+    critique_binding: ModelBinding,
+    rewrite_binding: ModelBinding,
+    config: RunnableConfig,
+    control: TurnControl,
+    hooks: SceneHooks | None,
+    owner_id: str,
+    source: CommitSource,
+) -> SceneResult:
+    """Fill empty sections in order, then critique the stretch as one scene."""
+    stored = await story_store.load(user_id, story_id)
+    scene = _find_unit(document_from_stored(stored), scene_id)
+    if scene is None:
+        return SceneResult(status="missing", prose="", message=UNIT_MISSING)
+    for child_id in list(scene.child_ids):
+        if await _stopped(control):
+            return _cancelled("")
+        stored = await story_store.load(user_id, story_id)
+        section = _find_unit(document_from_stored(stored), child_id)
+        if section is None or section.prose:
+            continue
+        result = await run_scene(
+            bindings,
+            story_store,
+            user_id=user_id,
+            story_id=story_id,
+            unit_id=section.id,
+            run_id=run_id,
+            turn_id=turn_id,
+            replace=False,
+            workflow_run_id=workflow_run_id,
+            control=control,
+            hooks=hooks,
+            key_user_id=key_user_id,
+            draft_config_id=draft_config_id,
+        )
+        if result.status != "finished":
+            return result
+    if await _stopped(control):
+        return _cancelled("")
+    return await _critique_scene(
+        story_store,
+        scene_id=scene_id,
+        user_id=user_id,
+        story_id=story_id,
+        critique_binding=critique_binding,
+        rewrite_binding=rewrite_binding,
+        workflow_run_id=workflow_run_id,
+        config=config,
+        control=control,
+        hooks=hooks,
+        owner_id=owner_id,
+        source=source,
+    )
+
+
+async def _critique_scene(
+    story_store: StoryStore,
+    *,
+    scene_id: str,
+    user_id: str,
+    story_id: str,
+    critique_binding: ModelBinding,
+    rewrite_binding: ModelBinding,
+    workflow_run_id: str,
+    config: RunnableConfig,
+    control: TurnControl,
+    hooks: SceneHooks | None,
+    owner_id: str,
+    source: CommitSource,
+) -> SceneResult:
+    """One critique of the joined scene. It may edit any section."""
+    stored = await story_store.load(user_id, story_id)
+    document = document_from_stored(stored)
+    scene = _find_unit(document, scene_id)
+    if scene is None:
+        return SceneResult(status="missing", prose="", message=UNIT_MISSING)
+    material = gather_scene(document, scene)
+    await _step(hooks, "critique", "started", unit_id=scene_id)
+    critique, critique_error = await _structured(
+        critique_binding,
+        SCENE_PASS_PROMPT,
+        ScenePassCritique,
+        f"{material}\n\nRead these sections as one scene.",
+        story_id=story_id,
+        workflow_run_id=workflow_run_id,
+        config=config,
+        control=control,
+        owner_id=owner_id,
+    )
+    if critique is None:
+        if await _stopped(control):
+            return _cancelled("")
+        return _failed(critique_error or CRITIQUE_FAILED, "")
+    kept = critique.annotations[:_KEPT_ANNOTATIONS]
+    dropped = len(critique.annotations) - len(kept)
+    await _step(hooks, "critique", "finished", unit_id=scene_id, dropped=dropped)
+    if not kept or await _stopped(control):
+        if await _stopped(control):
+            return _cancelled("", dropped=dropped)
+        return SceneResult(status="finished", prose="", dropped=dropped)
+
+    by_id = {item.id: item for item in document.units}
+    drafts = {
+        section_id: by_id[section_id].prose
+        for section_id in scene.child_ids
+        if section_id in by_id
+    }
+    revisions = {section_id: _revision(stored, section_id) for section_id in drafts}
+    context = _scene_context(scene, by_id)
+    replacements = await _rewrites(
+        rewrite_binding,
+        brief=context,
+        outline=critique.outline,
+        draft=_joined_prose(scene, by_id),
+        annotations=[
+            SceneAnnotation(quote=item.quote, instruction=item.instruction)
+            for item in kept
+        ],
+        story_id=story_id,
+        workflow_run_id=workflow_run_id,
+        config=config,
+        control=control,
+        hooks=hooks,
+        owner_id=owner_id,
+        unit_ids=[item.unit_id for item in kept],
+    )
+    current = dict(drafts)
+    spans: dict[str, list[tuple[int, int]]] = {section_id: [] for section_id in drafts}
+    planned: list[tuple[str, str | None]] = []
+    for annotation, replacement in zip(kept, replacements, strict=True):
+        prose = current.get(annotation.unit_id)
+        if replacement is None or prose is None:
+            planned.append((annotation.unit_id, None))
+            continue
+        updated, section_spans, applied = _apply_one(
+            prose, annotation.quote, replacement, spans[annotation.unit_id]
+        )
+        if not applied:
+            planned.append((annotation.unit_id, None))
+            continue
+        current[annotation.unit_id] = updated
+        spans[annotation.unit_id] = section_spans
+        planned.append((annotation.unit_id, updated))
+    for section_id, prose_after in planned:
+        await _step(
+            hooks,
+            "rewrite",
+            "finished",
+            unit_id=section_id,
+            skipped=prose_after is None,
+        )
+    await _step(hooks, "apply", "started", unit_id=scene_id)
+    rewritten = 0
+    skipped = 0
+    for section_id, prose_after in planned:
+        if prose_after is None:
+            skipped += 1
+            continue
+        revision, commit_error, commit_id = await _commit_prose(
+            story_store,
+            user_id=user_id,
+            story_id=story_id,
+            unit_id=section_id,
+            revision=revisions[section_id],
+            prose=prose_after,
+            source=source,
+        )
+        if commit_error is not None:
+            return SceneResult(
+                status="error",
+                prose="",
+                message=commit_error,
+                dropped=dropped,
+                rewritten=rewritten,
+                skipped=skipped,
+            )
+        revisions[section_id] = revision
+        await _landed(hooks, commit_id, section_id)
+        rewritten += 1
+    await _step(
+        hooks,
+        "apply",
+        "finished",
+        unit_id=scene_id,
+        rewritten=rewritten,
+        skipped=skipped,
+    )
+    if await _stopped(control):
+        return _cancelled("", dropped=dropped, rewritten=rewritten, skipped=skipped)
+    return SceneResult(
+        status="finished",
+        prose="",
+        dropped=dropped,
+        rewritten=rewritten,
+        skipped=skipped,
+    )
+
+
+def _scene_context(scene: NarrativeUnit, by_id: dict[str, NarrativeUnit]) -> str:
+    lines = [f"Scene brief:\n{scene.brief}"]
+    for child_id in scene.child_ids:
+        child = by_id.get(child_id)
+        if child is None:
+            continue
+        lines.append(f"Section {child.id} brief:\n{child.brief}")
+    return "\n\n".join(lines)
+
+
+def _joined_prose(scene: NarrativeUnit, by_id: dict[str, NarrativeUnit]) -> str:
+    parts: list[str] = []
+    for child_id in scene.child_ids:
+        child = by_id.get(child_id)
+        if child is None:
+            continue
+        parts.append(f"Section {child.id}\n{child.prose}")
+    return "\n\n".join(parts)
 
 
 def _critique_message(material: str, outline: str, draft: str) -> str:
@@ -363,18 +669,28 @@ def _rewrite_message(
     draft: str,
     annotations: list[SceneAnnotation],
     index: int,
+    unit_ids: list[str] | None = None,
 ) -> str:
+    def line(number: int, item: SceneAnnotation) -> str:
+        unit = ""
+        if unit_ids is not None and number - 1 < len(unit_ids):
+            unit = f"unit_id: {unit_ids[number - 1]}\n"
+        return f"{number}. {unit}quote: {item.quote}\ninstruction: {item.instruction}"
+
     listed = "\n\n".join(
-        f"{number}. quote: {item.quote}\ninstruction: {item.instruction}"
-        for number, item in enumerate(annotations, start=1)
+        line(number, item) for number, item in enumerate(annotations, start=1)
     )
     yours = annotations[index]
+    yours_unit = ""
+    if unit_ids is not None and index < len(unit_ids):
+        yours_unit = f"unit_id: {unit_ids[index]}\n"
     return (
         f"Brief:\n{brief}\n\n"
         f"Outline:\n{outline}\n\n"
         f"Draft:\n{draft}\n\n"
         f"Annotations:\n{listed}\n\n"
         "Your annotation:\n"
+        f"{yours_unit}"
         f"quote: {yours.quote}\n"
         f"instruction: {yours.instruction}"
     )
@@ -483,6 +799,8 @@ async def _rewrites(
     control: TurnControl,
     hooks: SceneHooks | None = None,
     owner_id: str = "",
+    unit_id: str = "",
+    unit_ids: list[str] | None = None,
 ) -> list[str | None]:
     agent = binding.build_agent(
         base_prompt=REWRITE_PROMPT,
@@ -493,13 +811,17 @@ async def _rewrites(
     async def one(index: int) -> str | None:
         if await _stopped(control):
             return None
-        await _step(hooks, "rewrite", "started")
+        writing = unit_id
+        if unit_ids is not None and index < len(unit_ids):
+            writing = unit_ids[index]
+        await _step(hooks, "rewrite", "started", unit_id=writing)
         message = _rewrite_message(
             brief=brief,
             outline=outline,
             draft=draft,
             annotations=annotations,
             index=index,
+            unit_ids=unit_ids,
         )
         try:
             state = await agent.ainvoke(
@@ -640,6 +962,7 @@ async def _step(
     name: str,
     status: str,
     *,
+    unit_id: str = "",
     dropped: int | None = None,
     skipped: bool | int | None = None,
     rewritten: int | None = None,
@@ -649,6 +972,7 @@ async def _step(
     await hooks.on_step(
         name,
         status,
+        unit_id=unit_id,
         dropped=dropped,
         skipped=skipped,
         rewritten=rewritten,

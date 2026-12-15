@@ -44,6 +44,33 @@ class SceneCritique(BaseModel):
     )
 
 
+class ScenePassAnnotation(BaseModel):
+    """One passage of one section, for the critique of a joined scene."""
+
+    model_config = _FORBID
+
+    unit_id: str = Field(description="The section this quote is copied from.")
+    quote: str = Field(description="A quote copied exactly from that section.")
+    instruction: str = Field(description="What the rewrite should do to that quote.")
+
+
+class ScenePassCritique(BaseModel):
+    """The outline and annotations for a scene read as one stretch."""
+
+    model_config = _FORBID
+
+    outline: str = Field(
+        description="The outline the rewrites should follow for the whole scene."
+    )
+    annotations: list[ScenePassAnnotation] = Field(
+        default_factory=list,
+        description=(
+            "Passages in the sections, each naming its section. Empty when "
+            "the scene is finished."
+        ),
+    )
+
+
 class SceneRewrite(BaseModel):
     """The text that replaces one quote."""
 

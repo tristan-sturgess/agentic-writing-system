@@ -3,6 +3,7 @@ export const FIELD_LABEL: Record<string, string> = {
   name: 'Name',
   notes: 'Notes',
   title: 'Title',
+  type: 'Type',
   statement: 'Statement',
   description: 'Description',
   summary: 'Summary',

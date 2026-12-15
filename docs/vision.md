@@ -18,7 +18,7 @@ The writer starts with a description of the story they want.
 
 An agent turns that description into Story Bible records: entities, their properties, the relationships among them, the events, and the arcs. The writer reads that structure, edits it directly, or asks for a revision. That loop repeats until the arcs are worth keeping.
 
-The narrative planner then builds the acts, the chapters, and the scenes, and writes each scene a brief. The writer starts a scene run on a leaf. The run drafts the prose, critiques it, and rewrites the sections it marks. The writer edits the prose or the brief by hand and can run the scene again. The bible stays the source the draft has to agree with.
+The narrative planner then builds the acts, the chapters, and the scenes, and writes each scene a brief. A scene that has distinct parts also has those parts as sections, each with its own brief. The writer starts a scene run on a scene or on a section. The run drafts the prose, critiques it, and rewrites the passages it marks. On a scene that has sections, the run fills the empty sections in order, around any prose already written, and then critiques the stretch as one scene. The writer edits the prose or the brief by hand and can run the scene again. The bible stays the source the draft has to agree with.
 
 The end people want is a polished story. The ordinary path is many revisions. A revision should be cheap to ask for and easy to inspect. The writer can see what each prompt changed in the bible and put a change back the way it was. The persistence doc specifies that history.
 

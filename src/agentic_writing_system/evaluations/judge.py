@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_writing_system.agents.binding import ModelBinding
 from agentic_writing_system.evaluations.models import Score
-from agentic_writing_system.story_bible.records import StoryDocument
+from agentic_writing_system.story_bible.records import NarrativeUnit, StoryDocument
 
 JUDGE_WORKFLOW = "judge"
 BIBLE_RUBRIC_ID = "bible"
@@ -216,7 +216,14 @@ class ProseJudgment(BaseModel):
 
 
 def prose_user_message(before: StoryDocument, after: StoryDocument) -> str:
-    """The leaf's brief, what it depicts, and the prose that was written."""
+    """The brief, what the scene depicts, and the prose that was written.
+
+    A scene with sections is judged from those sections in reading order. Any
+    other story is judged from its one leaf.
+    """
+    sectioned = _sectioned_scene(before)
+    if sectioned is not None:
+        return _sectioned_prose_message(before, after, sectioned)
     leaves = [unit for unit in before.units if not unit.child_ids]
     if len(leaves) != 1:
         msg = "a prose judgment needs exactly one leaf"
@@ -236,6 +243,53 @@ def prose_user_message(before: StoryDocument, after: StoryDocument) -> str:
         f"{depicted or 'None'}\n\n"
         "Prose:\n"
         f"{written}"
+    )
+
+
+def _sectioned_scene(document: StoryDocument) -> NarrativeUnit | None:
+    sectioned = [
+        unit for unit in document.units if unit.type == "scene" and unit.child_ids
+    ]
+    leaves = [unit for unit in document.units if not unit.child_ids]
+    if len(sectioned) != 1:
+        return None
+    children = set(sectioned[0].child_ids)
+    if children and {unit.id for unit in leaves} <= children:
+        return sectioned[0]
+    return None
+
+
+def _sectioned_prose_message(
+    before: StoryDocument, after: StoryDocument, scene: NarrativeUnit
+) -> str:
+    by_id = {unit.id: unit for unit in before.units}
+    written = {unit.id: unit.prose for unit in after.units}
+    labels = _record_text(before)
+    subject_ids: list[str] = list(scene.subject_ids)
+    briefs = [f"Scene brief:\n{scene.brief}"]
+    prose: list[str] = []
+    for child_id in scene.child_ids:
+        child = by_id.get(child_id)
+        if child is None:
+            continue
+        briefs.append(f"Section brief:\n{child.brief}")
+        prose.append(written.get(child_id, ""))
+        for subject_id in child.subject_ids:
+            if subject_id not in subject_ids:
+                subject_ids.append(subject_id)
+    depicted = "\n\n".join(
+        labels[subject_id] for subject_id in subject_ids if subject_id in labels
+    )
+    brief_text = "\n\n".join(briefs)
+    prose_text = "\n\n".join(prose)
+    return (
+        f"{brief_text}\n\n"
+        "Writing style:\n"
+        f"{before.writing_style}\n\n"
+        "Records the scene depicts:\n"
+        f"{depicted or 'None'}\n\n"
+        "Prose:\n"
+        f"{prose_text}"
     )
 
 

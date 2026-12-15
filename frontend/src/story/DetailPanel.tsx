@@ -204,6 +204,7 @@ function PanelBody({
           {found.kind === 'unit' && (
             <WriteScene
               unit={found.record}
+              units={story.units}
               scene={scene}
               onStart={onWriteScene}
               onStop={onStopScene}
@@ -387,6 +388,16 @@ function StoredFields({
   if (unit) {
     return (
       <Stack gap="xs">
+        {unit.type === 'scene' && (
+          <Text size="sm" c="dimmed">
+            Scene
+          </Text>
+        )}
+        {unit.type === 'section' && (
+          <Text size="sm" c="dimmed">
+            Section
+          </Text>
+        )}
         {unit.summary && <Prose>{unit.summary}</Prose>}
         {unit.notes && (
           <Text size="sm" c="dimmed" style={{ whiteSpace: 'pre-wrap' }}>

@@ -121,3 +121,68 @@ def test_gather_uses_reading_order_and_keeps_four_neighbors() -> None:
     assert "Dropped Hour" not in text
     assert "Unit unit_far, a plan" in text
     assert "prose:" not in text.split("Previous sibling unit_before", 1)[0]
+
+
+def test_a_section_sees_the_scene_and_a_sibling_already_written() -> None:
+    document = StoryDocument(
+        writing_style="Plain and close.",
+        tone="Quiet.",
+        unit_ids=["unit_scene", "unit_next"],
+        units=[
+            _unit(
+                "unit_scene",
+                "The gate",
+                type="scene",
+                brief="One stretch at the gate.",
+                prose="DO NOT USE SCENE PROSE",
+                child_ids=["unit_meet", "unit_banter", "unit_fight"],
+            ),
+            _unit(
+                "unit_meet",
+                "They meet",
+                type="section",
+                brief="They arrive.",
+                prose="They met.",
+            ),
+            _unit(
+                "unit_banter",
+                "They banter",
+                type="section",
+                brief="Keep the joke.",
+            ),
+            _unit(
+                "unit_fight",
+                "They fight",
+                type="section",
+                brief="End it.",
+                prose="They fought.",
+            ),
+            _unit(
+                "unit_next",
+                "After",
+                type="scene",
+                brief="The road.",
+                child_ids=["unit_walk"],
+            ),
+            _unit(
+                "unit_walk",
+                "The walk",
+                type="section",
+                brief="She walks.",
+                prose="SECRET NEXT PROSE",
+            ),
+        ],
+    )
+    banter = next(unit for unit in document.units if unit.id == "unit_banter")
+    text = gather_material(document, banter)
+
+    assert "Scene unit_scene" in text
+    assert "brief: One stretch at the gate." in text
+    assert "DO NOT USE SCENE PROSE" not in text
+    assert "They met." in text
+    assert "They fought." in text
+    assert "brief: Keep the joke." in text
+    assert "Write this section." not in text
+    assert "SECRET NEXT PROSE" not in text
+    assert "Next sibling unit_next, a plan" in text
+    assert "title: The walk" in text

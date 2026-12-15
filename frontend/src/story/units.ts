@@ -20,6 +20,7 @@ type StoryLists = {
 
 export type UnitCreateFields = {
   title: string
+  type: '' | 'scene' | 'section'
   summary: string
   notes: string
   brief: string
@@ -140,6 +141,7 @@ export function createUnitWrites(
     ref: CREATED_REF,
     fields: {
       title: fields.title,
+      type: fields.type,
       summary: fields.summary,
       notes: fields.notes,
       brief: fields.brief,

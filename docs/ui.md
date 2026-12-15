@@ -128,11 +128,11 @@ The Arc editor is the detail panel's form for an Arc. It edits the title, the de
 
 ### Narrative Units
 
-A Narrative Unit is edited in the detail panel as structure. The form edits the title, the summary, the notes, the brief, and the Entities, Events, and Arcs it depicts. The brief is the contract in [story-bible.md](story-bible.md). Where the unit sits is a parent, the story or another unit, and a position in that parent's list. The units inside it are reordered with up and down buttons.
+A Narrative Unit is edited in the detail panel as structure. The form edits the title, the type, the summary, the notes, the brief, and the Entities, Events, and Arcs it depicts. The type is scene, section, or ordinary, as [story-bible.md](story-bible.md) defines it. The brief is that same doc's brief. Where the unit sits is a parent, the story or another unit, and a position in that parent's list. The units inside it are reordered with up and down buttons.
 
 On the Narrative Units list and in the detail panel's read view, a unit that has prose shows the first four lines of that text, with its line breaks kept, and a **View** button. **View** opens a modal titled with the unit. The modal renders the prose as Markdown. Raw HTML in the prose is not rendered. A unit with no prose shows neither the preview nor the button.
 
-The form edits the prose as plain text with its line breaks. Nothing in the form is rendered as markup. **Write scene** starts the scene run from [architecture/agents.md](architecture/agents.md), and it is offered on a leaf. When the prose is already non-empty, the button asks first and says that the run replaces it. While the run goes, the panel names the step and **Stop** is offered. A run that ends in error says why, and a draft that did not finish, or came back empty, leaves the prose as it was. When the apply step skips a rewrite, the panel says how many it rewrote and how many it skipped. When the critique marked more than four sections, the panel says how many were set aside. A unit with children shows the brief and the prose, and it does not offer **Write scene**.
+The form edits the prose as plain text with its line breaks. Nothing in the form is rendered as markup. **Write scene** starts the scene run from [architecture/agents.md](architecture/agents.md). It is offered on a scene that has no sections, on a section, and on a scene that has sections. It is not offered on an ordinary unit that has children. On one unit, when the prose is already non-empty, the button asks first and says that the run replaces it. On a scene that has sections, when any section already has prose, the button asks first and says that the run fills the empty sections and may edit any section so they read as one scene. When every section is empty, it does not ask. While the run goes, the panel names the step and **Stop** is offered. When the step names a section, the panel names that section too. A run that ends in error says why, and a draft that did not finish, or came back empty, leaves that unit's prose as it was. When the apply step skips a rewrite, the panel says how many it rewrote and how many it skipped. When the critique marked more than four passages, the panel says how many were set aside. A scene that has sections still shows its own prose field. The run does not write that field.
 
 The story page names a scene run that is going, with the unit's title and **Stop**, so the writer can see it from another view. The run's commits load the story again, as a chat turn's do.
 
@@ -249,7 +249,7 @@ The story list does not include a run's story. The run removes that story when i
 
 ## Screens that are planned
 
-No new screen is waiting in this list. The chat's agent selector and **Write scene** on a leaf are specified in the sections above. [build-sequence.md](build-sequence.md) places them. A later slice adds a new screen here, with a section, before it is built.
+No new screen is waiting in this list. The chat's agent selector and **Write scene** are specified in the sections above. [build-sequence.md](build-sequence.md) places them. A later slice adds a new screen to this doc, under its own heading, before it is built.
 
 ## What the writer does across views
 

@@ -96,6 +96,7 @@ def plan_create(
     subject_ids: list[str],
     parent_id: str | None,
     index: int | None,
+    type: Literal["", "scene", "section"] = "",
 ) -> UnitPlan:
     """The new unit, then the list update that places ``@new`` in it."""
     parent = _parent_list(document, parent_id)
@@ -109,6 +110,7 @@ def plan_create(
         ref=_NEW,
         fields=NarrativeUnitFields(
             title=title,
+            type=type,
             summary=summary,
             notes=notes,
             brief=brief,

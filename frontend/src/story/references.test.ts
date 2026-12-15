@@ -78,6 +78,7 @@ const story: Story = {
     {
       id: 'unit_act',
       title: 'Act',
+      type: '',
       summary: '',
       notes: '',
       brief: '',
@@ -89,6 +90,7 @@ const story: Story = {
     {
       id: 'unit_scene',
       title: 'Scene',
+      type: '',
       summary: '',
       notes: '',
       brief: '',

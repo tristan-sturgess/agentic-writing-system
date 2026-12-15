@@ -96,32 +96,57 @@ def no_prose_check(bible_after: StoryDocument) -> Check:
 
 
 def prose_only_check(before: StoryDocument, after: StoryDocument) -> Check:
-    """`prose_only`: only the one leaf's prose changed, and it is a scene."""
+    """`prose_only`: only the prose a scene run may write changed.
+
+    A scene with sections writes those sections. Any other story writes its one
+    leaf. The two built fixtures are each one leaf.
+    """
     return _check("prose_only", _prose_only_problems(before, after))
 
 
 def _prose_only_problems(before: StoryDocument, after: StoryDocument) -> list[str]:
-    leaves = [unit for unit in after.units if not unit.child_ids]
-    if len(leaves) != 1:
+    writable = _writable_ids(after)
+    if writable is None:
+        leaves = [unit for unit in after.units if not unit.child_ids]
         return [f"Expected one leaf. Found {len(leaves)}."]
-    leaf = leaves[0]
-    if not leaf.prose.strip():
-        return ["The leaf's prose is empty."]
-    if contains_tool_tag(leaf.prose):
-        return ["The leaf's prose contains a tool-call tag."]
-    before_rest = _without_prose(before, leaf.id)
-    after_rest = _without_prose(after, leaf.id)
+    by_id = {unit.id: unit for unit in after.units}
+    for unit_id in writable:
+        unit = by_id[unit_id]
+        if not unit.prose.strip():
+            return ["A unit the run writes has empty prose."]
+        if contains_tool_tag(unit.prose):
+            return ["A unit the run writes contains a tool-call tag."]
+    before_rest = _without_prose(before, writable)
+    after_rest = _without_prose(after, writable)
     if before_rest != after_rest:
-        return ["The story changed outside the leaf's prose."]
+        return ["The story changed outside the prose the run writes."]
     return []
 
 
-def _without_prose(document: StoryDocument, unit_id: str) -> dict[str, Any]:
+def _writable_ids(document: StoryDocument) -> list[str] | None:
+    """The units a scene run may write, in reading order, or None."""
+    sectioned = [
+        unit for unit in document.units if unit.type == "scene" and unit.child_ids
+    ]
+    leaves = [unit for unit in document.units if not unit.child_ids]
+    if len(sectioned) == 1:
+        children = list(sectioned[0].child_ids)
+        known = {unit.id for unit in document.units}
+        if children and {unit.id for unit in leaves} <= set(children):
+            return [child_id for child_id in children if child_id in known]
+        return None
+    if len(leaves) == 1:
+        return [leaves[0].id]
+    return None
+
+
+def _without_prose(document: StoryDocument, unit_ids: list[str]) -> dict[str, Any]:
     dumped = document.model_dump(mode="json")
     units = dumped.get("units")
+    clearing = set(unit_ids)
     if isinstance(units, list):
         for unit in units:
-            if isinstance(unit, dict) and unit.get("id") == unit_id:
+            if isinstance(unit, dict) and unit.get("id") in clearing:
                 unit["prose"] = ""
     return dumped
 

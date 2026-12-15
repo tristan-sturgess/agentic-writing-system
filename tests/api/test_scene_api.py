@@ -15,7 +15,11 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from langchain_core.messages import AIMessage
 
-from agentic_writing_system.agents.scene.run import NOT_A_LEAF, WOULD_REPLACE
+from agentic_writing_system.agents.scene.run import (
+    NOT_A_LEAF,
+    WOULD_EDIT,
+    WOULD_REPLACE,
+)
 from agentic_writing_system.api.app import create_app
 from agentic_writing_system.settings import Settings
 from tests.agents.test_scene_run import SceneModel
@@ -77,6 +81,41 @@ async def _leaf(client: AsyncClient, story_id: str, *, prose: str = "") -> str:
     unit_id = created.json()["created"][0]["id"]
     assert isinstance(unit_id, str)
     return unit_id
+
+
+async def _sectioned(
+    client: AsyncClient, story_id: str, *, prose: str = ""
+) -> tuple[str, str]:
+    fields: dict[str, Any] = {"title": "They meet", "type": "section"}
+    if prose:
+        fields["prose"] = prose
+    created = await client.post(
+        f"/api/stories/{story_id}/commits",
+        json={
+            "writes": [
+                {"op": "create", "kind": "unit", "fields": fields, "ref": "meet"},
+                {
+                    "op": "create",
+                    "kind": "unit",
+                    "fields": {
+                        "title": "The dock",
+                        "type": "scene",
+                        "prose": "Left on the scene.",
+                        "child_ids": ["@meet"],
+                    },
+                    "ref": "scene",
+                },
+                {
+                    "op": "set_story",
+                    "revision": 1,
+                    "fields": {"unit_ids": ["@scene"]},
+                },
+            ]
+        },
+    )
+    assert created.status_code == 200, created.text
+    by_ref = {item["ref"]: item["id"] for item in created.json()["created"]}
+    return by_ref["scene"], by_ref["meet"]
 
 
 async def _parent(client: AsyncClient, story_id: str) -> str:
@@ -193,6 +232,29 @@ async def test_a_unit_with_children_is_refused_before_a_model_exists(
 
 
 @pytest.mark.asyncio
+async def test_a_section_with_prose_is_refused_until_replace_is_confirmed(
+    client: AsyncClient,
+) -> None:
+    story_id = await _story(client)
+    scene_id, section_id = await _sectioned(client, story_id, prose="Already here.")
+    refused = await client.post(f"/api/stories/{story_id}/units/{scene_id}/prose")
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == WOULD_EDIT
+    story = (await client.get(f"/api/stories/{story_id}")).json()
+    assert _prose(story, section_id) == "Already here."
+    assert _prose(story, scene_id) == "Left on the scene."
+
+
+async def test_a_scene_whose_sections_are_empty_is_not_blocked_by_its_own_prose(
+    client: AsyncClient,
+) -> None:
+    story_id = await _story(client)
+    scene_id, _section_id = await _sectioned(client, story_id)
+    response = await client.post(f"/api/stories/{story_id}/units/{scene_id}/prose")
+    assert response.status_code == 422
+    assert response.json()["detail"] == "No OpenRouter API key is set."
+
+
 async def test_existing_prose_is_refused_until_replace_is_confirmed(
     client: AsyncClient,
 ) -> None:

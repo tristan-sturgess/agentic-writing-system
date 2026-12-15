@@ -37,6 +37,7 @@ test('a create places @created in the parent list, in the same commit', () => {
     createUnitWrites(
       {
         title: 'Act Two',
+        type: '',
         summary: '',
         notes: '',
         brief: 'Mara must leave.',
@@ -52,6 +53,7 @@ test('a create places @created in the parent list, in the same commit', () => {
       ref: 'created',
       fields: {
         title: 'Act Two',
+        type: '',
         summary: '',
         notes: '',
         brief: 'Mara must leave.',

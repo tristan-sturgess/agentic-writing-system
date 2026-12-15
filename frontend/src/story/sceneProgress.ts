@@ -7,6 +7,8 @@ export type SceneStepName = (typeof SCENE_STEPS)[number]
 
 export type SceneFollow = {
   step: SceneStepName | null
+  /** The unit the latest step is writing. Empty until a step names one. */
+  stepUnitId: string
   dropped: number
   /** Set when apply finishes. Null until then, including a scene with no rewrites. */
   rewritten: number | null
@@ -18,6 +20,7 @@ export type SceneFollow = {
 export function emptyFollow(): SceneFollow {
   return {
     step: null,
+    stepUnitId: '',
     dropped: 0,
     rewritten: null,
     skipped: null,
@@ -34,7 +37,8 @@ const STEP_LABEL: Record<SceneStepName, string> = {
   apply: 'Apply',
 }
 
-export function stepLabel(step: SceneStepName): string {
+export function stepLabel(step: SceneStepName, sectionTitle?: string): string {
+  if (sectionTitle) return `${STEP_LABEL[step]}: ${sectionTitle}`
   return STEP_LABEL[step]
 }
 
@@ -69,15 +73,19 @@ function applyStep(follow: SceneFollow, data: unknown): SceneFollow {
   const name = data.name
   const status = data.status
   if (!isStep(name) || (status !== 'started' && status !== 'finished')) return follow
-  let next: SceneFollow = { ...follow, step: name }
-  if (name === 'critique' && status === 'finished' && typeof data.dropped === 'number') {
-    next = { ...next, dropped: data.dropped }
+  const unitId = typeof data.unit_id === 'string' ? data.unit_id : follow.stepUnitId
+  let next: SceneFollow = { ...follow, step: name, stepUnitId: unitId }
+  if (name === 'critique' && status === 'finished') {
+    const dropped = typeof data.dropped === 'number' ? data.dropped : 0
+    next = { ...next, dropped: follow.dropped + dropped }
   }
   if (name === 'apply' && status === 'finished') {
+    const rewritten = typeof data.rewritten === 'number' ? data.rewritten : 0
+    const skipped = typeof data.skipped === 'number' ? data.skipped : 0
     next = {
       ...next,
-      rewritten: typeof data.rewritten === 'number' ? data.rewritten : 0,
-      skipped: typeof data.skipped === 'number' ? data.skipped : 0,
+      rewritten: (follow.rewritten ?? 0) + rewritten,
+      skipped: (follow.skipped ?? 0) + skipped,
     }
   }
   return next

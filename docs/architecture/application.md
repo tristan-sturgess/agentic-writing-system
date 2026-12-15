@@ -79,7 +79,7 @@ The story read, the import, the export, and an evaluation's bible copies use one
 
 | Field | Contents |
 | --- | --- |
-| `schema_version` | The version of this shape. `1`. The order spans do not change it. They add kinds of span to `when`, a document written before them is still valid, and a new version would make the import refuse every export made so far. The brief is the same. A unit written before it has an empty brief, and the version stays 1 for that reason. |
+| `schema_version` | The version of this shape. `1`. The order spans do not change it. They add kinds of span to `when`, a document written before them is still valid, and a new version would make the import refuse every export made so far. The brief is the same. A unit written before it has an empty brief, and the version stays 1 for that reason. `type` is the same. A unit written before it is an ordinary unit, and the version stays 1. |
 | `title`, `description`, `premise`, `tone`, `themes`, `writing_style` | The framing fields. Each is text, and each may be empty. |
 | `unit_ids` | The top-level Narrative Units in reading order. |
 | `entities`, `properties`, `assertions`, `events`, `units`, `arcs` | One list per kind of record, each record with the fields [story-bible.md](../story-bible.md) gives that kind. |
@@ -253,7 +253,7 @@ The arc chat is the first endpoint that streams and the first that has to carry 
 | `GET /conversations/{conversation_id}` | The row, the latest turn's id and status, with `interrupted` beside the status, and the transcript: the thread's messages in order, as items of type `user`, `assistant`, `tool_call`, `tool_result`, and `commit`. The first two carry `text`, and the last three carry the fields of the stream's events of the same name. A `commit` item follows the result of the tool call that made it, as the event does, so a transcript read later names the same records the stream did. A `user` item is what the writer typed, without the note about what they had open. There is no system message in the thread, and none is projected. Reading a transcript needs no API key. |
 | `DELETE /conversations/{conversation_id}` | Removes the row and the thread. A conversation with a running turn is refused with `409`. |
 | `POST /conversations/{conversation_id}/turns` | Starts a turn on that conversation. [A turn](#a-turn) below. |
-| `POST /stories/{story_id}/units/{unit_id}/prose` | Starts a scene run on that leaf. [A scene run](#a-scene-run) below. |
+| `POST /stories/{story_id}/units/{unit_id}/prose` | Starts a scene run on that scene or section. [A scene run](#a-scene-run) below. |
 | `GET /stories/{story_id}/turns` | The story's turns, newest first: id, workflow, status, with `interrupted` beside the status, `unit_id` (empty for a chat turn), and `conversation_id` (empty for a scene run). `workflow` filters to one. The story page uses it to find a scene run that is going. |
 | `GET /turns/{turn_id}` | The turn row, with `interrupted` derived from the heartbeat. |
 | `GET /turns/{turn_id}/events` | The SSE stream. [The stream](#the-stream) below. |
@@ -326,7 +326,7 @@ These endpoints are planned. They are built with the evaluations.
 
 `POST /runs/pairs`, the optional pairwise comparison, waits. The evaluations doc specifies it. This slice does not build it.
 
-The run task for `chat` and `narrative` is the turn task called once per fixture message with the run's `workflow_run_id` in the context, then the checks, the probes, and the judge, as [Background routines](#background-routines) says. A chat run is a sequence of turns on one conversation, each with its own turn row, so the run and the chat share one lifecycle and one stop. A `scene` run is one scene turn on the fixture's leaf, with that `workflow_run_id`, and then the same checks and judge. It creates no conversation.
+The run task for `chat` and `narrative` is the turn task called once per fixture message with the run's `workflow_run_id` in the context, then the checks, the probes, and the judge, as [Background routines](#background-routines) says. A chat run is a sequence of turns on one conversation, each with its own turn row, so the run and the chat share one lifecycle and one stop. A `scene` run is one scene turn on the fixture's unit, with that `workflow_run_id`, and then the same checks and judge. It creates no conversation. The two scene fixtures each name one leaf.
 
 ## A turn
 
@@ -339,7 +339,7 @@ A turn is a job the service owns. It has a durable row and a task that is not du
 | `turn_id` | Key. Assigned by the store. |
 | `conversation_id`, `story_id`, `user_id` | The conversation the turn runs on, its story, and the acting user. `conversation_id` is empty on a scene run. |
 | `workflow` | `chat`, `narrative`, or `scene`. A chat turn takes it from the conversation. |
-| `unit_id` | The leaf, on a scene run. Empty on a chat turn. |
+| `unit_id` | The scene or section the writer started, on a scene run. Empty on a chat turn. |
 | `run_id` | The id the service minted for this invoke and put in the config, as the logging doc requires. The call records and the commit records of this turn carry the same value. A scene run passes it into every node. |
 | `workflow_run_id` | Empty for the chat. The evaluation run's id when the runner started this turn. |
 | `instance_id` | The process running the task. |
@@ -389,7 +389,7 @@ Version 2 stored `cancel_requested` on its job and nothing read it. The check is
 The handler, in order:
 
 1. Resolves the story for the acting user. Not theirs is `404`. An unknown unit is `404`.
-2. A unit with children is `422` with one sentence, that prose is written on a leaf. A unit whose `prose` is non-empty, when `replace` is false, is `409` with one sentence, that the run would replace it.
+2. An ordinary unit with children is `422` with one sentence, that prose is written on a scene or a section. A unit with no children is the one-unit run: a scene with no sections, or a section. A scene with sections is the sectioned run. A one-unit run whose `prose` is non-empty, when `replace` is false, is `409` with one sentence, that the run would replace it. A sectioned run where any section's `prose` is non-empty, when `replace` is false, is `409` with one sentence, that the run would edit a section that already has prose. The scene's own prose does not count, because that run does not write it.
 3. Checks that the story has no scene turn at `running`, by the same alive-instance rule as a second prompt. A second scene run is `409` with the running turn's id. A chat turn on the story does not block it, and it does not block a chat turn.
 4. Resolves `scene_outline`, `scene_draft`, `scene_critique`, and `scene_rewrite` for this user. No API key is `422` before any call is made.
 5. Mints a `run_id`, writes the turn row at `running` with `workflow` `scene`, this `unit_id`, an empty `conversation_id`, and an empty `workflow_run_id`, and starts the task. An evaluation run that starts the same task stores its id in `workflow_run_id`.
@@ -412,7 +412,7 @@ The stop is the same row. The graph reads it before it starts a node, as the age
 | `commit` | `commit_id`, `record_ids`, `tool_call_id` | A write tool's commit landed. Emitted after that tool's `tool_result`, from the commit id and record ids the tool returned. The frontend loads the story again, and the chat view lists those records on the tool call's line, as [ui.md](../ui.md) says. |
 | `cancelled` | `ended_by` | The turn ended by a stop or the recursion limit. Terminal. |
 | `error` | `message` | The invoke raised. Terminal. |
-| `step` | `name`, `status`. A finished `critique` also carries `dropped`. A finished `rewrite` also carries `skipped`. A finished `apply` also carries `rewritten` and `skipped`. | A scene node started or finished. `name` is `outline`, `draft`, `critique`, `rewrite`, or `apply`. `status` is `started` or `finished`. `dropped` is how many annotations past four were set aside. `skipped` on a rewrite is true when that quote was not applied. `rewritten` and `skipped` on `apply` are the counts. A chat turn does not emit `step`. |
+| `step` | `name`, `status`, `unit_id`. A finished `critique` also carries `dropped`. A finished `rewrite` also carries `skipped`. A finished `apply` also carries `rewritten` and `skipped`. | A scene node started or finished. `name` is `outline`, `draft`, `critique`, `rewrite`, or `apply`. `status` is `started` or `finished`. `unit_id` is the unit that step is writing: the one unit, the section in a walk, or the scene on the scene critique. A scene-pass rewrite carries the section the annotation named. `dropped` is how many annotations past four were set aside. `skipped` on a rewrite is true when that quote was not applied. `rewritten` and `skipped` on `apply` are the counts. A chat turn does not emit `step`. |
 | `done` | nothing | The turn finished. Terminal. |
 
 The service consumes LangGraph's stream and maps by message type: an assistant chunk is `assistant_delta`; a completed assistant message's `tool_calls` are `tool_call` events; a tool message is `tool_result`, and a `commit` when its result carries a commit. An assistant message that arrives whole, from a model that does not stream, is one `assistant_delta` with all of its text. Text is the message's text blocks only, so a reasoning block is never a delta. A system message has no event type, so it cannot reach the transcript. That is the prompt-assembly doc's rule enforced on the wire. The frontend never sees a LangGraph message, and the filter is not its job. Forwarding LangGraph's stream modes was set aside for that reason: it would have put the filter in the frontend, against LangGraph's shapes, which is how version 2 rendered a system prompt as assistant text.

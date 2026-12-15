@@ -1,6 +1,6 @@
 # Agents
 
-This is how an agent changes the Story Bible, and what the workflows do. The arc-planning chat takes a description and writes the arcs and the records those arcs need. The narrative-planning chat builds the Narrative Units and assigns records already in the bible to them. The scene-writing graph fills one leaf's prose from that unit's brief. The Story Bible doc is the authority for the records and the save rules. The persistence doc is the authority for the commit. The model-configuration doc owns the nodes and the prefix. The prompt-assembly doc owns which layer a piece of context belongs in. This doc owns the tools, each workflow's job, and the choices that are still open.
+This is how an agent changes the Story Bible, and what the workflows do. The arc-planning chat takes a description and writes the arcs and the records those arcs need. The narrative-planning chat builds the Narrative Units and assigns records already in the bible to them. The scene-writing graph fills the prose of one scene, or of one section of a scene, from that unit's brief. Started on a scene that has sections, it fills each empty section in order and then critiques the stretch as one scene. The Story Bible doc is the authority for the records and the save rules. The persistence doc is the authority for the commit. The model-configuration doc owns the nodes and the prefix. The prompt-assembly doc owns which layer a piece of context belongs in. This doc owns the tools, each workflow's job, and the choices that are still open.
 
 ## What an agent may change
 
@@ -48,7 +48,7 @@ One turn does this:
 2. The agent reads what it needs and writes framing, Entities, Properties, Assertions, Events, and Arcs.
 3. Each write commits as it succeeds. The story on disk changes at that commit. The writer can inspect it and edit it during the run. When the turn ends, the history shows every commit it made, and the writer can revert the turn or any one commit in it. Another prompt on this conversation waits until the run has ended. A turn whose process died is not running: the application doc reports it as interrupted under the heartbeat rule, and it does not block the next prompt.
 
-Narrative Units are out of this workflow. The agent does not create them, and it does not write scene text. It does not touch `unit_ids`, any unit's `child_ids`, or any unit's `brief` or `prose`. The narrative planner owns the units. The scene graph owns a leaf's prose. This agent leaves both alone.
+Narrative Units are out of this workflow. The agent does not create them, and it does not write scene text. It does not touch `unit_ids`, any unit's `child_ids`, or any unit's `brief` or `prose`. The narrative planner owns the units. The scene graph owns the prose of a scene or a section. This agent leaves both alone.
 
 Plot is the Events and the Arcs. The agent does not decide what happens by simulating a character's reaction, and it does not run an interpretation step that derives a rank or a signal. Version 2's plot loop was constrained by that chain: a desired later beat had to be justified by replaying character state forward. Here a later Event is just an Event the agent writes. Coherence is the writer's judgment and the agent's reading of the records. The tools check references. They do not check whether a beat is dramatically plausible, and they do not check whether two statements contradict. Both save, as the Story Bible doc says.
 
@@ -143,11 +143,11 @@ One turn does what the arc chat's turn does: the writer sends a description or a
 The node's base prompt is the system prompt passed to `create_agent`. The user's prefix is a different string. The prefix middleware applies it. The wording is the prompt builder's. The obligations are these:
 
 - The job is to turn the user's description, and later prompts, into Narrative Units for this story.
-- Read the bible. Assign Entities, Events, and Arcs that are already stored. Do not create or edit them, and do not edit the framing. When the structure needs a record that is not there, tell the writer and leave it off the unit.
-- A leaf is a scene. A unit with children is an act or a chapter. The story's `unit_ids` are the top level, in reading order.
-- Write a brief on a scene that will get prose. The brief says what must happen, what must not happen, and what must not change, and it stays short. An act or a chapter gets a brief when the writer asks. The brief is the contract. Notes are for anything else the writer should see. Do not put the contract only in the notes.
+- Read the bible. Assign Entities, Events, and Arcs that are already stored. Do not create or edit them, and do not edit the framing. When the structure needs a record that is not there, tell the writer and leave it off the unit. On a scene with sections, assign a record to the section that depicts it.
+- A scene is one continuous stretch. Set its `type` to `scene`. When that stretch has parts the writer would draft separately, those parts are sections, children of the scene, in reading order, each with `type` `section`. A section has no children. A scene that is one piece has no sections. An act or a chapter is an ordinary unit, and `type` is left off. The story's `unit_ids` are the top level, in reading order.
+- Write a brief on a scene, and a brief on each of its sections. The brief stays short. It says why the unit is here and what should land, what must happen, what must not happen, and what must not change. When the telling differs from the story around it, the brief says how: whose point of view, what to push, and what to hold back. A section's brief is about that part. An act or a chapter gets a brief when the writer asks. The brief is the contract. Notes are for anything else the writer should see. Do not put the contract only in the notes.
 - Do not write prose, and do not pass `prose` to a tool.
-- When a unit already has prose, change its brief, its summary, or its subjects only when the writer asks, and tell the writer the prose was written for the old contract.
+- When a unit already has prose, change its brief, its summary, or its subjects only when the writer asks, and tell the writer the prose was written for the old contract. The same holds for a scene when any of its sections has prose.
 - Do not delete a unit that has prose. Tell the writer, and do not retry the delete.
 - Use the tools. Do not treat a record as stored until an ordinary tool result says so. A result with status `error` is a refusal. Correct that call. Do not repeat the refused write. Use the ids the tools return.
 - Revert when the user asks for something to be undone. Read the history first.
@@ -159,8 +159,8 @@ The read tools and `revert_commits` are the arc chat's, in the table above. A wr
 
 | Tool | Commit | What the model supplies | What the tool returns |
 | --- | --- | --- | --- |
-| `create_unit` | yes | `title`, and optionally `summary`, `notes`, `brief`, and `subject_ids`. `parent_id` is the unit this one sits inside, or omitted when it sits on the story. `index` is the position in that list, and omitted means the end. | The commit result, including the minted id |
-| `update_unit` | yes | The id, and the fields that change: `title`, `summary`, `notes`, `brief`, `subject_ids` | The commit result |
+| `create_unit` | yes | `title`, and optionally `type`, `summary`, `notes`, `brief`, and `subject_ids`. `type` is `scene`, `section`, or omitted. `parent_id` is the unit this one sits inside, or omitted when it sits on the story. `index` is the position in that list, and omitted means the end. | The commit result, including the minted id |
+| `update_unit` | yes | The id, and the fields that change: `title`, `type`, `summary`, `notes`, `brief`, `subject_ids` | The commit result |
 | `move_unit` | yes | The id, `parent_id` as on create, and `index` | The commit result |
 | `delete_unit` | yes | The id | The commit result, or the refusal |
 
@@ -212,41 +212,66 @@ No run waits for the writer to approve a commit, including a run that uses this 
 
 Some work needs an order the model must not skip. That workflow is a LangGraph graph. The edges fix the step order. Each node that calls a model is an agent from the shared builder, with its own registry entry and its own base prompt. The graph is an entry point of its own. Neither chat agent carries it as a tool it can reorder or skip.
 
-The scene graph is that workflow. The writer starts it on one leaf. It writes an outline, drafts the prose, critiques the draft, and rewrites the sections the critique marks. Then it returns. One pass. The outline and the annotations last for the run. They are not fields, and they are not commits. The prose commits are what the run keeps. A process that dies keeps the last prose commit and loses the outline, which is the persistence doc's rule for a run that lives in the process.
+The scene graph is that workflow. The writer starts it on a scene that has no sections, on a section, or on a scene that has sections. On one unit, a scene with no sections or a section, it writes an outline, drafts the prose, critiques the draft, and rewrites the passages the critique marks. One pass. On a scene that has sections, it gives that same pass to each section whose prose is empty, in reading order, and then critiques the stretch as one scene and rewrites the passages that critique marks. The outline and the annotations last for the run. They are not fields, and they are not commits. The prose commits are what the run keeps. A process that dies keeps the last prose commit and loses the outline, which is the persistence doc's rule for a run that lives in the process.
 
 The arc chat stays a tool loop, because the writer is in that loop and the next prompt is the revision. The same is true of the narrative planner. Version 2's scene-writing graph and its intimacy graph are not ported. The intimacy workflow depended on replay and signals, which the Story Bible dropped. A belief, if a story needs one, is a Property or an Assertion the arc chat writes.
 
 ### What the run reads
 
-The gather step calls no model. It loads the leaf and the material the later nodes see, through the same reads the story endpoints use:
+The gather step calls no model. It loads the unit and the material the later nodes see, through the same reads the story endpoints use.
+
+When the gather reads another unit's text and that unit is a scene with sections, the text is those sections' prose in reading order. When every section's prose is empty, the gather uses the scene's title, summary, and brief and each section's title, summary, and brief, labeled as a plan. It does not use the prose stored on the scene itself. For any other unit, non-empty prose is the text, and empty prose is the unit's title, summary, and brief, labeled as a plan.
+
+For one unit, a scene with no sections or a section, the material is:
 
 - The unit's title, summary, notes, and brief.
-- The title, summary, and brief of each unit above it, from its parent to the top.
+- When the unit is a section, the parent scene's title, summary, notes, and brief, and every sibling section. A sibling contributes its brief. A sibling whose prose is non-empty also contributes that prose. A sibling whose prose is empty contributes its title, summary, and brief, labeled as a plan.
+- The title, summary, and brief of each unit above the scene, from the scene's parent to the top. When the unit is a scene with no sections, from that scene's parent to the top.
 - The story's `writing_style` and `tone`.
-- The stored records in the unit's `subject_ids`.
-- The previous sibling in reading order. When its prose is non-empty, that prose. When it is empty, the sibling's title, summary, and brief, labeled as a plan.
-- The next sibling's title, summary, and brief. When that sibling has no prose, those are labeled as a plan. Its prose is not included.
-- Up to four other units that share a subject with this one, the nearest in reading order, excluding the previous and next sibling. Each contributes its title, summary, and brief, labeled as a plan when it has no prose.
+- The stored records in the unit's `subject_ids`. When the unit is a section, also the records in the scene's `subject_ids`.
+- The previous sibling of the scene in reading order, as text by the rule above. When the unit being written is itself a scene with no sections, that sibling is its previous sibling.
+- The next sibling of the scene: its title, summary, and brief, and, when it is a scene with sections, each section's title, summary, and brief. Labeled as a plan. Its prose is not included.
+- Up to four other units that share a subject with this one, the nearest in reading order, excluding the sibling sections, the previous sibling, and the next sibling. Each contributes its title, summary, and brief, labeled as a plan when it has no prose. A scene with sections contributes the scene brief and each section brief, labeled as a plan when the sections have no prose.
+
+The scene critique, the pass over a scene that has sections, reads the scene's title, summary, notes, and brief, and every section's title, summary, brief, and prose, in reading order. It also reads the ancestors, the style and tone, the subjects of the scene and of its sections, and the previous and next sibling of the scene, by the same rules as a one-unit gather.
 
 Reading order is the unit tree. Version 2 picked the previous scene by event chronology and fell back to list order. Event time is a different order from the order the story is told, and this run uses the order the tree stores.
 
-An empty brief does not refuse the run. The nodes then work from the summary, the notes, and the subjects. A unit with children is refused before any model call. The application doc owns that refusal, the one scene run at a time, and the confirm before a run replaces prose that is already there.
+An empty brief does not refuse the run. The nodes then work from the summary, the notes, and the subjects. An ordinary unit with children is refused before any model call. A scene with sections is the sectioned run, not a refusal. The application doc owns that refusal, the one scene run at a time, and the confirm before a run replaces or edits prose that is already there.
 
-### The steps
+### One unit
 
-The nodes are classified in the model-configuration doc. The wording of each base prompt is the prompt builder's. The obligations are these.
+The nodes are classified in the model-configuration doc. The wording of each base prompt is the prompt builder's. The obligations are these. A passage is a quoted span of prose. A section is a Narrative Unit.
 
-1. **Outline.** Node `scene_outline`. One structured call, a single text field `outline`. It writes the outline of the scene the brief asks for, from the gathered material. The outline is for the draft. It is not prose. It does not add events the brief and the records do not support. Missing information stays unspecified. Nothing is committed.
-2. **Draft.** Node `scene_draft`. No tools, and no structured output. The model's reply is the scene. The prose follows the outline and the brief. What the brief says must not happen does not happen, and what it says must not change stays. The reply is only that prose. Long prose is not a JSON field and not a tool argument.
-3. **Critique.** Node `scene_critique`. One structured call. It reads the draft against the brief, the outline, and the gathered material. It returns `outline`, the outline the rewrites should follow, changed where the draft's outline is what should change and unchanged where it is right. It returns `annotations`, up to four. Each annotation is a `quote` copied exactly from the draft and an `instruction` for that quote. It annotates a section that misses the brief, contradicts the material, or is the part a wrong outline produced. It leaves a section that is doing its job. No annotations is a finished scene. The critique does not rewrite the bible to match the prose.
+1. **Outline.** Node `scene_outline`. One structured call, a single text field `outline`. It writes the outline of the prose the brief asks for, from the gathered material. The outline is for the draft. It is not prose. It does not add events the brief and the records do not support. Missing information stays unspecified. Nothing is committed.
+2. **Draft.** Node `scene_draft`. No tools, and no structured output. The model's reply is the prose of this unit. It follows the outline and the brief, and the scene's brief when the unit is a section. What the briefs say must not happen does not happen, and what they say must not change stays. The reply fits the sibling prose the gather included. It does not rewrite those siblings. The reply is only this unit's prose. Long prose is not a JSON field and not a tool argument.
+3. **Critique.** Node `scene_critique`. One structured call. It reads the draft against the brief, the outline, and the gathered material. It returns `outline`, the outline the rewrites should follow, changed where the draft's outline is what should change and unchanged where it is right. It returns `annotations`, up to four. Each annotation is a `quote` copied exactly from the draft and an `instruction` for that quote. It annotates a passage that misses the brief, contradicts the material, or is the part a wrong outline produced. It leaves a passage that is doing its job. No annotations is a finished draft. The critique does not rewrite the bible to match the prose.
 4. **Rewrite.** Node `scene_rewrite`, once per annotation kept, at the same time. Each call sees the brief, the revised outline, the full draft, every kept annotation, and which one it is rewriting. It returns the replacement text for that quote, in the voice of the draft. It does not see another rewrite's replacement. Four is the bound, so one critique cannot start an unbounded set of calls. Past four, the first four are kept and the rest are dropped.
-5. **Apply.** No model. In the critique's order, each replacement whose quote occurs exactly once in the current prose, and does not overlap a quote already applied, is one commit of that unit's `prose`. A quote that matches nothing or more than once is skipped. The apply step does not search for a near match. Version 2 fell through from a missed exact match into a windowed fuzzy search, and on a long scene that search stalled the run. A cheaper match, if one is ever added, has to stay bounded. [future-work.md](../future-work.md) holds that.
+5. **Apply.** No model. In the critique's order, each replacement whose quote occurs exactly once in that unit's current prose, and does not overlap a quote already applied, is one commit of that unit's `prose`. A quote that matches nothing or more than once is skipped. The apply step does not search for a near match. Version 2 fell through from a missed exact match into a windowed fuzzy search, and on a long scene that search stalled the run. A cheaper match, if one is ever added, has to stay bounded. [future-work.md](../future-work.md) holds that.
 
-The draft's consumer reads the token stream. When the model finishes the reply, one commit writes that text to the unit's `prose`. A reply cut off by the length limit, a stream that drops, or an error leaves the unit as it was, and the run ends in error with that reason. The partial is not saved. An empty reply is the same. The write uses the same check as a write tool: a value that contains a tool-call tag is not stored, and the run ends in error.
+Started on one unit, a critique that returns no annotations ends the run on the draft.
 
-Each prose commit updates `prose` only, guarded by the unit's revision. When the writer, or another run, has changed a field of that unit since the run read it, the commit conflicts and does not reapply, and the run ends in error with the unit as that edit left it. The writer's edit stands. A commit that landed stays. The stop below can leave the draft in place and skip the rest.
+### A scene with sections
 
-When the critique returns no annotations, the run ends on the draft. An outline the critique revised reaches the story only through the rewrites that use it. The run does not draft the scene again from the new outline.
+The graph walks the scene's sections in reading order. A section whose prose is non-empty is left as it is. An empty section gets the one-unit pass above. Each of those passes gathers again, so a section drafted later in the walk sees the prose this run has already committed, and a section drafted earlier sees a later section the writer had already written. The one-unit critique on a section ends that section's pass. The walk continues.
+
+When the walk finishes, one scene critique uses `scene_critique` on the joined scene. It reads the sections as one continuous scene. It returns `outline`, the outline the rewrites should follow for the whole stretch. It returns `annotations`, up to four. Each annotation is `unit_id`, the section the quote comes from, a `quote` copied exactly from that section's prose, and an `instruction`. It marks a passage that breaks the scene brief, a section brief, or the join between parts: a transition, a repeated beat, a tone that does not carry. It leaves a passage that is doing its job. It does not rewrite the bible to match the prose. No annotations ends the run with the sections as they are.
+
+`scene_rewrite` then runs once per annotation kept, at the same time. Each call sees the scene brief, every section brief, the prose of every section, the outline, every kept annotation, and which one it is rewriting. It returns the replacement for that quote, in the voice of the section it comes from. It does not see another rewrite's replacement. Past four, the first four are kept and the rest are dropped.
+
+Apply is the one-unit apply, against the section named by `unit_id`. A quote is matched in that section's prose.
+
+The scene pass does not run `scene_outline` and does not draft the scene again. The sections already hold the prose. An outline the critique wrote reaches the story only through the rewrites that use it.
+
+A section whose draft does not finish stays as it was, the run ends in error, later sections are not started, and the scene critique does not run. Sections this run already committed stay.
+
+### What a prose commit does
+
+The draft's consumer reads the token stream. When the model finishes the reply, one commit writes that text to the unit's `prose`. A reply cut off by the length limit, a stream that drops, or an error leaves that unit as it was, and the run ends in error with that reason. The partial is not saved. An empty reply is the same. The write uses the same check as a write tool: a value that contains a tool-call tag is not stored, and the run ends in error.
+
+Each prose commit updates `prose` only, guarded by the unit's revision. When the writer, or another run, has changed a field of that unit since the run read it, the commit conflicts and does not reapply, and the run ends in error with the unit as that edit left it. The writer's edit stands. A commit that landed stays. The stop below can leave the draft in place and skip the rest. On a scene with sections, a failure or a conflict during a section ends the run there: later sections are not started, and the scene critique does not run.
+
+An outline a critique revised reaches the story only through the rewrites that use it. The run does not draft the unit again from the new outline.
 
 The graph invokes each node with the scene turn's `run_id`, so the call list groups the outline, the draft, the critique, and the rewrites as one turn. The logging context is `workflow` `scene` and that node's id. An interactive run leaves `workflow_run_id` empty. An evaluation run sets it.
 
@@ -254,7 +279,7 @@ A prose commit is source `workflow`. Its `thread_id` is the scene turn's id, its
 
 ### The stop
 
-The scene turn uses the same stop row as a chat turn. The graph reads it before it starts a node. A node already started finishes, because a model call in flight finishes, as a chat turn's does. A node not started does not start. Rewrites that finish are applied. Their commits stay. A stop during the draft, after the prose has committed, skips the critique and the rewrites, and the draft stays. A stop during the outline commits nothing.
+The scene turn uses the same stop row as a chat turn. The graph reads it before it starts a node. A node already started finishes, because a model call in flight finishes, as a chat turn's does. A node not started does not start. Rewrites that finish are applied. Their commits stay. A stop during the draft, after the prose has committed, skips the critique and the rewrites of that unit, and the draft stays. A stop during the outline commits nothing for that unit. On a scene with sections, the walk stops too: later sections are not started, and the scene critique does not run.
 
 The shared builder's stop hooks also run inside each node, so a stop that arrives during a node ends that node at its next boundary. The application doc owns the row and the stream. The scene stream has no assistant reply. The draft's reply is the unit's prose, as the prompt-assembly doc says.
 

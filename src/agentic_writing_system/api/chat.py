@@ -37,7 +37,9 @@ from agentic_writing_system.agents.scene.run import (
     NOT_A_LEAF,
     OUTLINE_NODE,
     REWRITE_NODE,
+    WOULD_EDIT,
     WOULD_REPLACE,
+    refuse_start,
 )
 from agentic_writing_system.agents.stop import TurnControl
 from agentic_writing_system.api.chat_schemas import (
@@ -482,12 +484,15 @@ async def start_turn(
         **_NO_KEY_RESPONSE,
         409: {
             "description": (
-                "A scene run is already going, or the unit already has prose "
-                "and replace is false."
+                "A scene run is already going, the unit already has prose and "
+                "replace is false, or a scene's section already has prose and "
+                "replace is false."
             ),
         },
         422: {
-            "description": ("The unit has children, or no OpenRouter API key is set."),
+            "description": (
+                "Prose is not written on this unit, or no OpenRouter API key is set."
+            ),
         },
         201: {
             "model": TurnStarted,
@@ -519,7 +524,7 @@ async def start_scene(
     user_id: Annotated[str, Depends(current_user_id)],
     body: StartScene | None = None,
 ) -> Response | TurnStarted | EventSourceResponse:
-    """Start a scene run on a leaf. The stream names the step, not the draft."""
+    """Start a scene run on a scene or a section. The stream names the step."""
     replace = body.replace if body is not None else False
     stored = await _stories(request).load(user_id, story_id)
     document = document_from_stored(stored)
@@ -528,12 +533,15 @@ async def start_scene(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Unit not found."
         )
-    if unit.child_ids:
+    refused = refuse_start(unit, document, replace=replace)
+    if refused is not None and refused.status == "not_a_leaf":
         return _json(
             status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorDetail(detail=NOT_A_LEAF)
         )
-    if unit.prose and not replace:
+    if refused is not None and refused.status == "would_replace":
         return _json(status.HTTP_409_CONFLICT, ErrorDetail(detail=WOULD_REPLACE))
+    if refused is not None and refused.status == "would_edit":
+        return _json(status.HTTP_409_CONFLICT, ErrorDetail(detail=WOULD_EDIT))
     liveness = await read_liveness(heartbeats)
     scene_turns = await turns.list_story_turns(user_id, story_id, workflow="scene")
     blocking = _blocking_turn(scene_turns, liveness)
