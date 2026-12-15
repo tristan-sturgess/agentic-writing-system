@@ -23,6 +23,7 @@ type EventName = Literal[
     "tool_call",
     "tool_result",
     "commit",
+    "step",
     "cancelled",
     "error",
     "done",
@@ -98,7 +99,49 @@ class CommitData(BaseModel):
     record_ids: list[str] = Field(
         description="The records that commit created, changed, or deleted."
     )
-    tool_call_id: str = Field(description="The tool call that wrote the commit.")
+    tool_call_id: str | None = Field(
+        description=(
+            "The tool call that wrote the commit. Null on a scene run, which "
+            "has no tool call."
+        )
+    )
+
+
+class StepData(BaseModel):
+    """A scene node started or finished. A chat turn does not emit this."""
+
+    model_config = _SENT_WHOLE
+
+    name: Literal["outline", "draft", "critique", "rewrite", "apply"] = Field(
+        description="The scene step."
+    )
+    status: Literal["started", "finished"] = Field(
+        description="Whether the step started or finished."
+    )
+    unit_id: str = Field(
+        default="",
+        description=(
+            "The unit this step is writing. A scene critique names the scene. "
+            "A rewrite names the section. Empty on an older event."
+        ),
+    )
+    dropped: int | None = Field(
+        default=None,
+        description=(
+            "On a finished critique, how many annotations past four were set aside."
+        ),
+    )
+    skipped: bool | int | None = Field(
+        default=None,
+        description=(
+            "On a finished rewrite, true when that quote was not applied. "
+            "On a finished apply, how many quotes were skipped."
+        ),
+    )
+    rewritten: int | None = Field(
+        default=None,
+        description="On a finished apply, how many quotes were rewritten.",
+    )
 
 
 class CancelledData(BaseModel):
@@ -133,6 +176,7 @@ type EventData = (
     | ToolCallData
     | ToolResultData
     | CommitData
+    | StepData
     | CancelledData
     | ErrorData
     | DoneData
@@ -155,6 +199,8 @@ class StreamEvent(BaseModel):
             "text. tool_call carries tool_call_id, name, and arguments. "
             "tool_result carries tool_call_id, status, and result or error. "
             "commit carries commit_id, record_ids, and tool_call_id. "
+            "step carries name, status, and unit_id, and dropped, skipped, or "
+            "rewritten when that step finished with them. "
             "cancelled carries ended_by. error carries message. done is empty."
         )
     )

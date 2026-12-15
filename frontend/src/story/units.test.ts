@@ -35,7 +35,14 @@ const actList: ListOwner = {
 test('a create places @created in the parent list, in the same commit', () => {
   expect(
     createUnitWrites(
-      { title: 'Act Two', summary: '', notes: '', subject_ids: ['entity_mara'] },
+      {
+        title: 'Act Two',
+        type: '',
+        summary: '',
+        notes: '',
+        brief: 'Mara must leave.',
+        subject_ids: ['entity_mara'],
+      },
       storyList,
       1,
     ),
@@ -46,8 +53,10 @@ test('a create places @created in the parent list, in the same commit', () => {
       ref: 'created',
       fields: {
         title: 'Act Two',
+        type: '',
         summary: '',
         notes: '',
+        brief: 'Mara must leave.',
         subject_ids: ['entity_mara'],
         child_ids: [],
         prose: '',

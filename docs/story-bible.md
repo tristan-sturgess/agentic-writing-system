@@ -90,25 +90,37 @@ Something that happens in the fictional world, at whatever scale the story needs
 
 ### Narrative Unit
 
-A unit of presentation, such as an act, a chapter, or a scene. Reading order is the order of these units. That order is independent of when the Events happen in the world.
+A unit of presentation, such as an act, a chapter, a scene, or a section of a scene. Reading order is the order of these units. That order is independent of when the Events happen in the world.
 
-The structure is a tree, read from the top. The story's `unit_ids` lists the acts in order. An act's `child_ids` lists its chapters in order. A chapter's `child_ids` lists its scenes in order. A writer can start with an act and break it downward. A unit with no children is a leaf, such as a scene that gets prose.
+The structure is a tree, read from the top. The story's `unit_ids` lists the top-level units in order. A writer can start with an act and break it downward. An act's `child_ids` lists its chapters. A chapter's `child_ids` lists its scenes. A scene is one continuous stretch, such as a meeting that becomes a fight and then a monologue, and it stays one scene because the stretch is continuous. A scene's `child_ids` lists its sections, the parts of that stretch that are drafted separately, or the scene has no sections and is drafted as one piece. A unit with no children is a leaf.
 
 | Field | Required | Role |
 | --- | --- | --- |
 | `id` | yes | Stable id. |
 | `title` | yes | Short name. |
+| `type` | no | `scene`, `section`, or omitted. Omitted is an ordinary unit, such as an act or a chapter. |
 | `summary` | no | What this unit presents. |
 | `notes` | no | Planning notes. |
+| `brief` | no | Why this unit is here, what should land, and the contract for its prose. Empty when the unit has none. |
 | `child_ids` | no | The Narrative Units inside this one, in reading order. |
 | `subject_ids` | no | What this unit depicts. A set of Entity, Event, and Arc ids. |
-| `prose` | no | The text, once a prose workflow exists. Empty until then. |
+| `prose` | no | The text of this unit. Empty until the writer or a scene run writes it. |
 
-`subject_ids` is unordered. Duplicates are refused. A scene that presents what happens usually names Events, Arcs, or both. A unit that only describes a character names that Entity and may name nothing else. An act whose chapters do the depicting may leave the set empty. The same Event, Arc, or Entity may appear in more than one unit. Order inside the set is not story time and not reading order.
+`type` may be omitted. A missing type is an ordinary unit. A document written before the field is still valid, and the schema version stays 1, for the same reason the brief did not change it. The application doc records that.
+
+`type` is `scene`, `section`, or omitted. Any other value is refused. A `section` has no children, and the unit that contains it is a `scene`. A `scene`'s children are `section`s. A scene may have none. A `scene` sits on the story or inside an ordinary unit. An ordinary unit's children are ordinary units or `scene`s. A save that would break one of these is refused. The refusal names the unit and `type`.
+
+`subject_ids` is unordered. Duplicates are refused. A scene that presents what happens usually names Events, Arcs, or both. A section names the part of that set it depicts, and it may leave the set empty when the scene names the records. A unit that only describes a character names that Entity and may name nothing else. An act whose chapters do the depicting may leave the set empty. The same Event, Arc, or Entity may appear in more than one unit. Order inside the set is not story time and not reading order.
 
 `child_ids` is the reading order of the units it contains. A Narrative Unit appears in exactly one list: the story's `unit_ids`, or one unit's `child_ids`. A list cannot contain the same id twice. A unit cannot contain itself, directly or further down the tree. A save that would break either rule is refused.
 
-Version 2 stored a scene blueprint (purpose, point of view, stakes, stance, outline) beside the prose, and stored each scene's position as a number. Those generation artifacts are part of the prose workflow. They are not fields on the Narrative Unit in this model. The model does not enforce "one unit per event."
+`brief` may be omitted. A missing brief is empty. A document written before the field is still valid, and the schema version stays 1, for the same reason the order spans did not change it: a new version would make the import refuse every export made so far. The application doc records that.
+
+The brief is short. It says why this unit is here and what should land, what must happen, what must not happen, and what must not change. When this unit is told differently from the story around it, the brief also says how: whose point of view, what to push, and what to hold back. A scene's brief is about the whole stretch. A section's brief is about that part. The writer and the narrative planner both edit it. The outline a scene run writes, and the annotations it uses to mark a passage for rewriting, last for that run. They are not fields. [architecture/agents.md](architecture/agents.md) specifies the run.
+
+Prose is written on a section, and on a scene that has no sections. A scene that has sections keeps whatever prose the writer stored on the scene itself. The scene run does not write that field. The scene's text is its sections, in reading order.
+
+Version 2 stored a scene blueprint (purpose, point of view, stakes, stance, outline) beside the prose, and stored each scene's position as a number. The brief is the part of that blueprint this model keeps. Point of view, and what to push or hold back, are lines in the brief when they differ from the story. The outline still lasts only for the run. The model does not enforce "one unit per event."
 
 ### Arc
 
@@ -358,7 +370,7 @@ A refusal that names a record names a stored record by its id. A record a refuse
 
 - A save that introduces an unknown id is refused. The refusal includes the ids that do exist for that kind of record, so an agent can correct itself.
 - An Assertion names at least two records, and each of them is an Entity, an Event, or an Arc.
-- A Narrative Unit appears in exactly one of the story's `unit_ids` or some unit's `child_ids`. Neither list contains a duplicate. No unit contains itself through `child_ids`.
+- A Narrative Unit appears in exactly one of the story's `unit_ids` or some unit's `child_ids`. Neither list contains a duplicate. No unit contains itself through `child_ids`. A unit's `type` is `scene`, `section`, or omitted, and the tree rules on `type` in the Narrative Unit section hold. A save that breaks them is refused. The refusal names the unit and `type`.
 - A list of ids does not name the same record twice. Besides the unit lists above, this covers an Event's `entity_ids`, an Assertion's `entity_ids`, `event_ids`, and `arc_ids`, an Arc's `event_ids`, and a Narrative Unit's `subject_ids`. A save that repeats an id in one of them is refused. The refusal names the record, the field, and the repeated ids.
 - Deleting an Entity deletes the Properties it owns.
 - Deleting any record that something else still names is refused. The refusal lists the referring records. The writer or the agent edits or deletes those first. List fields count: an Assertion's `entity_ids`, `event_ids`, and `arc_ids`, an Arc's `event_ids`, an Event's `entity_ids`, a Narrative Unit's `child_ids` and `subject_ids`, the story's `unit_ids`, and any Event id used as a time point.

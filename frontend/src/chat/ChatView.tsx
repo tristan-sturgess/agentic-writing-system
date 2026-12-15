@@ -6,6 +6,7 @@ import {
   Group,
   Loader,
   Modal,
+  SegmentedControl,
   Stack,
   Text,
   Textarea,
@@ -55,25 +56,12 @@ export function ChatView() {
 
   if (!outlet || !chat) return null
 
-  if (load?.status === 'loading') {
-    return (
-      <Stack gap="sm">
-        <Loader size="sm" />
-        <Text size="sm">The conversation is loading.</Text>
-      </Stack>
-    )
-  }
-
-  if (load?.status === 'failed') {
-    return (
-      <Alert color="red" title="The conversation could not be loaded">
-        {describeFailure(load.error)}
-      </Alert>
-    )
-  }
+  const ready = load?.status === 'ready'
+  const agentLabel =
+    chat.workflow === 'narrative' ? 'narrative-planning agent' : 'arc-planning agent'
 
   async function handleSend() {
-    if (!chat || load?.status !== 'ready' || !outlet) return
+    if (!chat || !ready || !outlet) return
     const result = await chat.actions.send(message, outlet.selectedId)
     if (result.status === 'refused') {
       setSendAlert({ reason: result.reason, needsSettings: result.needsSettings })
@@ -88,20 +76,46 @@ export function ChatView() {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between">
-        <Text fw={600}>Conversation</Text>
+      <Group justify="space-between" align="center">
+        <SegmentedControl
+          aria-label="Agent"
+          data={[
+            { label: 'Arc planning', value: 'chat' },
+            { label: 'Narrative planning', value: 'narrative' },
+          ]}
+          value={chat.workflow}
+          onChange={(value) => {
+            if (value === 'chat' || value === 'narrative') {
+              setSendAlert(null)
+              chat.setWorkflow(value)
+            }
+          }}
+        />
         <Button
           type="button"
           variant="default"
           size="compact-sm"
-          disabled={turnRunning}
+          disabled={!ready || turnRunning}
           onClick={() => setConfirmNew(true)}
         >
           New conversation
         </Button>
       </Group>
 
-      {banner && (
+      {load?.status === 'loading' && (
+        <Stack gap="sm">
+          <Loader size="sm" />
+          <Text size="sm">The conversation is loading.</Text>
+        </Stack>
+      )}
+
+      {load?.status === 'failed' && (
+        <Alert color="red" title="The conversation could not be loaded">
+          {describeFailure(load.error)}
+        </Alert>
+      )}
+
+      {ready && banner && (
         <ChatAlert
           title={banner.title}
           reason={banner.reason}
@@ -110,6 +124,7 @@ export function ChatView() {
         />
       )}
 
+      {ready && (
       <Stack
         ref={scrollRef}
         gap="md"
@@ -133,7 +148,7 @@ export function ChatView() {
               />
             ))
           : null}
-        {load.turnEnd && (
+        {load?.status === 'ready' && load.turnEnd && (
           <Text size="sm" c="dimmed">
             {turnEndMessage(load.turnEnd)}
           </Text>
@@ -144,8 +159,9 @@ export function ChatView() {
           </Text>
         )}
       </Stack>
+      )}
 
-      {sendAlert && (
+      {ready && sendAlert && (
         <ChatAlert
           title="The message was not sent"
           reason={sendAlert.reason}
@@ -154,13 +170,14 @@ export function ChatView() {
         />
       )}
 
+      {ready && (
       <Stack gap="xs">
         <Textarea
           value={message}
           onChange={(event) => setMessage(event.currentTarget.value)}
           minRows={3}
           disabled={turnRunning}
-          placeholder="Message the arc-planning agent"
+          placeholder={`Message the ${agentLabel}`}
         />
         {/* Stop is not where Send was, so a second click on Send cannot stop the turn it started. */}
         <Group justify="space-between">
@@ -186,6 +203,7 @@ export function ChatView() {
           </Button>
         </Group>
       </Stack>
+      )}
 
       <Modal opened={confirmNew} onClose={() => setConfirmNew(false)} title="Start a new conversation?">
         <Stack gap="md">

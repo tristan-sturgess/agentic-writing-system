@@ -21,7 +21,10 @@ from agentic_writing_system.agents.story_tools.arguments import (
     CreateEntityArgs,
     CreateEventArgs,
     CreatePropertyArgs,
+    CreateUnitArgs,
     DeleteRecordArgs,
+    DeleteUnitArgs,
+    MoveUnitArgs,
     ReadCommitArgs,
     ReadEventTimesArgs,
     ReadFramingArgs,
@@ -38,10 +41,12 @@ from agentic_writing_system.agents.story_tools.arguments import (
     UpdateEntityArgs,
     UpdateEventArgs,
     UpdatePropertyArgs,
+    UpdateUnitArgs,
     lean_json_schema,
 )
 from agentic_writing_system.agents.story_tools.call import (
     error_result,
+    finish_planned,
     finish_write,
     set_fields,
     story_of,
@@ -49,6 +54,11 @@ from agentic_writing_system.agents.story_tools.call import (
 )
 from agentic_writing_system.agents.story_tools.history import history_summary
 from agentic_writing_system.agents.story_tools.markup import markup_refusal
+from agentic_writing_system.agents.story_tools.units import (
+    plan_create,
+    plan_delete,
+    plan_move,
+)
 from agentic_writing_system.api.errors import ErrorDetail
 from agentic_writing_system.api.schemas import commit_view, conflict_response
 from agentic_writing_system.stores.story_store import Conflict, StoryStore
@@ -70,6 +80,7 @@ from agentic_writing_system.story_bible.records import (
     EventFields,
     EventPatch,
     EventPoint,
+    NarrativeUnitPatch,
     PropertyFields,
     PropertyPatch,
     StoryPatch,
@@ -91,6 +102,7 @@ from agentic_writing_system.story_bible.writes import (
     UpdateEntity,
     UpdateEvent,
     UpdateProperty,
+    UpdateUnit,
 )
 
 _Result = str | ToolMessage
@@ -457,7 +469,8 @@ def story_tools(story_store: StoryStore) -> list[BaseTool]:
                 "List the records of one kind, in creation order. Each entry is "
                 "the id, the kind, and the text you would recognize it by: an "
                 "Entity's name, a Property or Assertion's statement, or an "
-                "Event or Arc's title. Use it to find an id. Returns that list."
+                "Event, Arc, or Narrative Unit's title. Use it to find an id. "
+                "Returns that list."
             ),
             ReadRecordsArgs,
             read_records,
@@ -519,8 +532,8 @@ def story_tools(story_store: StoryStore) -> list[BaseTool]:
             (
                 "List stored changes, newest first, up to limit. record_id keeps "
                 "commits that changed that record. Each commit has commit_id, "
-                "committed_at, source (user, tool, api, import, draft, revert, "
-                "or eval), by_this_conversation (true when this conversation "
+                "committed_at, source (user, tool, workflow, api, import, draft, "
+                "revert, or eval), by_this_conversation (true when this conversation "
                 "made it), reverts (the commit ids it undid), and reverted "
                 "(true when a later revert still in effect undid it). Each change has "
                 "operation (create, update, or delete), kind, id, text, and "
@@ -682,3 +695,151 @@ def story_tools(story_store: StoryStore) -> list[BaseTool]:
             revert_commits,
         ),
     ]
+
+
+# Reads and revert are the arc chat's. The narrative planner does not get the
+# arc write tools, and the arc chat does not get these.
+_NARRATIVE_SHARED = frozenset(
+    {
+        "read_framing",
+        "read_records",
+        "read_record",
+        "read_named_by",
+        "read_event_times",
+        "read_statement_times",
+        "read_in_force",
+        "read_history",
+        "read_commit",
+        "revert_commits",
+    }
+)
+
+
+def _unit_write_tools(story_store: StoryStore) -> list[BaseTool]:
+    async def create_unit(payload: CreateUnitArgs) -> _Result:
+        return await finish_planned(
+            story_store,
+            payload,
+            lambda document: plan_create(
+                document,
+                title=payload.title,
+                summary=payload.summary,
+                notes=payload.notes,
+                brief=payload.brief,
+                type=payload.type,
+                subject_ids=list(payload.subject_ids),
+                parent_id=payload.parent_id,
+                index=payload.index,
+            ),
+        )
+
+    async def update_unit(payload: UpdateUnitArgs) -> _Result:
+        write = UpdateUnit(
+            id=payload.id, fields=set_fields(payload, NarrativeUnitPatch)
+        )
+        return await finish_write(story_store, payload, write)
+
+    async def move_unit(payload: MoveUnitArgs) -> _Result:
+        return await finish_planned(
+            story_store,
+            payload,
+            lambda document: plan_move(
+                document,
+                unit_id=payload.id,
+                parent_id=payload.parent_id,
+                index=payload.index,
+            ),
+        )
+
+    async def delete_unit(payload: DeleteUnitArgs) -> _Result:
+        return await finish_planned(
+            story_store,
+            payload,
+            lambda document: plan_delete(document, payload.id),
+        )
+
+    return [
+        _bind(
+            "create_unit",
+            (
+                "Create one Narrative Unit and place it in the tree. title is "
+                "required. type is scene, section, or left off for an ordinary "
+                "unit such as an act or a chapter. summary, notes, brief, and "
+                "subject_ids are optional. parent_id is the unit this one sits "
+                "inside; leave it out to put the unit on the story. A section's "
+                "parent is a scene. index is the position in that list, counting "
+                "from 0, after earlier placement calls in this message; leave "
+                "it out to add at the end. create_unit, move_unit, and "
+                "delete_unit in one message run in the order you list them. "
+                "You do not choose an "
+                "id, and you do not pass prose or child_ids. A scene and each "
+                "of its sections need a brief: why it is here, what must happen, "
+                "what must not, and what must not change, and whose point of "
+                "view or what to push or hold back when the telling differs. "
+                "subject_ids are Entities, Events, and Arcs already in the "
+                "story. Put a record on the section that depicts it."
+            )
+            + _RETURNS,
+            CreateUnitArgs,
+            create_unit,
+        ),
+        _bind(
+            "update_unit",
+            (
+                "Change one Narrative Unit. Pass the id and only the fields "
+                "that change: title, type, summary, notes, brief, or subject_ids. "
+                "type is scene, section, or an empty string for an ordinary "
+                "unit. This does not change prose, children, or which list the "
+                "unit is in. When the unit already has prose, or a scene's "
+                "section already has prose, change the brief, the summary, or "
+                "the subjects only when the writer asks."
+            )
+            + _RETURNS,
+            UpdateUnitArgs,
+            update_unit,
+        ),
+        _bind(
+            "move_unit",
+            (
+                "Move one Narrative Unit to a new parent, or to a new position "
+                "under the same parent. parent_id is the unit it should sit "
+                "inside; leave it out to put it on the story. index is the "
+                "position in the destination list after the unit leaves its "
+                "current list, counting from 0, after earlier placement calls "
+                "in this message; leave it out to put it at the end. The same "
+                "parent and a new index reorders it. create_unit, move_unit, "
+                "and delete_unit in one message run in the order you list them."
+            )
+            + _RETURNS,
+            MoveUnitArgs,
+            move_unit,
+        ),
+        _bind(
+            "delete_unit",
+            (
+                "Delete one Narrative Unit and take it out of its list. A unit "
+                "that still has units inside it is refused, and those units are "
+                "named. A unit whose prose is not empty is refused: the writer "
+                "deletes a unit that has prose, and you tell the writer and do "
+                "not retry."
+            )
+            + _RETURNS,
+            DeleteUnitArgs,
+            delete_unit,
+        ),
+    ]
+
+
+def narrative_tools(story_store: StoryStore) -> list[BaseTool]:
+    """The narrative planner's tools: the arc chat's reads, the unit writes, revert.
+
+    The story and the user come from the agent context on each call. There is
+    no tool here that creates an Entity, an Event, an Arc, or framing.
+    """
+    shared = [
+        tool for tool in story_tools(story_store) if tool.name in _NARRATIVE_SHARED
+    ]
+    if not shared or shared[-1].name != "revert_commits":
+        msg = "narrative tools expect revert_commits last among the shared tools"
+        raise RuntimeError(msg)
+    return [*shared[:-1], *_unit_write_tools(story_store), shared[-1]]

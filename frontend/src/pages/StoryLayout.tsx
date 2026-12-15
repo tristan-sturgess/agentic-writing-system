@@ -29,6 +29,8 @@ import {
 
 import { ApiError, describeFailure, getExport, getStory } from '../api/client'
 import { useChat } from '../chat/useChat'
+import { sceneOutcomeLines, stepLabel } from '../story/sceneProgress'
+import { useSceneRun } from '../story/useSceneRun'
 import { CreatePanel, type CreateRequest } from '../story/CreatePanel'
 import { DetailPanel } from '../story/DetailPanel'
 import { indexRecords } from '../story/records'
@@ -262,7 +264,13 @@ export function StoryLayout() {
   const index = loaded ? indexRecords(loaded) : null
   // Hooks run on every render; the chat hook only subscribes once the story id is set.
   const chat = useChat(storyId, reload)
-  const turnRunning = chat.load.status === 'ready' && chat.load.turnRunning
+  const scene = useSceneRun(storyId, reload)
+  const turnRunning = chat.agentRunning
+  const sceneUnit =
+    loaded && scene.view.unitId
+      ? loaded.units.find((unit) => unit.id === scene.view.unitId)
+      : undefined
+  const sceneGoing = scene.view.phase === 'running' || scene.view.phase === 'stopping'
   const outlet = loaded ? (
     <Outlet
       context={
@@ -310,6 +318,9 @@ export function StoryLayout() {
         onReload={reload}
         onDirtyChange={onPanelDirty}
         onBeginCreate={beginCreate}
+        scene={scene.view}
+        onWriteScene={scene.start}
+        onStopScene={scene.stop}
       />
     ) : null
 
@@ -353,6 +364,42 @@ export function StoryLayout() {
           {reloadFailure && (
             <Alert color="red" title="The story could not be loaded again">
               {describeFailure(reloadFailure)}
+            </Alert>
+          )}
+          {sceneGoing && (
+            <Group gap="xs" wrap="wrap">
+              <Text size="sm">
+                Writing {sceneUnit?.title || scene.view.unitId}
+                {scene.view.phase === 'stopping'
+                  ? ' — Stopping'
+                  : scene.view.follow.step
+                    ? ` — ${stepLabel(scene.view.follow.step)}`
+                    : ''}
+              </Text>
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                disabled={scene.view.phase === 'stopping'}
+                onClick={() => void scene.stop()}
+              >
+                Stop
+              </Button>
+            </Group>
+          )}
+          {scene.view.phase === 'error' && (
+            <Alert color="red" title="The scene run failed" withCloseButton onClose={scene.dismiss}>
+              <Text size="sm">
+                {sceneOutcomeLines(scene.view.follow)[0]}
+                {scene.view.needsSettings && (
+                  <>
+                    {' '}
+                    <Anchor component={Link} to="/settings">
+                      Open Settings
+                    </Anchor>
+                  </>
+                )}
+              </Text>
             </Alert>
           )}
           <ViewLinks storyId={loaded.id} search={location.search} turnRunning={turnRunning} />

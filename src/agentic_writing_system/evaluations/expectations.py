@@ -24,6 +24,12 @@ def check_name(expectation: Expectation) -> str:
         return f"min_events:{expectation.min_events}"
     if expectation.min_arcs is not None:
         return f"min_arcs:{expectation.min_arcs}"
+    if expectation.min_units is not None:
+        return f"min_units:{expectation.min_units}"
+    if expectation.leaf_depicts is not None:
+        return f"leaf_depicts:{expectation.leaf_depicts}"
+    if expectation.unit_brief_containing is not None:
+        return f"unit_brief_containing:{expectation.unit_brief_containing}"
     if expectation.assertion_linking is not None:
         joined = "+".join(expectation.assertion_linking)
         return f"assertion_linking:{joined}"
@@ -77,6 +83,12 @@ def _detail(expectation: Expectation, document: StoryDocument) -> str:
         return _at_least("events", len(document.events), expectation.min_events)
     if expectation.min_arcs is not None:
         return _at_least("arcs", len(document.arcs), expectation.min_arcs)
+    if expectation.min_units is not None:
+        return _at_least("units", len(document.units), expectation.min_units)
+    if expectation.leaf_depicts is not None:
+        return _leaf_depicts(document, expectation.leaf_depicts)
+    if expectation.unit_brief_containing is not None:
+        return _brief_containing(document, expectation.unit_brief_containing)
     if expectation.assertion_linking is not None:
         return _linking(document, expectation.assertion_linking)
     if expectation.property_containing is not None:
@@ -112,6 +124,44 @@ def _named_entity(document: StoryDocument, name: str) -> str:
         found = ", ".join(entity.name for entity in document.entities) or "none"
         return f"No entity named {name!r}. Entities: {found}."
     return ""
+
+
+def _subject_label(document: StoryDocument, record_id: str) -> str:
+    for entity in document.entities:
+        if entity.id == record_id:
+            return normalize_text(entity.name)
+    for event in document.events:
+        if event.id == record_id:
+            return normalize_text(event.title)
+    for arc in document.arcs:
+        if arc.id == record_id:
+            return normalize_text(arc.title)
+    for unit in document.units:
+        if unit.id == record_id:
+            return normalize_text(unit.title)
+    return ""
+
+
+def _leaf_depicts(document: StoryDocument, name: str) -> str:
+    wanted = normalize_text(name)
+    for unit in document.units:
+        if unit.child_ids:
+            continue
+        labels = [
+            _subject_label(document, subject_id) for subject_id in unit.subject_ids
+        ]
+        if wanted in labels:
+            return ""
+    return f"No leaf depicts {name!r}."
+
+
+def _brief_containing(document: StoryDocument, phrase: str) -> str:
+    wanted = normalize_text(phrase)
+    briefs = [unit.brief for unit in document.units]
+    if any(wanted in normalize_text(brief) for brief in briefs):
+        return ""
+    found = "; ".join(brief for brief in briefs if brief) or "none"
+    return f"No unit brief contains {phrase!r}. Briefs: {found}."
 
 
 def _at_least(kind: str, found: int, minimum: int) -> str:

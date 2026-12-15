@@ -1,4 +1,4 @@
-"""CLI entry: the server, the OpenAPI document, one model call, chat, and evals."""
+"""CLI entry: the server, one model call, the chats, a scene, and evals."""
 
 from __future__ import annotations
 
@@ -38,6 +38,16 @@ from agentic_writing_system.agents.binding import (
     openrouter_chat_model,
 )
 from agentic_writing_system.agents.context import AgentContext
+from agentic_writing_system.agents.narrative import (
+    NODE_ID as NARRATIVE_NODE_ID,
+)
+from agentic_writing_system.agents.narrative import (
+    build_narrative_agent,
+)
+from agentic_writing_system.agents.narrative import (
+    turn_context as narrative_turn_context,
+)
+from agentic_writing_system.agents.scene import run_scene
 from agentic_writing_system.agents.stop import TurnControl
 from agentic_writing_system.agents.story_tools.history import history_summary
 from agentic_writing_system.api.app import create_app
@@ -101,6 +111,28 @@ def main(
         action="store_true",
         help="Start a new conversation instead of continuing the latest one",
     )
+    narrative = sub.add_parser(
+        "narrative",
+        help="Send one prompt to a story's narrative planner",
+    )
+    narrative.add_argument("story_id")
+    narrative.add_argument("prompt")
+    narrative.add_argument(
+        "--new",
+        action="store_true",
+        help="Start a new conversation instead of continuing the latest one",
+    )
+    scene = sub.add_parser(
+        "scene",
+        help="Write one leaf's prose from its brief and print it",
+    )
+    scene.add_argument("story_id")
+    scene.add_argument("unit_id")
+    scene.add_argument(
+        "--replace",
+        action="store_true",
+        help="Replace prose already on the unit",
+    )
     evaluate = sub.add_parser("eval", help="Load fixtures or run one and print it")
     eval_sub = evaluate.add_subparsers(dest="eval_command", required=True)
     eval_sub.add_parser("load", help="Load samples/evals into the application database")
@@ -158,7 +190,7 @@ def main(
             _emit(f"The call failed. {failure}")
             raise SystemExit(1)
         _emit(reply)
-    elif args.command == "chat":
+    elif args.command in {"chat", "narrative"}:
         try:
             code = asyncio.run(
                 _run_chat(
@@ -168,6 +200,26 @@ def main(
                     start_new=args.new,
                     chat_model_factory=chat_model_factory,
                     recursion_limit=recursion_limit,
+                    workflow=args.command,
+                )
+            )
+        except MissingApiKeyError:
+            _emit(_KEY_MESSAGE)
+            raise SystemExit(1) from None
+        except StoryNotFoundError:
+            _emit("Story not found")
+            raise SystemExit(1) from None
+        if code != 0:
+            raise SystemExit(code)
+    elif args.command == "scene":
+        try:
+            code = asyncio.run(
+                _run_scene(
+                    settings,
+                    story_id=args.story_id,
+                    unit_id=args.unit_id,
+                    replace=args.replace,
+                    chat_model_factory=chat_model_factory,
                 )
             )
         except MissingApiKeyError:
@@ -262,6 +314,7 @@ async def _run_chat(
     start_new: bool,
     chat_model_factory: ChatModelFactory,
     recursion_limit: int,
+    workflow: str = "chat",
 ) -> int:
     """Stream one chat turn and print what it did. Returns the exit code.
 
@@ -282,14 +335,19 @@ async def _run_chat(
             new_instance_id(),
             chat_model_factory=chat_model_factory,
         )
-        binding = await bindings.resolve(LOCAL_USER_ID, NODE_ID)
+        node_id = NARRATIVE_NODE_ID if workflow == "narrative" else NODE_ID
+        binding = await bindings.resolve(LOCAL_USER_ID, node_id)
         story_store = SqlStoryStore(app_engine)
         conversations = SqlConversationStore(app_engine)
         conversation = None
         if not start_new:
-            conversation = await conversations.latest(LOCAL_USER_ID, story_id)
+            conversation = await conversations.latest(
+                LOCAL_USER_ID, story_id, workflow=workflow
+            )
         if conversation is None:
-            conversation = await conversations.create(LOCAL_USER_ID, story_id)
+            conversation = await conversations.create(
+                LOCAL_USER_ID, story_id, workflow=workflow
+            )
         run_id = uuid4()
         failure: str | None = None
         limited = False
@@ -297,12 +355,19 @@ async def _run_chat(
         # GraphRecursionError is only the case where that close did not run.
         control = TurnControl(None, LOCAL_USER_ID)
         async with open_checkpointer(settings.checkpoints_db_path) as checkpointer:
-            agent = build_chat_agent(binding, story_store, checkpointer, control)
+            if workflow == "narrative":
+                agent = build_narrative_agent(
+                    binding, story_store, checkpointer, control
+                )
+                context = narrative_turn_context(binding, story_id=story_id)
+            else:
+                agent = build_chat_agent(binding, story_store, checkpointer, control)
+                context = turn_context(binding, story_id=story_id)
             try:
                 await _stream_turn(
                     agent,
                     prompt,
-                    context=turn_context(binding, story_id=story_id),
+                    context=context,
                     config=turn_config(
                         thread_id=conversation.conversation_id,
                         run_id=run_id,
@@ -327,6 +392,54 @@ async def _run_chat(
         if limited or failure is not None:
             return 1
         return 0
+    finally:
+        await app_engine.dispose()
+        await secrets_engine.dispose()
+
+
+async def _run_scene(
+    settings: Settings,
+    *,
+    story_id: str,
+    unit_id: str,
+    replace: bool,
+    chat_model_factory: ChatModelFactory,
+) -> int:
+    """Run the scene graph on one unit and print the prose. Returns the exit code.
+
+    A missing key and an unknown story are raised. A unit that is not a leaf,
+    a unit that already has prose when ``replace`` is false, and a draft that
+    does not finish are printed and return 1. The unit is left unchanged when
+    the draft does not finish.
+    """
+    await asyncio.to_thread(run_migrations, settings)
+    app_engine = create_app_engine(settings)
+    secrets_engine = create_sqlite_engine(settings.secrets_db_path)
+    call_log = SqlCallLogStore(settings.call_log_db_path)
+    try:
+        await SqlUserStore(app_engine).ensure_user(LOCAL_USER_ID)
+        bindings = ModelBindings(
+            SqlConfigStore(app_engine),
+            SqlSecretsStore(secrets_engine),
+            call_log,
+            new_instance_id(),
+            chat_model_factory=chat_model_factory,
+        )
+        result = await run_scene(
+            bindings,
+            SqlStoryStore(app_engine),
+            user_id=LOCAL_USER_ID,
+            story_id=story_id,
+            unit_id=unit_id,
+            run_id=uuid4(),
+            turn_id=str(uuid4()),
+            replace=replace,
+        )
+        if result.status == "finished":
+            _emit(result.prose)
+            return 0
+        _emit(result.message)
+        return 1
     finally:
         await app_engine.dispose()
         await secrets_engine.dispose()

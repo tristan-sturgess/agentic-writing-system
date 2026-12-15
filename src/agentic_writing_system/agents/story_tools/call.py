@@ -7,6 +7,9 @@ commits. A conflict reloads and may run that commit again, up to
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
+
 from langchain_core.messages import ToolMessage
 from langgraph.prebuilt.tool_node import ToolRuntime
 from pydantic import BaseModel, ConfigDict, Field
@@ -15,6 +18,11 @@ from agentic_writing_system.agents.context import AgentContext
 from agentic_writing_system.agents.story_tools.markup import (
     MarkupRefusal,
     markup_refusal,
+)
+from agentic_writing_system.agents.story_tools.units import (
+    UnitPlan,
+    UnitToolRefusal,
+    written_list_fields,
 )
 from agentic_writing_system.api.schemas import ConflictRowView, conflict_response
 from agentic_writing_system.stores.story_store import (
@@ -34,6 +42,24 @@ from agentic_writing_system.story_bible.writes import Write
 # something is writing the record on every attempt, and the model should read
 # it before writing again.
 WRITE_ATTEMPTS = 3
+
+# One lock per story. create_unit, move_unit, and delete_unit acquire it
+# before they load, and hold it until the call returns. asyncio.gather starts
+# the calls in the order the message listed them, so the first holds the lock
+# through its commit and the next reads the list that commit wrote. The order
+# of a list is then the order of those calls. Other tools do not take it.
+# A lock stays for the process. It is not bound to one event loop.
+_placement_locks: dict[tuple[str, str], asyncio.Lock] = {}
+
+
+def _placement_lock(user_id: str, story_id: str) -> asyncio.Lock:
+    key = (user_id, story_id)
+    lock = _placement_locks.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _placement_locks[key] = lock
+    return lock
+
 
 _FORBID = ConfigDict(extra="forbid")
 
@@ -259,6 +285,97 @@ async def finish_write(
         if isinstance(outcome, Refusal):
             # The story did not change. Read it again so the note names units
             # that are there now, including one saved while this call was in flight.
+            current = await store.load(user_id, story_id)
+            noted = with_unit_notes(document_from_stored(current), outcome)
+            return error_result(runtime, noted)
+        if isinstance(outcome, Conflict):
+            last_conflict = outcome
+            continue
+        return outcome.model_dump_json()
+    assert last_conflict is not None
+    return error_result(runtime, _report(last_conflict, _exhausted_message()))
+
+
+async def commit_writes(
+    store: StoryStore,
+    runtime: ToolRuntime[AgentContext, object],
+    writes: list[Write],
+    *,
+    stored: StoredStory,
+) -> Committed | Refusal | Conflict:
+    """One commit of every write, guarded by the revisions ``stored`` holds."""
+    user_id, story_id = story_of(runtime)
+    stamped = [stamp(stored, write) for write in writes]
+    return await commit_stored(
+        store, user_id, story_id, stamped, _source(runtime), stored
+    )
+
+
+async def finish_planned(
+    store: StoryStore, payload: BaseModel, plan: Callable[[StoryDocument], UnitPlan]
+) -> str | ToolMessage:
+    """Check markup, plan the writes from a snapshot, and commit them as one.
+
+    A unit create, move, or delete plans its writes from the snapshot, because
+    the list it edits has to be the list that snapshot holds. On one story
+    these calls hold a lock from before the load until they return, and a
+    batch acquires it in message order, so each call plans against the list
+    the earlier call wrote. A refusal from the plan, including a unit that has
+    prose, still has units inside it, or an index past the end of the list, is
+    returned and is not tried again. A conflict reloads. When a record the
+    writes update or delete changed in a field other than the list being
+    edited, the error carries the current record and nothing is written.
+    Otherwise the plan runs again against the reloaded snapshot, so a unit the
+    writer inserted into that list is kept and this unit is placed into the
+    list as it is now. After ``WRITE_ATTEMPTS`` conflicts the error says to
+    read the record before writing again.
+    """
+    runtime = getattr(payload, "runtime", None)
+    if not isinstance(runtime, ToolRuntime):
+        msg = "tool runtime is missing"
+        raise RuntimeError(msg)
+    leaked: MarkupRefusal | None = markup_refusal(payload)
+    if leaked is not None:
+        return error_result(runtime, leaked)
+
+    user_id, story_id = story_of(runtime)
+    async with _placement_lock(user_id, story_id):
+        return await _finish_planned_holding(store, runtime, plan, user_id, story_id)
+
+
+async def _finish_planned_holding(
+    store: StoryStore,
+    runtime: ToolRuntime[AgentContext, object],
+    plan: Callable[[StoryDocument], UnitPlan],
+    user_id: str,
+    story_id: str,
+) -> str | ToolMessage:
+    """Plan and commit while this story's placement lock is held."""
+    first: StoredStory | None = None
+    first_writes: list[Write] | None = None
+    ignored: dict[str | None, frozenset[str]] = {}
+    last_conflict: Conflict | None = None
+    for attempt in range(WRITE_ATTEMPTS):
+        stored = await store.load(user_id, story_id)
+        if attempt > 0:
+            assert first is not None and first_writes is not None
+            blocked = may_reapply(first_writes, first, stored, ignore_fields=ignored)
+            if blocked is not None:
+                return error_result(
+                    runtime, _report(blocked, _changed_message(blocked))
+                )
+        planned = plan(document_from_stored(stored))
+        if isinstance(planned, Refusal):
+            noted = with_unit_notes(document_from_stored(stored), planned)
+            return error_result(runtime, noted)
+        if isinstance(planned, UnitToolRefusal):
+            return error_result(runtime, planned)
+        if attempt == 0:
+            first = stored
+            first_writes = planned
+            ignored = written_list_fields(planned)
+        outcome = await commit_writes(store, runtime, planned, stored=stored)
+        if isinstance(outcome, Refusal):
             current = await store.load(user_id, story_id)
             noted = with_unit_notes(document_from_stored(current), outcome)
             return error_result(runtime, noted)

@@ -277,6 +277,9 @@ export interface paths {
         /**
          * Create Conversation
          * @description A new conversation on a story the acting user owns.
+         *
+         *     A body left out starts an arc conversation, as a client written before
+         *     the workflow field does.
          */
         post: operations["create_conversation_api_stories__story_id__conversations_post"];
         delete?: never;
@@ -325,6 +328,46 @@ export interface paths {
          * @description Start a turn. The steps follow the application's order.
          */
         post: operations["start_turn_api_conversations__conversation_id__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stories/{story_id}/units/{unit_id}/prose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Scene
+         * @description Start a scene run on a scene or a section. The stream names the step.
+         */
+        post: operations["start_scene_api_stories__story_id__units__unit_id__prose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stories/{story_id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Story Turns
+         * @description The story's turns, newest first. A scene run has an empty conversation id.
+         */
+        get: operations["list_story_turns_api_stories__story_id__turns_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1225,9 +1268,9 @@ export interface components {
             record_ids: string[];
             /**
              * Tool Call Id
-             * @description The tool call that wrote the commit.
+             * @description The tool call that wrote the commit. Null on a scene run, which has no tool call.
              */
-            tool_call_id: string;
+            tool_call_id: string | null;
         };
         /**
          * CommitItem
@@ -1289,7 +1332,7 @@ export interface components {
              * @description Where the change came from: a hand edit, a tool, a client of the API, an import, a draft, a revert, or an evaluation.
              * @enum {string}
              */
-            source: "user" | "tool" | "import" | "draft" | "revert" | "eval" | "api";
+            source: "user" | "tool" | "workflow" | "import" | "draft" | "revert" | "eval" | "api";
             /**
              * Thread Id
              * @description The conversation, when a tool or a draft made the commit. Otherwise null.
@@ -1655,6 +1698,12 @@ export interface components {
              */
             story_id: string;
             /**
+             * Workflow
+             * @description The agent this conversation belongs to: chat or narrative.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative";
+            /**
              * Created At
              * Format: date-time
              * @description When the conversation was created, in UTC.
@@ -1676,6 +1725,12 @@ export interface components {
              * @description The story the conversation belongs to.
              */
             story_id: string;
+            /**
+             * Workflow
+             * @description The agent this conversation belongs to: chat or narrative.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative";
             /**
              * Created At
              * Format: date-time
@@ -1710,6 +1765,12 @@ export interface components {
              * @description The conversation's id. It is the thread id.
              */
             conversation_id: string;
+            /**
+             * Workflow
+             * @description The agent this conversation belongs to: chat or narrative.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative";
             /**
              * Created At
              * Format: date-time
@@ -1783,6 +1844,19 @@ export interface components {
              * @description A label later writes in this body use as @label. The commit replaces it with the minted id before it checks the rules.
              */
             ref?: string | null;
+        };
+        /**
+         * CreateConversation
+         * @description Which agent the new conversation belongs to.
+         */
+        CreateConversation: {
+            /**
+             * Workflow
+             * @description chat or narrative. Omitted, the conversation is an arc-planning one, so a client written before the field still starts one.
+             * @default chat
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative";
         };
         /** CreateEntity */
         CreateEntity: {
@@ -2110,7 +2184,7 @@ export interface components {
              */
             id: string;
         };
-        EventData: components["schemas"]["StartedData"] | components["schemas"]["AssistantDeltaData"] | components["schemas"]["ToolCallData"] | components["schemas"]["ToolResultData"] | components["schemas"]["CommitData"] | components["schemas"]["CancelledData"] | components["schemas"]["ErrorData"] | components["schemas"]["DoneData"];
+        EventData: components["schemas"]["StartedData"] | components["schemas"]["AssistantDeltaData"] | components["schemas"]["ToolCallData"] | components["schemas"]["ToolResultData"] | components["schemas"]["CommitData"] | components["schemas"]["StepData"] | components["schemas"]["CancelledData"] | components["schemas"]["ErrorData"] | components["schemas"]["DoneData"];
         /** @enum {string} */
         EventEdge: "start" | "end";
         /** EventFields */
@@ -2138,7 +2212,7 @@ export interface components {
             when?: (components["schemas"]["AtSpan"] | components["schemas"]["RangeSpan"] | components["schemas"]["AfterSpan"] | components["schemas"]["BeforeSpan"])[];
         };
         /** @enum {string} */
-        EventName: "started" | "assistant_delta" | "tool_call" | "tool_result" | "commit" | "cancelled" | "error" | "done";
+        EventName: "started" | "assistant_delta" | "tool_call" | "tool_result" | "commit" | "step" | "cancelled" | "error" | "done";
         /** EventPatch */
         EventPatch: {
             /**
@@ -2406,6 +2480,21 @@ export interface components {
              */
             min_arcs?: number | null;
             /**
+             * Min Units
+             * @description The least number of Narrative Units.
+             */
+            min_units?: number | null;
+            /**
+             * Leaf Depicts
+             * @description A name or title a leaf's subject must match, after normalization.
+             */
+            leaf_depicts?: string | null;
+            /**
+             * Unit Brief Containing
+             * @description A phrase some unit's brief must contain, after normalization.
+             */
+            unit_brief_containing?: string | null;
+            /**
              * Assertion Linking
              * @description Entity names one assertion must include, after normalization.
              */
@@ -2464,7 +2553,7 @@ export interface components {
             note: string;
             /**
              * Workflow
-             * @description The workflow adapter. chat is the one this slice runs.
+             * @description The workflow: chat, narrative, or scene.
              */
             workflow: string;
             /**
@@ -2476,7 +2565,7 @@ export interface components {
             starting_document?: components["schemas"]["StoryDocument"] | null;
             /**
              * Messages
-             * @description The user messages, in order.
+             * @description The user messages, in order. Empty for a scene fixture, which sends none.
              */
             messages: string[];
             /**
@@ -2508,7 +2597,7 @@ export interface components {
             note: string;
             /**
              * Workflow
-             * @description The workflow adapter. chat is the one this slice runs.
+             * @description The workflow: chat, narrative, or scene.
              * @default chat
              */
             workflow: string;
@@ -2521,7 +2610,7 @@ export interface components {
             starting_document?: components["schemas"]["StoryDocument"] | null;
             /**
              * Messages
-             * @description The user messages, in order.
+             * @description The user messages, in order. Empty for a scene fixture, which sends none.
              */
             messages: string[];
             /**
@@ -3188,6 +3277,13 @@ export interface components {
              */
             title: string;
             /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
+            /**
              * Summary
              * @description What this unit presents.
              * @default
@@ -3200,6 +3296,12 @@ export interface components {
              */
             notes: string;
             /**
+             * Brief
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
+            /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
              */
@@ -3211,7 +3313,7 @@ export interface components {
             subject_ids?: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;
@@ -3229,6 +3331,13 @@ export interface components {
              */
             title: string;
             /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
+            /**
              * Summary
              * @description What this unit presents.
              * @default
@@ -3241,6 +3350,12 @@ export interface components {
              */
             notes: string;
             /**
+             * Brief
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
+            /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
              */
@@ -3252,7 +3367,7 @@ export interface components {
             subject_ids?: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;
@@ -3266,6 +3381,13 @@ export interface components {
              */
             title: string;
             /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
+            /**
              * Summary
              * @description What this unit presents.
              * @default
@@ -3277,6 +3399,12 @@ export interface components {
              * @default
              */
             notes: string;
+            /**
+             * Brief
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
             /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
@@ -3289,7 +3417,7 @@ export interface components {
             subject_ids?: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;
@@ -3301,6 +3429,13 @@ export interface components {
              * @description Short name.
              */
             title: string;
+            /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
             /**
              * Summary
              * @description What this unit presents.
@@ -3314,6 +3449,12 @@ export interface components {
              */
             notes: string;
             /**
+             * Brief
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
+            /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
              */
@@ -3325,7 +3466,7 @@ export interface components {
             subject_ids: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;
@@ -3353,6 +3494,13 @@ export interface components {
              */
             title: string;
             /**
+             * Type
+             * @description scene, section, or empty. Empty is an ordinary unit, such as an act or a chapter. A section is one part of a scene.
+             * @default
+             * @enum {string}
+             */
+            type: "" | "scene" | "section";
+            /**
              * Summary
              * @description What this unit presents.
              * @default
@@ -3365,6 +3513,12 @@ export interface components {
              */
             notes: string;
             /**
+             * Brief
+             * @description Why this unit is here, what should land, and the contract for its prose: what must happen, what must not happen, and what must not change. When the telling differs from the story, it also says whose point of view, what to push, and what to hold back. Empty when the unit has none.
+             * @default
+             */
+            brief: string;
+            /**
              * Child Ids
              * @description The Narrative Units inside this one, in reading order.
              */
@@ -3376,7 +3530,7 @@ export interface components {
             subject_ids: string[];
             /**
              * Prose
-             * @description The text, once a prose workflow exists. Empty until then.
+             * @description The text of this unit. Empty until the writer or a scene run writes it.
              * @default
              */
             prose: string;
@@ -3585,7 +3739,7 @@ export interface components {
              * Code
              * @description Which rule refused the save, so a caller can branch on it.
              */
-            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle" | "order_contradicted") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit" | "unknown_turn" | "nothing_to_revert");
+            code: ("duplicate_id" | "blank_primary_text" | "unknown_id" | "delete_still_named" | "assertion_needs_two" | "unit_not_placed" | "unit_placed_twice" | "unit_contains_itself" | "unit_type" | "duplicate_in_list" | "range_start_after_end" | "at_needs_edge" | "order_span_not_on_event" | "span_cycle" | "order_contradicted") | ("unknown_ref" | "duplicate_ref" | "blank_primary_text" | "unknown_id" | "kind_mismatch") | ("schema_version" | "kind_changed" | "unknown_commit" | "unknown_turn" | "nothing_to_revert");
             /**
              * Message
              * @description What is wrong, and what to correct.
@@ -4231,6 +4385,18 @@ export interface components {
             fields: components["schemas"]["StoryPatch"];
         };
         /**
+         * StartScene
+         * @description Start a scene run on one leaf. An omitted body means do not replace.
+         */
+        StartScene: {
+            /**
+             * Replace
+             * @description When true, the run may replace prose already on the unit. When false, a unit that already has prose is refused.
+             * @default false
+             */
+            replace: boolean;
+        };
+        /**
          * StartTurn
          * @description What the writer sends to start a turn.
          */
@@ -4290,6 +4456,45 @@ export interface components {
              * @description Every Assertion, in the story document's order.
              */
             assertions: components["schemas"]["StatementTime"][];
+        };
+        /**
+         * StepData
+         * @description A scene node started or finished. A chat turn does not emit this.
+         */
+        StepData: {
+            /**
+             * Name
+             * @description The scene step.
+             * @enum {string}
+             */
+            name: "outline" | "draft" | "critique" | "rewrite" | "apply";
+            /**
+             * Status
+             * @description Whether the step started or finished.
+             * @enum {string}
+             */
+            status: "started" | "finished";
+            /**
+             * Unit Id
+             * @description The unit this step is writing. A scene critique names the scene. A rewrite names the section. Empty on an older event.
+             * @default
+             */
+            unit_id: string;
+            /**
+             * Dropped
+             * @description On a finished critique, how many annotations past four were set aside.
+             */
+            dropped: number | null;
+            /**
+             * Skipped
+             * @description On a finished rewrite, true when that quote was not applied. On a finished apply, how many quotes were skipped.
+             */
+            skipped: boolean | number | null;
+            /**
+             * Rewritten
+             * @description On a finished apply, how many quotes were rewritten.
+             */
+            rewritten: number | null;
         };
         /** StoryDocument */
         StoryDocument: {
@@ -4440,6 +4645,51 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * StoryTurn
+         * @description One turn on a story, enough to find a scene run that is going.
+         */
+        StoryTurn: {
+            /**
+             * Turn Id
+             * @description The turn's id.
+             */
+            turn_id: string;
+            /**
+             * Workflow
+             * @description Which workflow the turn ran.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative" | "scene";
+            /** @description The turn's status. */
+            status: components["schemas"]["TurnStatus"];
+            /**
+             * Interrupted
+             * @description True when the turn is running and its process has no recent heartbeat.
+             */
+            interrupted: boolean;
+            /**
+             * Unit Id
+             * @description The unit a scene run writes. Empty for a chat turn.
+             */
+            unit_id: string;
+            /**
+             * Conversation Id
+             * @description The conversation a chat turn belongs to. Empty for a scene run.
+             */
+            conversation_id: string;
+        };
+        /**
+         * StoryTurnList
+         * @description The story's turns, newest first.
+         */
+        StoryTurnList: {
+            /**
+             * Turns
+             * @description Newest first.
+             */
+            turns: components["schemas"]["StoryTurn"][];
+        };
         /** StoryView */
         StoryView: {
             /**
@@ -4555,7 +4805,7 @@ export interface components {
             id: string;
             /** @description The event type. */
             event: components["schemas"]["EventName"];
-            /** @description The payload. started carries turn_id. assistant_delta carries text. tool_call carries tool_call_id, name, and arguments. tool_result carries tool_call_id, status, and result or error. commit carries commit_id, record_ids, and tool_call_id. cancelled carries ended_by. error carries message. done is empty. */
+            /** @description The payload. started carries turn_id. assistant_delta carries text. tool_call carries tool_call_id, name, and arguments. tool_result carries tool_call_id, status, and result or error. commit carries commit_id, record_ids, and tool_call_id. step carries name, status, and unit_id, and dropped, skipped, or rewritten when that step finished with them. cancelled carries ended_by. error carries message. done is empty. */
             data: components["schemas"]["EventData"];
         };
         /** TimestampPoint */
@@ -5048,6 +5298,17 @@ export interface components {
              * @description The error, as Type: text, when status is error. Null otherwise. It never contains an API key.
              */
             error: string | null;
+            /**
+             * Workflow
+             * @description Which workflow the turn ran. A scene run is scene.
+             * @enum {string}
+             */
+            workflow: "chat" | "narrative" | "scene";
+            /**
+             * Unit Id
+             * @description The unit a scene run writes. Empty for a chat turn.
+             */
+            unit_id: string;
         };
         /** @enum {string} */
         UnresolvedCode: "no_time" | "several_spans" | "bound_absent";
@@ -5397,7 +5658,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Keep commits from these sources. Repeat the parameter for more than one. A value that is not a source is rejected. */
-                source?: ("user" | "tool" | "import" | "draft" | "revert" | "eval" | "api")[] | null;
+                source?: ("user" | "tool" | "workflow" | "import" | "draft" | "revert" | "eval" | "api")[] | null;
                 /** @description Keep commits from this conversation. An empty value keeps commits with no thread, such as a hand edit or a client's. */
                 thread_id?: string | null;
                 /** @description Keep commits with this run id: one turn, or one piece of a client's work. An empty value keeps commits with no run id. */
@@ -6158,7 +6419,10 @@ export interface operations {
     };
     list_conversations_api_stories__story_id__conversations_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Keep conversations of this agent. Omit it to return both. */
+                workflow?: ("chat" | "narrative") | null;
+            };
             header?: never;
             path: {
                 /** @description The story's id. The store assigns it, and it may be opaque. */
@@ -6175,6 +6439,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationList"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
                 };
             };
             /** @description No such story for the acting user */
@@ -6207,7 +6480,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CreateConversation"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {
@@ -6216,6 +6493,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationCreated"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
                 };
             };
             /** @description No such story for the acting user */
@@ -6383,6 +6669,131 @@ export interface operations {
             };
             /** @description No OpenRouter API key is set */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    start_scene_api_stories__story_id__units__unit_id__prose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+                /** @description The Narrative Unit the scene run writes. */
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartScene"] | null;
+            };
+        };
+        responses: {
+            /** @description The scene run was started. Turn-Id carries the id. When Accept includes text/event-stream the body is the event stream from sequence 1 instead of this object. */
+            201: {
+                headers: {
+                    /** @description The new turn's id. */
+                    "Turn-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnStarted"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description A scene run is already going, the unit already has prose and replace is false, or a scene's section already has prose and replace is false. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Prose is not written on this unit, or no OpenRouter API key is set. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The store is busy; retry */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    list_story_turns_api_stories__story_id__turns_get: {
+        parameters: {
+            query?: {
+                /** @description Keep turns of this workflow. Omit it to return every one. */
+                workflow?: ("chat" | "narrative" | "scene") | null;
+            };
+            header?: never;
+            path: {
+                /** @description The story's id. The store assigns it, and it may be opaque. */
+                story_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryTurnList"];
+                };
+            };
+            /** @description The request schema rejected the body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaErrors"];
+                };
+            };
+            /** @description No such story for the acting user */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

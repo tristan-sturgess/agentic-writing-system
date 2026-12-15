@@ -77,6 +77,23 @@ def test_import_dangling_reference_422(client: TestClient) -> None:
     assert client.get("/api/stories").json() == []
 
 
+def test_import_unit_without_brief_keeps_schema_version(client: TestClient) -> None:
+    sample = _load_sample()
+    assert sample["schema_version"] == 1
+    assert sample["units"]
+    for unit in sample["units"]:
+        assert "brief" not in unit
+
+    imported = client.post("/api/stories/import", json=sample)
+    assert imported.status_code == 201
+    body = imported.json()
+    assert body["schema_version"] == 1
+    for unit in body["units"]:
+        assert unit["brief"] == ""
+        assert unit["prose"] == ""
+        assert unit["type"] == ""
+
+
 def test_import_wrong_schema_version_422(client: TestClient) -> None:
     doc = _load_sample()
     doc["schema_version"] = 2

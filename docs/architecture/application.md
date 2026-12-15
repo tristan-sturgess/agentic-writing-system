@@ -79,7 +79,7 @@ The story read, the import, the export, and an evaluation's bible copies use one
 
 | Field | Contents |
 | --- | --- |
-| `schema_version` | The version of this shape. `1`. The order spans do not change it. They add kinds of span to `when`, a document written before them is still valid, and a new version would make the import refuse every export made so far. |
+| `schema_version` | The version of this shape. `1`. The order spans do not change it. They add kinds of span to `when`, a document written before them is still valid, and a new version would make the import refuse every export made so far. The brief is the same. A unit written before it has an empty brief, and the version stays 1 for that reason. `type` is the same. A unit written before it is an ordinary unit, and the version stays 1. |
 | `title`, `description`, `premise`, `tone`, `themes`, `writing_style` | The framing fields. Each is text, and each may be empty. |
 | `unit_ids` | The top-level Narrative Units in reading order. |
 | `entities`, `properties`, `assertions`, `events`, `units`, `arcs` | One list per kind of record, each record with the fields [story-bible.md](../story-bible.md) gives that kind. |
@@ -233,7 +233,7 @@ The import does not use refs. Its ids come from the file.
 
 The read takes filters as query parameters, and each one narrows the list: `source`, which may be given more than once; `thread_id`; `run_id`; and `from` and `to`, two timestamps that keep the commits at or after `from` and before `to`. An empty `thread_id` or `run_id` keeps the commits that have none. A value that is not a source, or not a timestamp, is `400`, and so is a timestamp with no time zone, because a commit's time is an instant. An unknown story is `404`.
 
-The list is flat. A group is the commits that share a `run_id` that is not empty and the same `thread_id`: one turn of the app's agent when `thread_id` is set, and one piece of a client's work when it is empty. The reader groups them, and the history view does. Nesting the groups in the response was set aside, because the two ids are already on every commit, and a flat list is what a client, the agent's history tool, and the filters all read. A filter on `thread_id` and `run_id` returns one group.
+The list is flat. A group is the commits that share a `run_id` that is not empty and the same `thread_id`: one turn of the app's agent when `thread_id` is set, and one piece of a client's work when it is empty. A scene run is one of those turns. Its commits have source `workflow`, and its `thread_id` is the scene turn's id, as the persistence doc says. The reader groups them, and the history view does. Nesting the groups in the response was set aside, because the two ids are already on every commit, and a flat list is what a client, the agent's history tool, and the filters all read. A filter on `thread_id` and `run_id` returns one group.
 
 #### The revert
 
@@ -248,11 +248,13 @@ A commit id that is not a commit of this story is `422` in the refusal shape: on
 The arc chat is the first endpoint that streams and the first that has to carry a stop to a running turn. The conversation and turn endpoints, the config endpoints, the key, and the model list are built. 
 | Method and path | What it does |
 | --- | --- |
-| `GET /stories/{story_id}/conversations` | The conversation rows for a story, newest first: id, created time, and the latest turn's id and status, with `interrupted` beside the status. The chat view shows the first. |
-| `POST /stories/{story_id}/conversations` | A new conversation row on this story for the acting user. The thread is created when the first turn runs. This is the chat view's "start a new conversation", and the new row is then the latest. |
+| `GET /stories/{story_id}/conversations` | The conversation rows for a story, newest first: id, workflow (`chat` or `narrative`), created time, and the latest turn's id and status, with `interrupted` beside the status. `workflow` filters to one. The chat view asks for the agent the writer has selected and shows the first. |
+| `POST /stories/{story_id}/conversations` | A new conversation row on this story for the acting user. The body is `{ "workflow": "chat" }` or `{ "workflow": "narrative" }`. Omitted, the workflow is `chat`, so a client written before the field still starts an arc conversation. The thread is created when the first turn runs. This is the chat view's "start a new conversation" for the selected agent, and the new row is then the latest of that workflow. |
 | `GET /conversations/{conversation_id}` | The row, the latest turn's id and status, with `interrupted` beside the status, and the transcript: the thread's messages in order, as items of type `user`, `assistant`, `tool_call`, `tool_result`, and `commit`. The first two carry `text`, and the last three carry the fields of the stream's events of the same name. A `commit` item follows the result of the tool call that made it, as the event does, so a transcript read later names the same records the stream did. A `user` item is what the writer typed, without the note about what they had open. There is no system message in the thread, and none is projected. Reading a transcript needs no API key. |
 | `DELETE /conversations/{conversation_id}` | Removes the row and the thread. A conversation with a running turn is refused with `409`. |
-| `POST /conversations/{conversation_id}/turns` | Starts a turn. [A turn](#a-turn) below. |
+| `POST /conversations/{conversation_id}/turns` | Starts a turn on that conversation. [A turn](#a-turn) below. |
+| `POST /stories/{story_id}/units/{unit_id}/prose` | Starts a scene run on that scene or section. [A scene run](#a-scene-run) below. |
+| `GET /stories/{story_id}/turns` | The story's turns, newest first: id, workflow, status, with `interrupted` beside the status, `unit_id` (empty for a chat turn), and `conversation_id` (empty for a scene run). `workflow` filters to one. The story page uses it to find a scene run that is going. |
 | `GET /turns/{turn_id}` | The turn row, with `interrupted` derived from the heartbeat. |
 | `GET /turns/{turn_id}/events` | The SSE stream. [The stream](#the-stream) below. |
 | `POST /turns/{turn_id}/stop` | Requests a stop. [The stop](#the-stop) below. |
@@ -324,7 +326,7 @@ These endpoints are planned. They are built with the evaluations.
 
 `POST /runs/pairs`, the optional pairwise comparison, waits. The evaluations doc specifies it. This slice does not build it.
 
-The run task is the turn task called once per fixture message with the run's `workflow_run_id` in the context, then the checks, the probes, and the judge, as [Background routines](#background-routines) says. A run is a sequence of turns on one conversation, each with its own turn row, so the run and the chat share one lifecycle and one stop.
+The run task for `chat` and `narrative` is the turn task called once per fixture message with the run's `workflow_run_id` in the context, then the checks, the probes, and the judge, as [Background routines](#background-routines) says. A chat run is a sequence of turns on one conversation, each with its own turn row, so the run and the chat share one lifecycle and one stop. A `scene` run is one scene turn on the fixture's unit, with that `workflow_run_id`, and then the same checks and judge. It creates no conversation. The two scene fixtures each name one leaf.
 
 ## A turn
 
@@ -335,8 +337,10 @@ A turn is a job the service owns. It has a durable row and a task that is not du
 | Field | Role |
 | --- | --- |
 | `turn_id` | Key. Assigned by the store. |
-| `conversation_id`, `story_id`, `user_id` | The conversation the turn runs on, its story, and the acting user. |
-| `run_id` | The id the service minted for this invoke and put in the config, as the logging doc requires. The call records and the commit records of this turn carry the same value. |
+| `conversation_id`, `story_id`, `user_id` | The conversation the turn runs on, its story, and the acting user. `conversation_id` is empty on a scene run. |
+| `workflow` | `chat`, `narrative`, or `scene`. A chat turn takes it from the conversation. |
+| `unit_id` | The scene or section the writer started, on a scene run. Empty on a chat turn. |
+| `run_id` | The id the service minted for this invoke and put in the config, as the logging doc requires. The call records and the commit records of this turn carry the same value. A scene run passes it into every node. |
 | `workflow_run_id` | Empty for the chat. The evaluation run's id when the runner started this turn. |
 | `instance_id` | The process running the task. |
 | `status` | `running`, then `success`, `error`, or `cancelled`. |
@@ -345,7 +349,7 @@ A turn is a job the service owns. It has a durable row and a task that is not du
 | `started_at`, `finished_at` | When the row was written and when the status left `running`. |
 | `error` | The exception text when `status` is `error`. |
 
-The row lives in the application database beside the conversation rows, `data/app.sqlite` locally and Postgres hosted. The turn store is `start_turn`, `request_stop`, `finish_turn`, `get_turn`, and `list_turns` for a conversation, each scoped by `user_id`. `request_stop` sets `stop_requested_at` if it is empty and changes nothing else. `finish_turn` sets the status, `ended_by`, `finished_at`, and `error`. Only the task that owns the turn calls `finish_turn`.
+The row lives in the application database beside the conversation rows, `data/app.sqlite` locally and Postgres hosted. The turn store is `start_turn`, `request_stop`, `finish_turn`, `get_turn`, `list_turns` for a conversation, and `list_turns` for a story, each scoped by `user_id`. `request_stop` sets `stop_requested_at` if it is empty and changes nothing else. `finish_turn` sets the status, `ended_by`, `finished_at`, and `error`. Only the task that owns the turn calls `finish_turn`.
 
 The status records what happened, not what was asked. A stop request is visible in `stop_requested_at`; `cancelled` is written by the task after the thread is closed. A turn whose process died stays `running` in the store, and the API reports it as `interrupted` under the heartbeat rule: its `instance_id` has no heartbeat in the last 90 seconds, or no heartbeat row at all. `interrupted` is derived on read and never stored.
 
@@ -357,12 +361,12 @@ The handler, in order:
 
 1. Resolves the conversation row for the acting user. Not theirs is `404`.
 2. Checks that the conversation has no turn at `running`. A thread has one invoke in flight; a second prompt is `409` with the running turn's id, and the frontend waits or stops it. An `interrupted` turn is not running and does not block, here or where a conversation or a story is deleted. The handler reads which instances are alive from the call log and gives them to the turn store, which checks for a running turn of a live instance and writes the new row in one transaction. The call log is another file, so the read is a moment older than the write: a turn can be refused for an instance that has just died, and the client tries again.
-3. Resolves the `chat` node to a binding through the model-configuration doc's resolution, for this user. No API key is `422` before any call is made.
-4. Builds the agent through the shared builder for the `chat` node. The builder's fixed middleware list applies: the prefix first, then the stop check from [The stop](#the-stop), then the retry from the agents doc, and the logging middleware last.
+3. Resolves the conversation's workflow to its node, `chat` or `narrative`, through the model-configuration doc's resolution, for this user. No API key is `422` before any call is made.
+4. Builds the agent through the shared builder for that node. The builder's fixed middleware list applies: the prefix first, then the stop check from [The stop](#the-stop), then the retry from the agents doc, and the logging middleware last.
 5. Mints a `run_id`, writes the turn row at `running` with this process's `instance_id` and an empty `workflow_run_id`, and starts the task on the event loop.
 6. Returns `201` with the turn id in the body and in a `Turn-Id` response header. When the request accepts `text/event-stream`, the response is the stream itself, from sequence 1, whose first event is `started` carrying the same `turn_id`, so the common case is one round trip and the id is available either way. The frontend can drop that response and `GET /turns/{turn_id}/events` later; the turn does not notice.
 
-The task invokes the agent on the conversation's `thread_id` with `run_id` in the invoke config and the agents doc's `recursion_limit`. The logging context on that invoke is the binding's: `user_id`, `story_id`, `workflow` `chat`, `node_id` `chat`, and the resolved `config_id`. `workflow_run_id` is the value stored on the turn row. This handler stores it empty, because the chat turn is the run. A caller that starts the same task for an evaluation run stores that run's id, and every call of the turn is logged with it. The task consumes the LangGraph stream, emits the events in [The stream](#the-stream) into the turn's buffer, and when the invoke returns, writes the terminal event and calls `finish_turn`. The task writes nothing to the story. The write tools commit, as the agents doc says, and the task only reports what they returned.
+The task invokes the agent on the conversation's `thread_id` with `run_id` in the invoke config and the agents doc's `recursion_limit`. The logging context on that invoke is the binding's: `user_id`, `story_id`, the conversation's `workflow`, that workflow's node, and the resolved `config_id`. `workflow_run_id` is the value stored on the turn row. This handler stores it empty, because the chat turn is the run. A caller that starts the same task for an evaluation run stores that run's id, and every call of the turn is logged with it. The task consumes the LangGraph stream, emits the events in [The stream](#the-stream) into the turn's buffer, and when the invoke returns, writes the terminal event and calls `finish_turn`. The task writes nothing to the story. The write tools commit, as the agents doc says, and the task only reports what they returned.
 
 Before it sends the message, the task gives a result to any tool call the thread's last assistant message left without one. A turn whose process died can leave that behind, and a model refuses a thread in that state. The result is an error that says the turn was interrupted before the tool's result was recorded, that the tool may have run, and to read the story before writing again: a tool can commit and the process die before the thread records it. The task looks every time, not only after an interrupted turn, so no earlier failure can leave a conversation that takes no prompt. Those results are not events of the new turn.
 
@@ -378,6 +382,23 @@ The task then emits `cancelled` and calls `finish_turn` with `cancelled` and `en
 
 Version 2 stored `cancel_requested` on its job and nothing read it. The check is the requirement, and here it is a hook on the agent, not a flag beside it.
 
+### A scene run
+
+`POST /stories/{story_id}/units/{unit_id}/prose` starts the scene graph on that unit. The body is `{ "replace": true }` when the writer has confirmed that existing prose may be replaced. Omitted, `replace` is false.
+
+The handler, in order:
+
+1. Resolves the story for the acting user. Not theirs is `404`. An unknown unit is `404`.
+2. An ordinary unit with children is `422` with one sentence, that prose is written on a scene or a section. A unit with no children is the one-unit run: a scene with no sections, or a section. A scene with sections is the sectioned run. A one-unit run whose `prose` is non-empty, when `replace` is false, is `409` with one sentence, that the run would replace it. A sectioned run where any section's `prose` is non-empty, when `replace` is false, is `409` with one sentence, that the run would edit a section that already has prose. The scene's own prose does not count, because that run does not write it.
+3. Checks that the story has no scene turn at `running`, by the same alive-instance rule as a second prompt. A second scene run is `409` with the running turn's id. A chat turn on the story does not block it, and it does not block a chat turn.
+4. Resolves `scene_outline`, `scene_draft`, `scene_critique`, and `scene_rewrite` for this user. No API key is `422` before any call is made.
+5. Mints a `run_id`, writes the turn row at `running` with `workflow` `scene`, this `unit_id`, an empty `conversation_id`, and an empty `workflow_run_id`, and starts the task. An evaluation run that starts the same task stores its id in `workflow_run_id`.
+6. Returns `201` the way a chat turn does, including the stream when the request accepts it.
+
+The task runs the scene graph from the agents doc. It passes the turn's `run_id` into every node. The graph commits the prose. The task reports those commits as `commit` events and the steps as `step` events. A draft that does not finish, an empty reply, a prose value that contains a tool-call tag, or a prose commit that conflicts, ends the turn with `error`. The agents doc says what each of those leaves in the unit.
+
+The stop is the same row. The graph reads it before it starts a node, as the agents doc says, and the builder's hooks run inside each node.
+
 ## The stream
 
 `GET /turns/{turn_id}/events` is Server-Sent Events. Each event has an `id` that is its sequence number within the turn, starting at 1, an `event` that is one of the types below, and `data` that is one JSON object. The service writes an SSE comment line every 15 seconds while the turn runs so a proxy does not close an idle connection.
@@ -391,13 +412,16 @@ Version 2 stored `cancel_requested` on its job and nothing read it. The check is
 | `commit` | `commit_id`, `record_ids`, `tool_call_id` | A write tool's commit landed. Emitted after that tool's `tool_result`, from the commit id and record ids the tool returned. The frontend loads the story again, and the chat view lists those records on the tool call's line, as [ui.md](../ui.md) says. |
 | `cancelled` | `ended_by` | The turn ended by a stop or the recursion limit. Terminal. |
 | `error` | `message` | The invoke raised. Terminal. |
+| `step` | `name`, `status`, `unit_id`. A finished `critique` also carries `dropped`. A finished `rewrite` also carries `skipped`. A finished `apply` also carries `rewritten` and `skipped`. | A scene node started or finished. `name` is `outline`, `draft`, `critique`, `rewrite`, or `apply`. `status` is `started` or `finished`. `unit_id` is the unit that step is writing: the one unit, the section in a walk, or the scene on the scene critique. A scene-pass rewrite carries the section the annotation named. `dropped` is how many annotations past four were set aside. `skipped` on a rewrite is true when that quote was not applied. `rewritten` and `skipped` on `apply` are the counts. A chat turn does not emit `step`. |
 | `done` | nothing | The turn finished. Terminal. |
 
 The service consumes LangGraph's stream and maps by message type: an assistant chunk is `assistant_delta`; a completed assistant message's `tool_calls` are `tool_call` events; a tool message is `tool_result`, and a `commit` when its result carries a commit. An assistant message that arrives whole, from a model that does not stream, is one `assistant_delta` with all of its text. Text is the message's text blocks only, so a reasoning block is never a delta. A system message has no event type, so it cannot reach the transcript. That is the prompt-assembly doc's rule enforced on the wire. The frontend never sees a LangGraph message, and the filter is not its job. Forwarding LangGraph's stream modes was set aside for that reason: it would have put the filter in the frontend, against LangGraph's shapes, which is how version 2 rendered a system prompt as assistant text.
 
+A scene run emits `started`, `step`, `commit`, and one terminal event. It does not emit `assistant_delta`. The draft's reply is the unit's prose, committed when the model finishes it, and the prompt-assembly doc says why it is not a reply. A scene `commit` carries a null `tool_call_id`. The frontend loads the story on it, as it does for a chat commit.
+
 `tool_call` and `tool_result` carry the same fields as the call log's `tool_call` record, so the transcript and the debug view agree. The frontend renders `assistant_delta` as the reply. It also shows each `tool_call` and its `tool_result` as one line that opens, as [ui.md](../ui.md) says. That was a rendering choice, and nothing in this contract turned on it, because the stream carries them either way. `commit` is why the events are typed and the stream is not assistant text alone: the writer edits the same bible while the agent runs, and the frontend learns that records moved, and which, without polling the story. It loads the story whole when a `commit` arrives. Reading only the records the event names was set aside as more than the screens need: a story is small, the views already load it whole after a save, and what a view loaded about story time has to be loaded again either way. The write tool already has the commit id when it returns, so the event costs nothing to produce.
 
-The service keeps a turn's events in an in-process buffer while the turn runs. A subscriber that connects partway, or reconnects after a drop, sends the last sequence it saw as `Last-Event-ID` and receives the events after it, then the live ones. With no `Last-Event-ID`, it receives the buffer from the start. A value that is not a sequence number is ignored the same way, because the header is a hint from a reconnecting browser, and refusing it would stop the browser from recovering. The buffer is kept for a short grace after the terminal event, long enough for a subscriber mid-reconnect, and is then dropped. A subscription to a turn whose buffer is gone receives one terminal event built from the row, `done`, `cancelled`, or `error`, and the connection closes; the transcript is in the thread at `GET /conversations/{conversation_id}`, and the frontend reads it from there. A subscription to an `interrupted` turn receives `error` with that reason. The event built from the row has id 1, because the row does not keep the sequence and that response is the one event.
+The service keeps a turn's events in an in-process buffer while the turn runs. A subscriber that connects partway, or reconnects after a drop, sends the last sequence it saw as `Last-Event-ID` and receives the events after it, then the live ones. With no `Last-Event-ID`, it receives the buffer from the start. A value that is not a sequence number is ignored the same way, because the header is a hint from a reconnecting browser, and refusing it would stop the browser from recovering. The buffer is kept for a short grace after the terminal event, long enough for a subscriber mid-reconnect, and is then dropped. A subscription to a turn whose buffer is gone receives one terminal event built from the row, `done`, `cancelled`, or `error`, and the connection closes; the transcript is in the thread at `GET /conversations/{conversation_id}`, and the frontend reads it from there. A scene run has no transcript. The prose is on the unit. A subscription to an `interrupted` turn receives `error` with that reason. The event built from the row has id 1, because the row does not keep the sequence and that response is the one event.
 
 A model attempt that streamed part of a reply and then failed has already sent those deltas. When a later attempt succeeds, its text follows them, and no event takes the first part back. The thread holds only the message that attempt returned, so the transcript read after the turn is right. A live reply that shows a failed attempt's opening is accepted for a failure that is rare. When the last attempt fails, the exception ends the turn, as the agents doc says. The thread does not hold that attempt's text, so the transcript read after the turn is the thread, and the error is the turn's.
 
@@ -413,7 +437,7 @@ The routines run as tasks on the service's event loop, locally and hosted. There
 | --- | --- | --- |
 | Heartbeat | Lifespan | Writes the instance's heartbeat row to the call-log store at start and about every 30 seconds, as the persistence doc defines it. The `interrupted` rule on calls, turns, and runs reads these rows. |
 | Retention | Lifespan | The persistence doc's one deletion routine: heartbeat rows older than a day, and on Railway uncited call records older than 90 days. Runs at start and then once a day. It is one idempotent delete that excludes the cited ids, so two replicas running it at once do no harm. The local install deletes heartbeat rows only; the 90-day rule is built with the hosted deployment. |
-| Turn task | `POST .../turns` | [A turn](#a-turn). One task per turn, on the instance that accepted the request. |
+| Turn task | `POST .../turns` or `POST .../prose` | [A turn](#a-turn) or [A scene run](#a-scene-run). One task per turn, on the instance that accepted the request. |
 | Evaluation run | `POST /runs` | The turn task once per fixture message, then the checks, the probes, and the judge. One task per run. Its row carries the instance like a turn's. |
 
 A task dies with its process. The row says so: the turn or run stays `running` in the store and is read as `interrupted`. The story is consistent because every change was a commit, and the agents doc's thread rules mean the next prompt on that conversation is valid once the stale turn is no longer counted as running. On shutdown the server first cuts the connections still open after three seconds, the stream of a running turn among them, so a subscriber does not hold the shutdown open. The service then sets `stop_requested_at` on its own running turns and gives them three seconds to reach a boundary, with the heartbeat still running; whatever is still running when the process exits is interrupted, and nothing is lost that a commit had not already kept.

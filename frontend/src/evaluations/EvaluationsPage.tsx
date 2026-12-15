@@ -125,7 +125,7 @@ export function EvaluationsPage() {
             label="Fixture"
             data={choices.map((choice) => ({
               value: choice.id,
-              label: `${choice.title} (version ${choice.version})`,
+              label: `${choice.title} (${choice.workflow}, version ${choice.version})`,
             }))}
             value={selected.id}
             onChange={(value) => {
@@ -135,7 +135,7 @@ export function EvaluationsPage() {
           />
           <Select
             label="Writer config"
-            description="Empty uses the saved chat selection."
+            description="Empty uses the saved selection for this fixture's writer node."
             data={configOptions}
             value={writerConfigId}
             onChange={(value) => {

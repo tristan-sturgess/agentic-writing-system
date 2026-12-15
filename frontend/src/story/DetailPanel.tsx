@@ -31,6 +31,9 @@ import { references } from './references'
 import { Empty, Prose, RecordId, RecordLink, When, type SelectRecord } from './parts'
 import type { CreateRequest } from './CreatePanel'
 import { deleteUnitWrites, unitOwner } from './units'
+import { UnitProse } from './UnitProse'
+import { WriteScene } from './WriteScene'
+import type { SceneRunView } from './useSceneRun'
 import { recordDelete, recordUpdate } from './writes'
 
 const KIND_LABEL = {
@@ -77,6 +80,9 @@ export function DetailPanel(props: {
   onReload: () => Promise<void>
   onDirtyChange: (dirty: boolean) => void
   onBeginCreate: (request: CreateRequest) => void
+  scene: SceneRunView
+  onWriteScene: (unitId: string, replace: boolean) => Promise<void>
+  onStopScene: () => Promise<void>
 }) {
   return <PanelBody key={props.recordId} {...props} />
 }
@@ -91,6 +97,9 @@ function PanelBody({
   onReload,
   onDirtyChange,
   onBeginCreate,
+  scene,
+  onWriteScene,
+  onStopScene,
 }: {
   story: Story
   index: RecordIndex
@@ -101,6 +110,9 @@ function PanelBody({
   onReload: () => Promise<void>
   onDirtyChange: (dirty: boolean) => void
   onBeginCreate: (request: CreateRequest) => void
+  scene: SceneRunView
+  onWriteScene: (unitId: string, replace: boolean) => Promise<void>
+  onStopScene: () => Promise<void>
 }) {
   const found = hold(story, recordId)
   // The record as it was when Edit or Delete was pressed. The write is built
@@ -188,7 +200,18 @@ function PanelBody({
           }}
         />
       ) : found ? (
-        <StoredFields story={story} recordId={recordId} index={index} onSelect={onSelect} />
+        <Stack gap="sm">
+          {found.kind === 'unit' && (
+            <WriteScene
+              unit={found.record}
+              units={story.units}
+              scene={scene}
+              onStart={onWriteScene}
+              onStop={onStopScene}
+            />
+          )}
+          <StoredFields story={story} recordId={recordId} index={index} onSelect={onSelect} />
+        </Stack>
       ) : (
         <Empty>There is no record with this id in the story.</Empty>
       )}
@@ -243,7 +266,7 @@ function RecordEditor({
     case 'assertion':
       return <AssertionForm {...shared} story={story} assertion={held.record} />
     case 'unit':
-      return <UnitForm {...shared} story={story} unit={held.record} prose={held.record.prose} />
+      return <UnitForm {...shared} story={story} unit={held.record} />
   }
 }
 
@@ -365,14 +388,31 @@ function StoredFields({
   if (unit) {
     return (
       <Stack gap="xs">
+        {unit.type === 'scene' && (
+          <Text size="sm" c="dimmed">
+            Scene
+          </Text>
+        )}
+        {unit.type === 'section' && (
+          <Text size="sm" c="dimmed">
+            Section
+          </Text>
+        )}
         {unit.summary && <Prose>{unit.summary}</Prose>}
         {unit.notes && (
           <Text size="sm" c="dimmed" style={{ whiteSpace: 'pre-wrap' }}>
             Notes: {unit.notes}
           </Text>
         )}
-        {unit.prose && <Prose>{unit.prose}</Prose>}
-        {!unit.summary && !unit.notes && !unit.prose && <Empty>No summary, notes, or prose</Empty>}
+        {unit.brief && (
+          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+            Brief: {unit.brief}
+          </Text>
+        )}
+        <UnitProse title={unit.title} prose={unit.prose} />
+        {!unit.summary && !unit.notes && !unit.brief && !unit.prose && (
+          <Empty>No summary, notes, brief, or prose</Empty>
+        )}
       </Stack>
     )
   }

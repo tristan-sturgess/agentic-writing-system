@@ -77,3 +77,21 @@ async def test_deleting_the_story_removes_its_conversations(
     assert await store.get(user_id, created.conversation_id) is None
     assert await store.latest(user_id, story.story_id) is None
     assert await store.get(user_id, kept.conversation_id) == kept
+
+
+@pytest.mark.asyncio
+async def test_latest_of_one_workflow_does_not_return_the_other(
+    engine: AsyncEngine, user_id: str, story_store: SqlStoryStore
+) -> None:
+    story = await story_store.create(user_id)
+    store = SqlConversationStore(engine)
+    arc = await store.create(user_id, story.story_id)
+    narrative = await store.create(user_id, story.story_id, workflow="narrative")
+    assert arc.workflow == "chat"
+    assert narrative.workflow == "narrative"
+    assert await store.latest(user_id, story.story_id, workflow="chat") == arc
+    assert (
+        await store.latest(user_id, story.story_id, workflow="narrative") == narrative
+    )
+    listed = await store.list_for_story(user_id, story.story_id, workflow="narrative")
+    assert [row.conversation_id for row in listed] == [narrative.conversation_id]

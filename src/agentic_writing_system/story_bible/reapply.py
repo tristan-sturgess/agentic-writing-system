@@ -8,7 +8,7 @@ story, which stamps the new revisions and, for a create, mints the next slug.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from agentic_writing_system.stores.story_store import (
@@ -29,6 +29,8 @@ def may_reapply(
     writes: Sequence[Write],
     first: StoredStory,
     current: StoredStory,
+    *,
+    ignore_fields: Mapping[str | None, Collection[str]] | None = None,
 ) -> Conflict | None:
     """None when the commit may run again.
 
@@ -48,6 +50,11 @@ def may_reapply(
     row it is the same: ``fields``, the framing dict, which includes
     ``unit_ids``. Revision, names, owner, schema version, and the timestamps
     are not compared.
+
+    ``ignore_fields`` leaves named fields out of that comparison, keyed by
+    record id. ``None`` is the story. A unit tool ignores the list it is
+    inserting into, so another call's insert into that same list is reapplied.
+    A change to any other field of the record is not.
     """
     planned = plan_commit(first, writes)
     if not isinstance(planned, CommitPlan):
@@ -62,7 +69,12 @@ def may_reapply(
         first_fields = _fields(first, op.record_id)
         current_row = _row(current, op.record_id)
         current_fields = None if current_row is None else dict(current_row.fields)
-        if current_row is not None and current_fields == first_fields:
+        ignored: Collection[str] = ()
+        if ignore_fields is not None:
+            ignored = ignore_fields.get(op.record_id, ())
+        if current_row is not None and _unchanged(
+            first_fields, current_fields, ignored
+        ):
             continue
         rows.append(
             ConflictRow(
@@ -90,3 +102,19 @@ def _fields(stored: StoredStory, record_id: str | None) -> dict[str, Any] | None
     if row is None:
         return None
     return dict(row.fields)
+
+
+def _unchanged(
+    first_fields: dict[str, Any] | None,
+    current_fields: dict[str, Any] | None,
+    ignored: Collection[str],
+) -> bool:
+    if first_fields is None or current_fields is None:
+        return first_fields is current_fields
+    if not ignored:
+        return first_fields == current_fields
+    return _without(first_fields, ignored) == _without(current_fields, ignored)
+
+
+def _without(fields: dict[str, Any], ignored: Collection[str]) -> dict[str, Any]:
+    return {key: value for key, value in fields.items() if key not in ignored}

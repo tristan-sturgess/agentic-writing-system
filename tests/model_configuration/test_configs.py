@@ -60,6 +60,11 @@ def test_roles_come_first_then_custom_configs_by_name() -> None:
     assert result.configs[0] == edited
     assert result.selections == {
         "chat": "alpha",
+        "narrative": "orchestration",
+        "scene_outline": "structure",
+        "scene_draft": "writing",
+        "scene_critique": "judgment",
+        "scene_rewrite": "judgment",
         "judge": "judgment",
         "probe": "structure",
     }

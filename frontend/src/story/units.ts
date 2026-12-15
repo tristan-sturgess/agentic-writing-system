@@ -20,9 +20,12 @@ type StoryLists = {
 
 export type UnitCreateFields = {
   title: string
+  type: '' | 'scene' | 'section'
   summary: string
   notes: string
+  brief: string
   subject_ids: readonly string[]
+  prose?: string
 }
 
 /** Where `id` sits once it has been taken out and put back at `position`. */
@@ -138,11 +141,13 @@ export function createUnitWrites(
     ref: CREATED_REF,
     fields: {
       title: fields.title,
+      type: fields.type,
       summary: fields.summary,
       notes: fields.notes,
+      brief: fields.brief,
       subject_ids: [...fields.subject_ids],
       child_ids: [],
-      prose: '',
+      prose: fields.prose ?? '',
     },
   }
   const placed = listWrite(owner, insertId(owner.ids, CREATED_PLACE, position))

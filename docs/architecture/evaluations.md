@@ -1,6 +1,6 @@
 # Evaluations
 
-This is how a prompt, model, or workflow change is judged, and what that run cost. The logging doc owns the call record. This doc cites those records. It does not capture a prompt a second way. The agents doc owns the arc chat this scores. The persistence doc owns the story commit and the call-log retention rule. This doc owns the fixture, the run, the scores, and the comparison.
+This is how a prompt, model, or workflow change is judged, and what that run cost. The logging doc owns the call record. This doc cites those records. It does not capture a prompt a second way. The agents doc owns the workflows this scores. The persistence doc owns the story commit and the call-log retention rule. This doc owns the fixture, the run, the scores, and the comparison.
 
 ## What is scored
 
@@ -8,7 +8,7 @@ This is how a prompt, model, or workflow change is judged, and what that run cos
 | --- | --- | --- |
 | Story Bible construction | The first runs | Three dimensions on the bible the run wrote, in [The judge](#the-judge). The first fixtures name this target only. |
 | Story arcs | When a fixture names the `arc` target | Three dimensions on the arcs and their Events. The rubric is specified. The first suite does not run it. |
-| Prose | When a prose workflow exists | Three scene dimensions. The score shape below already has a place for them. |
+| Prose | When a fixture names the `prose` target | Three scene dimensions. The scene fixtures name this target. |
 | Cost and latency | Every run, from the first | Not a quality score. Stored on the same run, from the cited call records, so a gain sits next to its price. |
 
 A fixture names the judge targets it wants. The first fixtures name `bible` only. Scoring a second target does not mean running the fixture again. An arc fixture is judged as arcs only when it names that target, and as the bible only when it names that one.
@@ -38,7 +38,7 @@ A fixture is one task, stored as application data, scoped to the user who wrote 
 | `starting_document` | A story document, or an empty one. |
 | `messages` | The user turns, in order. |
 | `note` | What this fixture is for. |
-| `workflow` | Which workflow this task is for. The first suite is `chat`. |
+| `workflow` | Which workflow this task is for: `chat`, `narrative`, or `scene`. |
 | `judge_targets` | Which rubrics to run. The first fixtures list `bible`. Empty means the run is not judged. |
 | `expectations` | Deterministic predicates, in [Checks](#checks). Each may name the message it follows. |
 | `probes` | Presence questions, in [Presence probes](#presence-probes). Each may name the message it follows. |
@@ -47,17 +47,25 @@ A version is immutable. Changing the description, the starting document, a messa
 
 The first suite is three bible-construction fixtures on `chat`, each with judge target `bible`. One names three characters, a quoted property, and a relationship, and checks them by the normalized match. One asks for three characters and a place without names, checks the counts, and asks a probe whether the entities are characters and a place and whether two characters are in a relationship. One sends two messages: the names, then a change, and checks after each message. The files live in `samples/evals/`. A command loads them with `put_fixture`. A changed file inserts a new version. It does not overwrite.
 
-The suite grows toward ten fixtures, and that ten is a regression set rather than a benchmark. It is not this implementation. Five ask for arcs from an empty bible: a character change, a relationship, an external conflict, a mystery, and a subplot that is meant to stay unresolved. Those name the `arc` target, which this implementation does not run. Five ask for Story Bible construction: a character, a location, relationships and assertions, an event together with a state update, and a change that has to stay consistent with facts already stored. The last two of those start from a document. The rest can start empty. The briefs leave some facts unspecified, and at least one allows a genuine conflict of belief, so a judge is not pushed to reward extra specification. Five scene fixtures join the suite when prose exists: dialogue, interpersonal conflict, introspection, action, and atmosphere. One description is not a suite. A prompt can be tuned to it and look improved. A full multi-scene story, the end-to-end case, waits with that prose.
+The narrative planner adds two fixtures on `narrative`. They name no judge target. The checks are the record of whether the units landed. One starts from a document with named events and asks for acts and scenes that depict them. It checks that a leaf depicts each of those events. A section is a leaf, so a scene with sections depicts an event when one of its sections names it. `no_prose` checks that the planner wrote no scene text. One sends two messages: a structure, then a change to one scene's brief, and checks that the brief contains the phrase after the second message. A rubric for the unit structure is not part of this design. [future-work.md](../future-work.md) holds it.
+
+The scene graph adds two fixtures on `scene`, each with judge target `prose`. The starting document is a small bible and one leaf with a brief. The messages are empty. One brief asks for a conversation between two named people in which a stated thing happens. One brief asks for an interpersonal conflict. The scene run's check is `prose_only`. Introspection, action, and atmosphere are the rest of the scene set. They are not this implementation. One description is not a suite. A prompt can be tuned to it and look improved. A full multi-scene story, the end-to-end case, waits in [future-work.md](../future-work.md).
+
+The suite grows toward ten bible and arc fixtures, and that ten is a regression set rather than a benchmark. It is not this implementation. Five ask for arcs from an empty bible: a character change, a relationship, an external conflict, a mystery, and a subplot that is meant to stay unresolved. Those name the `arc` target, which this implementation does not run. Five ask for Story Bible construction: a character, a location, relationships and assertions, an event together with a state update, and a change that has to stay consistent with facts already stored. The last two of those start from a document. The rest can start empty. The briefs leave some facts unspecified, and at least one allows a genuine conflict of belief, so a judge is not pushed to reward extra specification.
 
 ## A run
 
-A run is one execution of a named workflow version against one fixture version. The runner does not build the agent's prompt. It calls the workflow adapter registered for the fixture's `workflow`. This slice registers `chat`: the same agent the product uses, the same base prompt, the same tools, and the same recursion limit. The runner does not add an instruction of its own. A later workflow is another adapter, other fixtures, and, when prose exists, the `prose` target. No prose adapter is built here.
+A run is one execution of a named workflow version against one fixture version. The runner does not build the agent's prompt. It calls the workflow adapter registered for the fixture's `workflow`. The runner does not add an instruction of its own.
 
-It differs from a writing session in three ways. It creates a new story owned by the evaluation user in [persistence.md](persistence.md). An empty starting document is that story as `create` returns it. Any other starting document is one commit of that document, under the same rules as any commit, with source `eval` and the run's `workflow_run_id`, so the story's history shows where the fixture ended and the agent's turns began. The runner does not write framing the fixture left empty. It creates a new conversation thread on that story and sends the fixture's messages in order, one invoke at a time. It mints a `workflow_run_id` and passes it on every invoke.
+`chat` and `narrative` are the chat agents the product uses, each with its own base prompt, its own tools, and the same recursion limit. The runner creates a conversation of that workflow on the evaluation story and sends the fixture's messages in order, one invoke at a time.
 
-The logging context on those invokes is the launching user's `user_id`, the new story's `story_id`, `workflow` `chat`, `node_id` `chat`, the resolved `config_id`, and that `workflow_run_id`. The story's owner on that context is the evaluation user, and the tools write the story as that owner. The call record stays on the launching user, so the calls stay in the writer's log. The interactive chat still leaves the workflow run id empty, because there the agent is the run. The logging doc is why the eval caller mints one: the calls of a multi-turn run are grouped by it.
+`scene` runs the scene graph once, on the one unit the starting document names for it. The two scene fixtures each have exactly one leaf, a scene with no sections. A fixture that names a scene with sections is not part of this suite. The runner creates no conversation. The fixture's messages are empty.
 
-The model is the user's saved selection for the node, unless the launch names a config. Naming a config does not change the saved selection. The caller resolves that config the way the model-configuration doc resolves any node, and builds the agent from that binding. The prefix on the binding applies, as on any other call.
+It differs from a writing session in three ways. It creates a new story owned by the evaluation user in [persistence.md](persistence.md). An empty starting document is that story as `create` returns it. Any other starting document is one commit of that document, under the same rules as any commit, with source `eval` and the run's `workflow_run_id`, so the story's history shows where the fixture ended and the agent's work began. The runner does not write framing the fixture left empty. It mints a `workflow_run_id` and passes it on every invoke.
+
+The logging context on those invokes is the launching user's `user_id`, the new story's `story_id`, the fixture's `workflow`, the node, the resolved `config_id`, and that `workflow_run_id`. A chat invoke's node is `chat` or `narrative`. A scene invoke's node is the step's. The story's owner on that context is the evaluation user, and the writes land as that owner. The call record stays on the launching user, so the calls stay in the writer's log. An interactive turn still leaves the workflow run id empty, because there the turn is the run. The logging doc is why the eval caller mints one: the calls of one run are grouped by it.
+
+The writer model is the user's saved selection for the writer node, unless the launch names a config. The writer node is `chat`, `narrative`, or `scene_draft`. Naming a config overrides that node and does not change the saved selection. On a scene run the outline, critique, and rewrite nodes keep their saved selections, so a comparison of draft models holds them fixed. The caller resolves each node the way the model-configuration doc resolves any node, and builds that node from its binding. The prefix on the binding applies, as on any other call. The run row stores the writer node's binding.
 
 | Field | Role |
 | --- | --- |
@@ -66,10 +74,10 @@ The model is the user's saved selection for the node, unless the launch names a 
 | `status` | `running`, then `success`, `error`, or `cancelled`. |
 | `fixture_id`, `fixture_version` | The task. |
 | `fixture_messages`, `starting_document` | The copy that was executed. |
-| `workflow`, `workflow_version` | The workflow and the version string it published. The arc chat's workflow name is `chat`. |
+| `workflow`, `workflow_version` | The workflow and the version string it published. The names are `chat`, `narrative`, and `scene`. |
 | `base_prompt_hash` | SHA-256 of the base prompt's UTF-8 bytes, before the prefix. |
 | `config_id`, `model`, `temperature`, `max_tokens`, `reasoning_effort`, `prefix_hash` | The resolved binding. `prefix_hash` is SHA-256 of the prefix's UTF-8 bytes, and of the empty string when the config has no prefix. |
-| `story_id`, `thread_id` | The story and conversation created for the run. Both belong to the evaluation user. They are removed when the run finishes. |
+| `story_id`, `thread_id` | The story created for the run, and the conversation when the workflow is a chat. A scene run has no conversation, and `thread_id` is empty. They belong to the evaluation user. The story is removed when the run finishes, and the conversation with it when one was created. |
 | `workflow_run_id` | The id passed to every invoke. The logging doc's grouping key. |
 | `bible_before`, `bible_after` | Copies of the story document. The commit history records changes, not whole documents, and a copy is simpler to compare and survives a history cap. |
 | `workflow_call_ids` | The model-call `call_id`s of this `workflow_run_id`. |
@@ -81,11 +89,11 @@ The model is the user's saved selection for the node, unless the launch names a 
 | `scores` | The judge's scores. Empty until the judge has run. A person can add a score on the same dimension. |
 | `instance_id`, `started_at`, `finished_at`, `duration_ms`, `error` | Wall clock from start to finish. `error` is the exception text. |
 
-The version string is declared beside the base prompt. It changes when the base prompt or the tool behavior changes. The hash makes a prompt change visible when the string was not bumped. A tool change that forgets the bump is not something the hash can see. The string is the label a comparison uses.
+The version string is declared beside the base prompt. It changes when the base prompt or the tool behavior changes. For the scene graph the string is the graph's, and the hash is of the four node prompts joined in the order outline, draft, critique, rewrite. The hash makes a prompt change visible when the string was not bumped. A tool change that forgets the bump is not something the hash can see. The string is the label a comparison uses.
 
-`bible_before` is the document once the fixture's starting state is in place, and before the first message. `bible_after` is the document when the last invoke returns, including when the run then ends in error or is cancelled. The comparison reads the copies. When the run reaches a terminal status, the runner deletes that story, its conversation, and its thread. A run that is still going keeps the story until then. The writer's story list does not include it, because the writer does not own it. Each run deletes only the story whose id it stored. A delete of any other id, including a story the writer started, is refused.
+`bible_before` is the document once the fixture's starting state is in place, and before the first message or the scene run. `bible_after` is the document when the last invoke returns, including when the run then ends in error or is cancelled. The comparison reads the copies. When the run reaches a terminal status, the runner deletes that story, and its conversation and thread when the run created them. A run that is still going keeps the story until then. The writer's story list does not include it, because the writer does not own it. Each run deletes only the story whose id it stored. A delete of any other id, including a story the writer started, is refused.
 
-Status is `success` when every message was sent and each invoke returned, `error` when an invoke raises, and `cancelled` when the operator stops the run. A stop uses the arc chat's cancel, at a superstep boundary. Commits that landed stay in the story and in `bible_after`. A run left `running` because the process died is shown as interrupted under the same instance rule as a call record. The stored status stays `running`.
+Status is `success` when the workflow returns: every message was sent and each invoke returned, or the scene graph returned. A draft that does not finish, and an empty reply, end the scene graph in error, as the agents doc says, so the run's status is `error` and the unit is unchanged. Status is `error` when an invoke raises, and `cancelled` when the operator stops the run. A stop uses that workflow's cancel, at a superstep boundary. Commits that landed stay in the story and in `bible_after`. A run left `running` because the process died is shown as interrupted under the same instance rule as a call record. The stored status stays `running`.
 
 Quality is not a status. A failed check does not change it. An unscored run is still a finished run.
 
@@ -101,11 +109,15 @@ The runner writes the checks when the workflow returns, before the judge runs. A
 | `status` | `pass` or `fail`. |
 | `detail` | What failed. Empty on a pass. |
 
-A check lines up with another by name and `after_message`. Two checks run on every arc-chat run, and both leave `after_message` empty. The fixture's expectations are further checks of this same shape. A failed expectation does not stop the later messages, and it does not change the run's status.
+A check lines up with another by name and `after_message`. `tool_calls` and `id_handling` run on every `chat` and `narrative` run, and both leave `after_message` empty. A `narrative` run also runs `no_prose`. A `scene` run runs `prose_only`. The fixture's expectations are further checks of this same shape. A failed expectation does not stop the later messages, and it does not change the run's status. A scene run has no messages, so its checks leave `after_message` empty.
 
 `tool_calls` passes when every tool call the model requested names a tool that call offered, a success result from a write tool with a null `commit_id` has no commit, a success result that reports a `commit_id` has exactly one commit with its `tool_call_id` and that commit's `changes` match what the result reported, every error result has no commit, and no string in any commit's after-image contains a tool-call tag. A record a later turn deleted still has its commit, so the check does not depend on the record surviving to `bible_after`. The agents doc refuses leaked markup before the commit. This check is the run's record of that rule.
 
 `id_handling` passes when an unknown id comes back as an error result that names the legal ids and has no commit, a create's commit holds the id the tool result returned rather than one the model supplied, and an update, a delete, or a reference names an id that existed at that commit. A reference in `bible_after` that does not resolve fails the check.
+
+`no_prose` passes when every unit's `prose` in `bible_after` is empty.
+
+`prose_only` passes when `bible_after` differs from `bible_before` only in the prose of the units the run writes, each of those is non-empty, and none contains a tool-call tag. On a scene with no sections, and on a section, that is the one unit. On a scene with sections, it is those sections, and the scene's own prose is unchanged. The briefs, the subjects, and every other record match.
 
 A tool error the model then corrects is a pass. The check is that the tool told the truth and the bible matches it. The check is not that the model's first attempt was perfect. The run's `tool_summary` is where that error still shows: the count of error results, beside the count of tool calls and the count of fixture messages that produced no tool call.
 
@@ -116,7 +128,9 @@ A name, a title, or a phrase matches after the same normalization, applied to bo
 | Predicate | Passes when |
 | --- | --- |
 | `entity_named` | An entity's normalized name equals the name. |
-| `min_entities`, `min_assertions`, `min_events`, `min_arcs` | The bible has at least that many of that kind. |
+| `min_entities`, `min_assertions`, `min_events`, `min_arcs`, `min_units` | The bible has at least that many of that kind. |
+| `leaf_depicts` | Some unit with no children has a subject whose normalized name or title equals the argument. |
+| `unit_brief_containing` | A unit's normalized brief contains the normalized phrase. The brief may be longer. |
 | `assertion_linking` | One assertion names every listed entity, names normalized. The statement is not read. Whether it states the relationship is a probe or a judge score. |
 | `property_containing` | A property of the named entity has a normalized statement that contains the normalized phrase. The property may be a longer sentence. |
 | `event_titled`, `arc_titled` | An event or an arc has that normalized title. |
@@ -186,7 +200,7 @@ Story Bible construction, judged as structured narrative data. The same three di
 
 An unspecified fact is not a defect unless the brief required it. Two beliefs that disagree are not an inconsistency when the story is allowed to hold both. The score is about faithfulness and usefulness, not about how much world was invented.
 
-Prose, when that workflow exists, judged as a scene. The artifact is the scene text. The context is the brief and the bible material the scene was written from.
+Prose, judged as a scene when the fixture names that target. The artifact is the prose the run wrote, in reading order. For the two scene fixtures that is the one leaf's prose in `bible_after`, and the brief is that unit's brief in `bible_before`. For a scene with sections the artifact is those sections' prose, and the brief is the scene brief together with each section's brief. The context is the records the unit depicts and the story's writing style. The outline is not stored, and the judge is not given it.
 
 | Dimension | Question |
 | --- | --- |
@@ -198,7 +212,7 @@ The scene is not required to have a conventional beginning, middle, and end. The
 
 Each category is one structured call, a tool-less agent from the shared builder, on the registry node `judge`. Its default role is `judgment`. The model-configuration doc is why that node has to be registered before a selector is shown. The runner calls it once per target the fixture names, and once per judge config the launch names. The saved selection for `judge` is the default, one model. Naming a config does not change that selection. A fixture that names `bible` is judged as construction. A fixture that names `arc` is judged as arcs. A fixture that names `prose` is judged as prose. The first fixtures name `bible` only. A comparison of writer versions holds the resolved judge config fixed: the same `config_id`, the same model, and the same rubric version. Scores made by two judge models do not line up. Each model writes its own score rows. A median and the min–max range across those models, for one dimension of one run, are computed when the comparison is read. They are not stored. A range wider than 1 is a spread to read, not a result, and it is not a winner. The judge's own prompt is a workflow version, the same rule as the writer's. Its calls use their own `workflow_run_id`, are cited on the scores, and stay out of the writer run's usage.
 
-The call is given the fixture's messages, the prior story in `bible_before`, and the artifact for that category. For an arc, the artifact is the arcs, the Events they name, and the entities those Events name. For construction, it is `bible_after`. For prose, it is the scene text and the bible material the scene was written from. The call is not given the writer's model, the workflow version, or records the artifact does not depend on. The prompt carries the three questions, the scale, and these instructions. The wording is the prompt builder's. The obligations are these:
+The call is given the fixture's messages, the prior story in `bible_before`, and the artifact for that category. For an arc, the artifact is the arcs, the Events they name, and the entities those Events name. For construction, it is `bible_after`. For prose, the messages are empty, and the artifact is the prose the run wrote together with the brief, as the prose paragraph above says, and the records the unit depicts. The call is not given the writer's model, the workflow version, the outline, or records the artifact does not depend on. The prompt carries the three questions, the scale, and these instructions. The wording is the prompt builder's. The obligations are these:
 
 - Score the artifact as it was written, not a revision the judge wishes it were.
 - Score it against the genre, style, purpose, and scope the brief asked for.
@@ -235,7 +249,7 @@ A score is added to a finished run. Adding one does not change the bible copies,
 
 Usage is read from the cited model-call records, not from a second meter. The logging view's token rule is the rule here: prefer the assistant message's `usage_metadata`, and fall back to the provider usage field. Input, output, reasoning, and total are kept when present. A cached-input count is kept when that metadata separates it.
 
-The breakdown has one row per step, which is the call's `node_id`, plus a total. The arc chat has one step, `chat`. Each attempt is its own call, including a retry and a call that ended in error. A row holds the call count, the token sums, the summed `duration_ms`, and the estimated cost. The total row is the writer run's cost. Probe calls and judge calls are not steps of that total. Their cost is read from their own cited calls and shown on its own line. There is no budget, and a cost does not fail a run.
+The breakdown has one row per step, which is the call's `node_id`, plus a total. The arc chat has one step, `chat`. A narrative run's step is `narrative`. A scene run has one row per node, and every rewrite call sums into `scene_rewrite`. Each attempt is its own call, including a retry and a call that ended in error. A row holds the call count, the token sums, the summed `duration_ms`, and the estimated cost. The total row is the writer run's cost. Probe calls and judge calls are not steps of that total. Their cost is read from their own cited calls and shown on its own line. There is no budget, and a cost does not fail a run.
 
 The run's own `duration_ms` is the wall clock from start to finish. It includes tool time and the gaps between turns. The breakdown's durations are model time only. Both are stored.
 

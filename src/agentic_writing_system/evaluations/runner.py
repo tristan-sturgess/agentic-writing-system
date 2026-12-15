@@ -1,7 +1,8 @@
 """Run one fixture version: the workflow, the checks, the probes, and the judge.
 
-The runner creates the story and the conversation for the evaluation user.
-When the run finishes it deletes that story and no other. It does not add an
+A chat or narrative fixture gets a conversation of that workflow. A scene
+fixture gets no conversation: one scene run writes the only leaf. When the
+run finishes it deletes that story and no other. It does not add an
 instruction of its own. A failed check does not change the run's status and
 does not stop a later message.
 """
@@ -21,16 +22,46 @@ from agentic_writing_system.agents.arc_chat.prompt import (
     WORKFLOW_VERSION,
 )
 from agentic_writing_system.agents.binding import ModelBinding, ModelBindings
+from agentic_writing_system.agents.narrative.prompt import (
+    NARRATIVE_PROMPT,
+)
+from agentic_writing_system.agents.narrative.prompt import (
+    WORKFLOW_VERSION as NARRATIVE_VERSION,
+)
+from agentic_writing_system.agents.scene.prompts import (
+    CRITIQUE_PROMPT,
+    DRAFT_PROMPT,
+    OUTLINE_PROMPT,
+    REWRITE_PROMPT,
+    SCENE_WORKFLOW_VERSION,
+)
+from agentic_writing_system.agents.scene.run import (
+    CRITIQUE_NODE,
+    DRAFT_NODE,
+    OUTLINE_NODE,
+    REWRITE_NODE,
+    SceneResult,
+)
 from agentic_writing_system.call_log.records import (
     CallLogFilters,
     ModelCallRecord,
     ToolCallRecord,
 )
 from agentic_writing_system.call_log.store import CallLogStore
-from agentic_writing_system.evaluations.checks import structural_checks, tool_summary
+from agentic_writing_system.evaluations.checks import (
+    no_prose_check,
+    prose_only_check,
+    structural_checks,
+    tool_summary,
+)
 from agentic_writing_system.evaluations.expectations import evaluate_expectations
 from agentic_writing_system.evaluations.extract import bible_extract
-from agentic_writing_system.evaluations.judge import bible_scores, judge_bible
+from agentic_writing_system.evaluations.judge import (
+    bible_scores,
+    judge_bible,
+    judge_prose,
+    prose_scores,
+)
 from agentic_writing_system.evaluations.models import (
     Check,
     Fixture,
@@ -40,15 +71,18 @@ from agentic_writing_system.evaluations.models import (
     RunStatus,
 )
 from agentic_writing_system.evaluations.probe import ask_probe, probe_results
+from agentic_writing_system.evaluations.scene_workflow import run_fixture_scene
 from agentic_writing_system.evaluations.usage import writer_usage
 from agentic_writing_system.stores.conversation_store import ConversationStore
+from agentic_writing_system.stores.secrets_store import SecretsStore
 from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 from agentic_writing_system.stores.story_store import (
+    CommitRecord,
     CommitSource,
     StoryNotFoundError,
     StoryStore,
 )
-from agentic_writing_system.stores.turn_store import Turn
+from agentic_writing_system.stores.turn_store import Turn, TurnStore
 from agentic_writing_system.stores.users import EVAL_USER_ID
 from agentic_writing_system.story_bible.commit import import_changeset
 from agentic_writing_system.story_bible.document import document_from_stored
@@ -57,6 +91,7 @@ from agentic_writing_system.story_bible.records import StoryDocument
 logger = logging.getLogger(__name__)
 
 SendMessage = Callable[..., Awaitable[Turn]]
+SceneRun = Callable[..., Awaitable[SceneResult]]
 DiscardThread = Callable[[str], Awaitable[None]]
 
 
@@ -79,6 +114,10 @@ class Runner:
         send: SendMessage,
         instance_id: str,
         user_id: str,
+        send_narrative: SendMessage | None = None,
+        turns: TurnStore | None = None,
+        secrets: SecretsStore | None = None,
+        scene_run: SceneRun | None = None,
         discard_thread: DiscardThread | None = None,
     ) -> None:
         self._store = store
@@ -87,6 +126,10 @@ class Runner:
         self._call_log = call_log
         self._bindings = bindings
         self._send = send
+        self._send_narrative = send_narrative
+        self._turns = turns
+        self._secrets = secrets
+        self._scene_run = scene_run
         self._instance_id = instance_id
         self._user_id = user_id
         self._discard_thread = discard_thread
@@ -142,17 +185,24 @@ class Runner:
         config fails before a story exists. The saved selections are not
         changed.
         """
-        if fixture.workflow != "chat":
+        if fixture.workflow not in {"chat", "narrative", "scene"}:
             msg = f"No workflow adapter is registered for {fixture.workflow!r}."
             raise ValueError(msg)
-        writer = await self._writer_binding(config_id)
+        writer = await self._writer_binding(fixture.workflow, config_id)
+        if fixture.workflow == "scene":
+            await self._scene_bindings()
         if fixture.probes:
             await self._probe_bindings(probe_config_ids)
-        if "bible" in fixture.judge_targets:
+        if "bible" in fixture.judge_targets or "prose" in fixture.judge_targets:
             await self._judge_bindings(judge_config_ids)
         workflow_run_id = str(uuid4())
         story_id = await self._create_story(fixture, workflow_run_id)
-        conversation = await self._conversations.create(EVAL_USER_ID, story_id)
+        thread_id = ""
+        if fixture.workflow != "scene":
+            conversation = await self._conversations.create(
+                EVAL_USER_ID, story_id, workflow=fixture.workflow
+            )
+            thread_id = conversation.conversation_id
         try:
             bible_before = await self._load(story_id)
             started = datetime.now(UTC)
@@ -160,14 +210,14 @@ class Runner:
                 fixture,
                 writer,
                 story_id=story_id,
-                thread_id=conversation.conversation_id,
+                thread_id=thread_id,
                 workflow_run_id=workflow_run_id,
                 bible_before=bible_before,
                 started=started,
             )
             await self._store.start_run(run)
         except Exception:
-            await self.discard(story_id, conversation.conversation_id)
+            await self.discard(story_id, thread_id)
             raise
         return run
 
@@ -191,8 +241,8 @@ class Runner:
             fixture_messages=list(fixture.messages),
             starting_document=fixture.starting_document,
             workflow=fixture.workflow,
-            workflow_version=WORKFLOW_VERSION,
-            base_prompt_hash=text_hash(ARC_CHAT_PROMPT),
+            workflow_version=_version(fixture.workflow),
+            base_prompt_hash=text_hash(_prompt(fixture.workflow)),
             config_id=writer.config.id,
             model=writer.config.model,
             temperature=writer.config.temperature,
@@ -221,7 +271,16 @@ class Runner:
         bible_after = await self._load(run.story_id)
         model_calls, tool_calls = await self._logged(run.workflow_run_id)
         commits = await self._stories.history(EVAL_USER_ID, run.story_id)
-        checks.extend(structural_checks(model_calls, tool_calls, commits, bible_after))
+        checks.extend(
+            _recorded_checks(
+                run.workflow,
+                model_calls,
+                tool_calls,
+                commits,
+                run.bible_before,
+                bible_after,
+            )
+        )
         summary = tool_summary(
             model_calls, tool_calls, message_count=len(fixture.messages)
         )
@@ -249,7 +308,7 @@ class Runner:
             bible_after,
             probe_config_ids,
         )
-        if "bible" in fixture.judge_targets:
+        if "bible" in fixture.judge_targets or "prose" in fixture.judge_targets:
             await self._judge(finished, fixture, bible_after, judge_config_ids)
         stored = await self._store.get_run(self._user_id, run.eval_id)
         if stored is None:
@@ -283,13 +342,24 @@ class Runner:
     async def _messages(
         self, run: Run, fixture: Fixture, config_id: str | None
     ) -> tuple[RunStatus, str, list[Check]]:
+        current = await self._store.get_run(self._user_id, run.eval_id)
+        if current is not None and current.stop_requested:
+            return "cancelled", "", []
+        if fixture.workflow == "scene":
+            return await self._scene(run, fixture, config_id)
+        send = self._send
+        if fixture.workflow == "narrative":
+            if self._send_narrative is None:
+                msg = "No narrative workflow is registered."
+                raise ValueError(msg)
+            send = self._send_narrative
         checks: list[Check] = []
         snapshots: dict[int, StoryDocument] = {}
         for index, text in enumerate(fixture.messages, start=1):
             current = await self._store.get_run(self._user_id, run.eval_id)
             if current is not None and current.stop_requested:
                 return "cancelled", "", checks
-            turn = await self._send(
+            turn = await send(
                 story_id=run.story_id,
                 conversation_id=run.thread_id,
                 text=text,
@@ -399,41 +469,100 @@ class Runner:
             await self._store.set_judge_error(self._user_id, run.eval_id, str(exc))
             return
         errors: list[str] = []
+        targets = [
+            target for target in ("bible", "prose") if target in fixture.judge_targets
+        ]
         for binding in bindings:
-            workflow_run_id = str(uuid4())
-            state: object = {}
-            try:
-                state = await judge_bible(
-                    binding,
-                    messages=fixture.messages,
-                    before=run.bible_before,
-                    after=bible_after,
-                    story_id=run.story_id,
-                    workflow_run_id=workflow_run_id,
-                )
-            except Exception as exc:
-                logger.exception("judge failed for run %s", run.eval_id)
-                errors.append(str(exc))
-                continue
-            model_calls, _tools = await self._logged(workflow_run_id)
-            rows = bible_scores(
-                state,
-                judge_model=binding.config.model,
-                call_ids=[call.call_id for call in model_calls],
-            )
-            if not rows:
-                errors.append(f"{binding.config.model} returned no scores.")
-            for score in rows:
-                await self._store.add_score(self._user_id, run.eval_id, score)
+            for target in targets:
+                workflow_run_id = str(uuid4())
+                state: object = {}
+                try:
+                    if target == "prose":
+                        state = await judge_prose(
+                            binding,
+                            before=run.bible_before,
+                            after=bible_after,
+                            story_id=run.story_id,
+                            workflow_run_id=workflow_run_id,
+                        )
+                    else:
+                        state = await judge_bible(
+                            binding,
+                            messages=fixture.messages,
+                            before=run.bible_before,
+                            after=bible_after,
+                            story_id=run.story_id,
+                            workflow_run_id=workflow_run_id,
+                        )
+                except Exception as exc:
+                    logger.exception("judge failed for run %s", run.eval_id)
+                    errors.append(str(exc))
+                    continue
+                model_calls, _tools = await self._logged(workflow_run_id)
+                call_ids = [call.call_id for call in model_calls]
+                if target == "prose":
+                    rows = prose_scores(
+                        state,
+                        judge_model=binding.config.model,
+                        call_ids=call_ids,
+                    )
+                else:
+                    rows = bible_scores(
+                        state,
+                        judge_model=binding.config.model,
+                        call_ids=call_ids,
+                    )
+                if not rows:
+                    errors.append(f"{binding.config.model} returned no scores.")
+                for score in rows:
+                    await self._store.add_score(self._user_id, run.eval_id, score)
         if errors:
             await self._store.set_judge_error(
                 self._user_id, run.eval_id, " ".join(errors)
             )
 
-    async def _writer_binding(self, config_id: str | None) -> ModelBinding:
+    async def _scene(
+        self, run: Run, fixture: Fixture, config_id: str | None
+    ) -> tuple[RunStatus, str, list[Check]]:
+        if self._scene_run is not None:
+            result = await self._scene_run(
+                story_id=run.story_id,
+                workflow_run_id=run.workflow_run_id,
+                config_id=config_id,
+            )
+        else:
+            result = await run_fixture_scene(
+                self._bindings,
+                self._stories,
+                user_id=self._user_id,
+                story_id=run.story_id,
+                workflow_run_id=run.workflow_run_id,
+                turns=self._turns,
+                instance_id=self._instance_id,
+                draft_config_id=config_id,
+                secrets=self._secrets,
+            )
+        document = await self._load(run.story_id)
+        checks = evaluate_expectations(
+            fixture.expectations, document, after_message=None
+        )
+        if result.status == "finished":
+            return "success", "", checks
+        if result.status == "cancelled":
+            return "cancelled", "", checks
+        return "error", result.message, checks
+
+    async def _writer_binding(
+        self, workflow: str, config_id: str | None
+    ) -> ModelBinding:
+        node = "scene_draft" if workflow == "scene" else workflow
         if config_id:
-            return await self._bindings.resolve_config(self._user_id, "chat", config_id)
-        return await self._bindings.resolve(self._user_id, "chat")
+            return await self._bindings.resolve_config(self._user_id, node, config_id)
+        return await self._bindings.resolve(self._user_id, node)
+
+    async def _scene_bindings(self) -> None:
+        for node in (OUTLINE_NODE, DRAFT_NODE, CRITIQUE_NODE, REWRITE_NODE):
+            await self._bindings.resolve(self._user_id, node)
 
     async def _probe_bindings(self, config_ids: list[str] | None) -> list[ModelBinding]:
         if not config_ids:
@@ -500,3 +629,39 @@ class Runner:
         models = [record for record in records if isinstance(record, ModelCallRecord)]
         tools = [record for record in records if isinstance(record, ToolCallRecord)]
         return models, tools
+
+
+def _version(workflow: str) -> str:
+    if workflow == "narrative":
+        return NARRATIVE_VERSION
+    if workflow == "scene":
+        return SCENE_WORKFLOW_VERSION
+    return WORKFLOW_VERSION
+
+
+def _prompt(workflow: str) -> str:
+    if workflow == "narrative":
+        return NARRATIVE_PROMPT
+    if workflow == "scene":
+        # The hash is the four node prompts in graph order, kept apart so a
+        # change to one prompt changes the hash.
+        return "\n\n".join(
+            [OUTLINE_PROMPT, DRAFT_PROMPT, CRITIQUE_PROMPT, REWRITE_PROMPT]
+        )
+    return ARC_CHAT_PROMPT
+
+
+def _recorded_checks(
+    workflow: str,
+    model_calls: list[ModelCallRecord],
+    tool_calls: list[ToolCallRecord],
+    commits: list[CommitRecord],
+    before: StoryDocument,
+    after: StoryDocument,
+) -> list[Check]:
+    if workflow == "scene":
+        return [prose_only_check(before, after)]
+    checks = structural_checks(model_calls, tool_calls, commits, after)
+    if workflow == "narrative":
+        checks.append(no_prose_check(after))
+    return checks

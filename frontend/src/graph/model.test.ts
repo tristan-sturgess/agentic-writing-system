@@ -97,8 +97,10 @@ test('the story node and its unit_ids edges', () => {
       {
         id: 'unit_act',
         title: 'Act',
+        type: '',
         summary: '',
         notes: '',
+        brief: '',
         child_ids: [],
         subject_ids: [],
         prose: '',
@@ -346,8 +348,10 @@ function storyFromSample(raw: SampleFile): Story {
     })),
     units: (raw.units ?? []).map((record) => ({
       title: '',
+      type: '',
       summary: '',
       notes: '',
+      brief: '',
       child_ids: [],
       subject_ids: [],
       prose: '',

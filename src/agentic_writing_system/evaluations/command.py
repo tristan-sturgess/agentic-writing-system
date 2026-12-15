@@ -13,6 +13,7 @@ from agentic_writing_system.agents.binding import (
     ModelBindings,
     openrouter_chat_model,
 )
+from agentic_writing_system.agents.narrative.agent import build_narrative_agent
 from agentic_writing_system.call_log.instance import new_instance_id
 from agentic_writing_system.evaluations.chat_workflow import ChatWorkflow
 from agentic_writing_system.evaluations.models import RunFilters
@@ -104,6 +105,19 @@ async def run_fixture(
                 instance_id=instance_id,
                 user_id=LOCAL_USER_ID,
             )
+            narrative = ChatWorkflow(
+                story_store=stories,
+                turns=turns,
+                bindings=bindings,
+                checkpointer=checkpointer,
+                secrets=SqlSecretsStore(secrets_engine),
+                buffers=buffers,
+                instance_id=instance_id,
+                user_id=LOCAL_USER_ID,
+                node_id="narrative",
+                workflow="narrative",
+                build_agent=build_narrative_agent,
+            )
 
             async def drop_thread(thread_id: str) -> None:
                 await checkpointer.adelete_thread(thread_id)
@@ -115,6 +129,9 @@ async def run_fixture(
                 call_log=call_log,
                 bindings=bindings,
                 send=workflow.send,
+                send_narrative=narrative.send,
+                turns=turns,
+                secrets=SqlSecretsStore(secrets_engine),
                 instance_id=instance_id,
                 user_id=LOCAL_USER_ID,
                 discard_thread=drop_thread,

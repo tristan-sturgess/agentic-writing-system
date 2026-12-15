@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import JSONResponse
 
 from agentic_writing_system.agents.binding import MissingApiKeyError
+from agentic_writing_system.agents.narrative.agent import build_narrative_agent
 from agentic_writing_system.api.errors import (
     BAD_REQUEST,
     NOT_FOUND,
@@ -94,6 +95,19 @@ def _runner(request: Request, user_id: str) -> Runner:
         instance_id=app.state.instance_id,
         user_id=user_id,
     )
+    narrative = ChatWorkflow(
+        story_store=app.state.story_store,
+        turns=app.state.turn_store,
+        bindings=app.state.bindings,
+        checkpointer=app.state.checkpointer,
+        secrets=app.state.secrets_store,
+        buffers=app.state.turn_buffers,
+        instance_id=app.state.instance_id,
+        user_id=user_id,
+        node_id="narrative",
+        workflow="narrative",
+        build_agent=build_narrative_agent,
+    )
 
     async def drop_thread(thread_id: str) -> None:
         await app.state.checkpointer.adelete_thread(thread_id)
@@ -105,6 +119,9 @@ def _runner(request: Request, user_id: str) -> Runner:
         call_log=app.state.call_log,
         bindings=app.state.bindings,
         send=workflow.send,
+        send_narrative=narrative.send,
+        turns=app.state.turn_store,
+        secrets=app.state.secrets_store,
         instance_id=app.state.instance_id,
         user_id=user_id,
         discard_thread=drop_thread,
@@ -265,7 +282,13 @@ async def stop_run(
     run = await store.request_stop(user_id, eval_id)
     if run is None:
         return JSONResponse(status_code=404, content=_RUN_NOT_FOUND)
-    for turn in await turns.list_turns(EVAL_USER_ID, run.thread_id):
+    if run.workflow == "scene":
+        story_turns = await turns.list_story_turns(
+            EVAL_USER_ID, run.story_id, workflow="scene"
+        )
+    else:
+        story_turns = await turns.list_turns(EVAL_USER_ID, run.thread_id)
+    for turn in story_turns:
         if turn.status == "running":
             await turns.request_stop(EVAL_USER_ID, turn.turn_id)
     return _view(run, liveness)

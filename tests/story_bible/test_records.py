@@ -2,10 +2,13 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from agentic_writing_system.story_bible.records import (
+    SCHEMA_VERSION,
     AtSpan,
     Entity,
     EntityPatch,
     EventPoint,
+    NarrativeUnit,
+    NarrativeUnitPatch,
     Property,
     PropertyPatch,
     StoryDocument,
@@ -168,6 +171,34 @@ def test_apply_patch_only_supplied_fields() -> None:
     updated_none = apply_patch(updated, patch_none)
     assert updated_none.caused_by is None
     assert updated_none.statement == "Updated."
+
+
+def test_unit_without_brief_is_empty_and_a_brief_patch_leaves_prose() -> None:
+    """A document written before brief is still version 1, and the brief is empty.
+
+    Setting the brief does not write prose.
+    """
+    document = StoryDocument.model_validate(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "units": [{"id": "unit_scene", "title": "The dock"}],
+        }
+    )
+    assert document.schema_version == SCHEMA_VERSION
+    unit = document.units[0]
+    assert unit.brief == ""
+    assert unit.prose == ""
+
+    updated = apply_patch(
+        unit,
+        NarrativeUnitPatch.model_validate(
+            {"brief": "The lamp must not break. Mara must leave."}
+        ),
+    )
+    assert isinstance(updated, NarrativeUnit)
+    assert updated.brief == "The lamp must not break. Mara must leave."
+    assert updated.prose == ""
+    assert updated.title == "The dock"
 
 
 def test_apply_patch_entity() -> None:

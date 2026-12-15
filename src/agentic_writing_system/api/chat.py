@@ -14,22 +14,49 @@ from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any, cast
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent, format_sse_event
 
 from agentic_writing_system.agents.arc_chat.agent import NODE_ID, build_chat_agent
 from agentic_writing_system.agents.binding import MissingApiKeyError, ModelBindings
+from agentic_writing_system.agents.narrative.agent import NODE_ID as NARRATIVE_NODE_ID
+from agentic_writing_system.agents.narrative.agent import build_narrative_agent
+from agentic_writing_system.agents.scene.run import (
+    CRITIQUE_NODE,
+    DRAFT_NODE,
+    NOT_A_LEAF,
+    OUTLINE_NODE,
+    REWRITE_NODE,
+    WOULD_EDIT,
+    WOULD_REPLACE,
+    refuse_start,
+)
 from agentic_writing_system.agents.stop import TurnControl
 from agentic_writing_system.api.chat_schemas import (
     ConversationCreated,
     ConversationDetail,
     ConversationItem,
     ConversationList,
+    CreateConversation,
     RunningTurn,
+    StartScene,
     StartTurn,
+    StoryTurn,
+    StoryTurnList,
     TurnStarted,
     TurnView,
+    TurnWorkflow,
+    WorkflowName,
     turn_view,
 )
 from agentic_writing_system.api.errors import (
@@ -57,6 +84,7 @@ from agentic_writing_system.stores.turn_store import (
     TurnAlreadyRunningError,
     TurnStore,
 )
+from agentic_writing_system.story_bible.document import document_from_stored
 from agentic_writing_system.turns.buffer import TurnBuffer, TurnBuffers
 from agentic_writing_system.turns.events import (
     StreamEvent,
@@ -65,6 +93,7 @@ from agentic_writing_system.turns.events import (
 )
 from agentic_writing_system.turns.note import writer_message
 from agentic_writing_system.turns.run import TurnRun
+from agentic_writing_system.turns.scene_task import SceneTask
 from agentic_writing_system.turns.transcript import TranscriptItem, project_transcript
 
 logger = logging.getLogger(__name__)
@@ -202,7 +231,7 @@ def _json(status_code: int, body: ErrorDetail | RunningTurn | TurnView) -> JSONR
 @router.get(
     "/stories/{story_id}/conversations",
     response_model=ConversationList,
-    responses=NOT_FOUND,
+    responses={**NOT_FOUND, **BAD_REQUEST},
 )
 async def list_conversations(
     story_id: StoryId,
@@ -210,15 +239,22 @@ async def list_conversations(
     user_id: Annotated[str, Depends(current_user_id)],
     stories: Annotated[StoryStore, Depends(_stories)],
     store: Annotated[ConversationStore, Depends(_conversations)],
+    workflow: Annotated[
+        WorkflowName | None,
+        Query(
+            description=("Keep conversations of this agent. Omit it to return both.")
+        ),
+    ] = None,
 ) -> ConversationList:
     """The acting user's conversations on the story, newest first."""
     await stories.load(user_id, story_id)
-    rows = await store.list_for_story(user_id, story_id)
+    rows = await store.list_for_story(user_id, story_id, workflow=workflow)
     liveness = await read_liveness(_heartbeats(request))
     return ConversationList(
         conversations=[
             ConversationItem(
                 conversation_id=row.conversation_id,
+                workflow=_workflow_name(row.workflow),
                 created_at=row.created_at,
                 turn_id=row.turn_id,
                 turn_status=row.turn_status,
@@ -235,15 +271,21 @@ async def list_conversations(
     "/stories/{story_id}/conversations",
     response_model=ConversationCreated,
     status_code=status.HTTP_201_CREATED,
-    responses=NOT_FOUND,
+    responses={**NOT_FOUND, **BAD_REQUEST},
 )
 async def create_conversation(
     story_id: StoryId,
     user_id: Annotated[str, Depends(current_user_id)],
     store: Annotated[ConversationStore, Depends(_conversations)],
+    body: CreateConversation | None = None,
 ) -> ConversationCreated:
-    """A new conversation on a story the acting user owns."""
-    created = await store.create(user_id, story_id)
+    """A new conversation on a story the acting user owns.
+
+    A body left out starts an arc conversation, as a client written before
+    the workflow field does.
+    """
+    workflow = "chat" if body is None else body.workflow
+    created = await store.create(user_id, story_id, workflow=workflow)
     return _created(created)
 
 
@@ -271,6 +313,7 @@ async def get_conversation(
     return ConversationDetail(
         conversation_id=conversation.conversation_id,
         story_id=conversation.story_id,
+        workflow=_workflow_name(conversation.workflow),
         created_at=conversation.created_at,
         turn_id=latest.turn_id if latest is not None else None,
         turn_status=latest.status if latest is not None else None,
@@ -355,17 +398,27 @@ async def start_turn(
     blocking = _blocking_turn(listed, liveness)
     if blocking is not None:
         return _running(blocking)
+    workflow = _workflow_name(conversation.workflow)
+    node_id = NARRATIVE_NODE_ID if workflow == "narrative" else NODE_ID
     try:
-        binding = await bindings.resolve(user_id, NODE_ID)
+        binding = await bindings.resolve(user_id, node_id)
     except MissingApiKeyError:
         return _json(status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorDetail(detail=_NO_KEY))
     control = TurnControl(turns, user_id)
-    agent = build_chat_agent(
-        binding,
-        request.app.state.story_store,
-        request.app.state.checkpointer,
-        control,
-    )
+    if workflow == "narrative":
+        agent = build_narrative_agent(
+            binding,
+            request.app.state.story_store,
+            request.app.state.checkpointer,
+            control,
+        )
+    else:
+        agent = build_chat_agent(
+            binding,
+            request.app.state.story_store,
+            request.app.state.checkpointer,
+            control,
+        )
     run_id = uuid4()
     try:
         turn = await turns.start_turn(
@@ -376,6 +429,7 @@ async def start_turn(
             workflow_run_id="",
             instance_id=request.app.state.instance_id,
             live_instance_ids=liveness.live,
+            workflow=workflow,
         )
     except TurnAlreadyRunningError as exc:
         return _running(exc.turn_id)
@@ -403,6 +457,7 @@ async def start_turn(
         buffers=buffers,
         secrets=request.app.state.secrets_store,
         workflow_run_id=turn.workflow_run_id,
+        workflow=workflow,
     )
     task = asyncio.create_task(run.run(), name=f"turn-{turn.turn_id}")
     tasks: set[asyncio.Task[None]] = request.app.state.turn_tasks
@@ -416,6 +471,175 @@ async def start_turn(
             headers={"Turn-Id": turn.turn_id},
         )
     return TurnStarted(turn_id=turn.turn_id)
+
+
+@router.post(
+    "/stories/{story_id}/units/{unit_id}/prose",
+    status_code=status.HTTP_201_CREATED,
+    response_model=TurnStarted,
+    responses={
+        **NOT_FOUND,
+        **BAD_REQUEST,
+        **STORE_BUSY,
+        **_NO_KEY_RESPONSE,
+        409: {
+            "description": (
+                "A scene run is already going, the unit already has prose and "
+                "replace is false, or a scene's section already has prose and "
+                "replace is false."
+            ),
+        },
+        422: {
+            "description": (
+                "Prose is not written on this unit, or no OpenRouter API key is set."
+            ),
+        },
+        201: {
+            "model": TurnStarted,
+            "description": (
+                "The scene run was started. Turn-Id carries the id. When "
+                "Accept includes text/event-stream the body is the event "
+                "stream from sequence 1 instead of this object."
+            ),
+            "headers": {
+                "Turn-Id": {
+                    "description": "The new turn's id.",
+                    "schema": {"type": "string"},
+                }
+            },
+        },
+    },
+)
+async def start_scene(
+    story_id: StoryId,
+    unit_id: Annotated[
+        str,
+        Path(description="The Narrative Unit the scene run writes."),
+    ],
+    request: Request,
+    response: Response,
+    turns: Annotated[TurnStore, Depends(_turns)],
+    bindings: Annotated[ModelBindings, Depends(_bindings)],
+    heartbeats: Annotated[HeartbeatReader, Depends(_heartbeats)],
+    user_id: Annotated[str, Depends(current_user_id)],
+    body: StartScene | None = None,
+) -> Response | TurnStarted | EventSourceResponse:
+    """Start a scene run on a scene or a section. The stream names the step."""
+    replace = body.replace if body is not None else False
+    stored = await _stories(request).load(user_id, story_id)
+    document = document_from_stored(stored)
+    unit = next((item for item in document.units if item.id == unit_id), None)
+    if unit is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Unit not found."
+        )
+    refused = refuse_start(unit, document, replace=replace)
+    if refused is not None and refused.status == "not_a_leaf":
+        return _json(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorDetail(detail=NOT_A_LEAF)
+        )
+    if refused is not None and refused.status == "would_replace":
+        return _json(status.HTTP_409_CONFLICT, ErrorDetail(detail=WOULD_REPLACE))
+    if refused is not None and refused.status == "would_edit":
+        return _json(status.HTTP_409_CONFLICT, ErrorDetail(detail=WOULD_EDIT))
+    liveness = await read_liveness(heartbeats)
+    scene_turns = await turns.list_story_turns(user_id, story_id, workflow="scene")
+    blocking = _blocking_turn(scene_turns, liveness)
+    if blocking is not None:
+        return _running(blocking)
+    try:
+        for node_id in (OUTLINE_NODE, DRAFT_NODE, CRITIQUE_NODE, REWRITE_NODE):
+            await bindings.resolve(user_id, node_id)
+    except MissingApiKeyError:
+        return _json(status.HTTP_422_UNPROCESSABLE_CONTENT, ErrorDetail(detail=_NO_KEY))
+    control = TurnControl(turns, user_id)
+    run_id = uuid4()
+    try:
+        turn = await turns.start_scene_turn(
+            user_id=user_id,
+            story_id=story_id,
+            unit_id=unit_id,
+            run_id=str(run_id),
+            workflow_run_id="",
+            instance_id=request.app.state.instance_id,
+            live_instance_ids=liveness.live,
+        )
+    except TurnAlreadyRunningError as exc:
+        return _running(exc.turn_id)
+    control.turn_id = turn.turn_id
+    buffer = TurnBuffer()
+    buffers = _buffers(request)
+    buffers.add(turn.turn_id, buffer)
+    task_run = SceneTask(
+        bindings=bindings,
+        story_store=request.app.state.story_store,
+        user_id=user_id,
+        story_id=story_id,
+        unit_id=unit_id,
+        run_id=run_id,
+        turn_id=turn.turn_id,
+        replace=replace,
+        control=control,
+        turns=turns,
+        buffer=buffer,
+        buffers=buffers,
+        secrets=request.app.state.secrets_store,
+    )
+    task = asyncio.create_task(task_run.run(), name=f"scene-{turn.turn_id}")
+    tasks: set[asyncio.Task[None]] = request.app.state.turn_tasks
+    tasks.add(task)
+    task.add_done_callback(_forget(tasks, turn.turn_id))
+    response.headers["Turn-Id"] = turn.turn_id
+    if _wants_stream(request.headers.get("accept", "")):
+        return EventSourceResponse(
+            _event_bytes(buffer),
+            status_code=status.HTTP_201_CREATED,
+            headers={"Turn-Id": turn.turn_id},
+        )
+    return TurnStarted(turn_id=turn.turn_id)
+
+
+@router.get(
+    "/stories/{story_id}/turns",
+    response_model=StoryTurnList,
+    responses={**NOT_FOUND, **BAD_REQUEST, **STORE_BUSY},
+)
+async def list_story_turns(
+    story_id: StoryId,
+    request: Request,
+    turns: Annotated[TurnStore, Depends(_turns)],
+    heartbeats: Annotated[HeartbeatReader, Depends(_heartbeats)],
+    user_id: Annotated[str, Depends(current_user_id)],
+    workflow: Annotated[
+        TurnWorkflow | None,
+        Query(description="Keep turns of this workflow. Omit it to return every one."),
+    ] = None,
+) -> StoryTurnList:
+    """The story's turns, newest first. A scene run has an empty conversation id."""
+    await _stories(request).load(user_id, story_id)
+    rows = await turns.list_story_turns(user_id, story_id, workflow=workflow)
+    liveness = await read_liveness(heartbeats)
+    return StoryTurnList(
+        turns=[
+            StoryTurn(
+                turn_id=turn.turn_id,
+                workflow=_turn_workflow(turn.workflow),
+                status=turn.status,
+                interrupted=liveness.interrupted(turn.status, turn.instance_id),
+                unit_id=turn.unit_id,
+                conversation_id=turn.conversation_id,
+            )
+            for turn in rows
+        ]
+    )
+
+
+def _turn_workflow(value: str) -> TurnWorkflow:
+    if value == "narrative":
+        return "narrative"
+    if value == "scene":
+        return "scene"
+    return "chat"
 
 
 @router.get("/turns/{turn_id}", response_model=TurnView, responses=_TURN_NOT_FOUND)
@@ -486,10 +710,21 @@ async def stop_turn(
     return _view(turn, await read_liveness(_heartbeats(request)))
 
 
+def _workflow_name(value: str) -> WorkflowName:
+    """The stored workflow, which the store only writes as chat or narrative."""
+    if value == "narrative":
+        return "narrative"
+    if value == "chat":
+        return "chat"
+    msg = f"conversation workflow {value} is not chat or narrative"
+    raise RuntimeError(msg)
+
+
 def _created(conversation: Conversation) -> ConversationCreated:
     return ConversationCreated(
         conversation_id=conversation.conversation_id,
         story_id=conversation.story_id,
+        workflow=_workflow_name(conversation.workflow),
         created_at=conversation.created_at,
     )
 

@@ -21,7 +21,7 @@ Paths are relative to `docs/`.
 | [architecture/prompt-assembly.md](architecture/prompt-assembly.md) | How a model's prompt is composed, and which kinds of context belong in the system prompt versus a specific message. |
 | [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md) | How every model call is recorded, so the record is the prompt and response the model actually saw. |
 | [architecture/persistence.md](architecture/persistence.md) | How a story is stored locally, how that maps to Railway and multiple users, and how concurrent updates land. |
-| [architecture/agents.md](architecture/agents.md) | How agents read and write the Story Bible, and what the arc-planning workflow is responsible for. |
+| [architecture/agents.md](architecture/agents.md) | How agents read and write the Story Bible, and what the arc-planning, narrative-planning, and scene-writing workflows are responsible for. |
 | [architecture/evaluations.md](architecture/evaluations.md) | What is scored, what an evaluation run stores, and how cost and latency sit on that same run. |
 | [architecture/application.md](architecture/application.md) | What the Python API does: how a request becomes a user, how a turn is started, streamed, and stopped, which endpoints are built and which are planned, and where the background routines run. The frontend is a client of it. |
 | [ui.md](ui.md) | Which screens exist, how they are reached, what they share, and the questions each view must answer. |

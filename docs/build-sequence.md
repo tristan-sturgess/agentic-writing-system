@@ -28,7 +28,7 @@ A slice that is built is summarized here without its steps. The docs it is bound
 | 3.5. The Story Bible for an agent | Built | [architecture/agents.md](architecture/agents.md), for the tools' actions and what each returns. The application doc, for the story endpoints and what a commit returns. The persistence doc, for the source of a commit. [story-bible.md](story-bible.md), for the records, the refusals, and the order spans. [ui.md](ui.md) and [ui/timeline.md](ui/timeline.md), for an order on screen. | A person can build a bible by hand, see it, and revert an edit, and the tweak step has ended. |
 | 4. Arc-planning agent | Built | [architecture/agents.md](architecture/agents.md), [architecture/model-configuration.md](architecture/model-configuration.md), [architecture/prompt-assembly.md](architecture/prompt-assembly.md), [architecture/llm-debug-logging.md](architecture/llm-debug-logging.md). The persistence doc, for the config, secrets, conversation, and call-log stores, and for the commit's guards and conflict handling. The application doc, for the turn, the stream, and the stop. | The agents doc specifies the tools, and a client of the API can make the reads and the writes they need. |
 | 5. Evaluations | Built | [architecture/evaluations.md](architecture/evaluations.md). The logging doc, by citation. This slice does not capture a prompt a second way. | The arc chat's calls are in the log. |
-| 6. Prose | Not started | The note in this file. Narrative Units in the Story Bible doc. The scene-score place already reserved in the evaluations doc. | Slices 1–5 are in place. |
+| 6. Prose | Not started | [architecture/agents.md](architecture/agents.md), for the narrative planner and the scene graph. [story-bible.md](story-bible.md), for the brief. [architecture/evaluations.md](architecture/evaluations.md), for each workflow's fixtures and the prose scores. [architecture/application.md](architecture/application.md) and [ui.md](ui.md), for the chat's agent selector and the scene run. [architecture/model-configuration.md](architecture/model-configuration.md) and [architecture/prompt-assembly.md](architecture/prompt-assembly.md), for the nodes and the draft reply. | Slices 1–5 are in place. |
 
 ## Slice 1 — Story Bible and a minimal API
 
@@ -116,7 +116,7 @@ Steps 1 to 7 are built, and slice 4 with them.
 
 A chat that cannot be attributed to the story, the `chat` node, and the config is not done, because slice 5 would otherwise have to capture the prompt a second way.
 
-The workflow does not write prose. It does not hold a draft for review, and no run waits for the writer to approve a commit; the history view with its turn-level revert is the review, as the agents doc says. Candidate explorations and character interviews stay out, as the agents doc says. The chat view shows the story's latest conversation and can start a new one, as the agents doc says, and a list of earlier conversations is in [future-work.md](future-work.md). The transcript shows the tool calls the stream already carries, each as one line, as [ui.md](ui.md) says.
+The workflow does not write prose. It does not hold a draft for review, and no run waits for the writer to approve a commit; the history view with its turn-level revert is the review, as the agents doc says. Candidate explorations and character interviews stay out, as the agents doc says. The chat view shows a workflow's latest conversation and can start a new one, as the agents doc says. Slice 6 adds the selector, so the arc planner and the narrative planner each have their own. A list of earlier conversations is in [future-work.md](future-work.md). The transcript shows the tool calls the stream already carries, each as one line, as [ui.md](ui.md) says.
 
 Slice 4 is done when a prompt can produce arcs in that same bible, the user can revise the result by hand or with another prompt, the history shows what that turn changed and the turn can be reverted, an in-flight run can be cancelled, the writer can edit during a run without losing either write, and the calls of that turn are in the log.
 
@@ -130,48 +130,23 @@ Slice 5 is done when two runs of one fixture can be compared, including the chec
 
 ## Slice 6 — Prose
 
-Add the workflow that writes prose into a Narrative Unit from the bible, then score that prose with the scene dimensions the evaluations doc already reserves. Five scene fixtures join the suite. Those runs cite the same call log.
+Two workflows the writer starts. The narrative planner is a chat agent that builds Narrative Units from the bible the arc planner wrote. A scene is one continuous stretch, and it may contain sections. The planner writes a brief on the scene and on each section. The scene graph fills the prose of one scene or one section from that brief. Started on a scene that has sections, it fills each empty section in order and then critiques the stretch as one scene. [architecture/agents.md](architecture/agents.md) is the authority for both. The arc chat is unchanged: it still does not create units or write prose.
 
-This section is the note for that slice. It is not the prose design. The agents doc already says the workflow is a graph with its own entry point, and that the chat agent does not carry the steps as tools it can skip. Version 2's scene graph is a source of lessons. It is not the workflow to port.
+The writer picks the agent in the chat. The scene graph is not a third conversation. **Write scene** starts it on a scene or a section, one scene run at a time. Each workflow gets two fixtures, and those runs cite the same call log. The scene fixtures are one leaf each, and they are scored on the prose dimensions the evaluations doc already specifies.
 
-### Creating the text
+1. **The brief.** `brief` on the Narrative Unit, in the model, the API, and the detail panel. A document written before the field is still valid, and a missing brief is empty. The schema version stays 1. Prose stays empty, and this step does not edit it. Visible as a brief saved on a unit.
+2. **The narrative planner from a command.** The unit tools and the agent, from the agents doc. A command sends one prompt to a story and prints the units it wrote. Every call is in the log, attributed to the story, the `narrative` node, and the config. Visible as a description turned into acts, chapters, and scenes.
+3. **The narrative planner on screen.** A conversation belongs to `chat` or `narrative`. The chat view selects which agent and shows that workflow's latest conversation. The turn, the stream, and the stop are the ones the arc chat uses. Visible as a prompt sent to the narrative planner from the screen.
+4. **The scene graph from a command.** The outline, the draft, the critique, and the parallel rewrites, from the agents doc, for one unit: a scene with no sections. A command names a story and a unit and prints the prose. A draft that does not finish leaves the unit unchanged. A quote that does not match exactly once leaves that span as the draft wrote it. Visible as a leaf's prose filled from its brief.
+5. **Write scene.** The button on a scene with no sections, the confirm when the unit already has prose, the prose field edited by hand, the stop, and the other views loading the story as each prose commit lands. Visible as the button, and as the prose changing while the run goes.
+6. **Evaluations.** Two narrative fixtures and two scene fixtures, from the evaluations doc. The scene fixtures are one leaf each. The scene runs are judged on `prose`. Visible as two runs of one fixture compared, for each workflow.
+7. **Scene and section.** `type` on the Narrative Unit, in the model, the API, the detail panel, and the planner's tools. Omitted means an ordinary unit. A document written before the field is still valid, and the schema version stays 1. The planner writes a scene, its sections, and a short brief on each: why it is here, the contract, and how to tell it when that differs from the story. Visible as a scene with sections and a brief on each, with the prose still written by hand.
+8. **A section run.** A scene run on a section reads the scene brief, every sibling brief, and any sibling prose, and drafts that section around them. Visible as one section written while another section of the same scene already has prose.
+9. **Write scene on a scene with sections.** The run fills empty sections in order, then critiques the joined scene and rewrites passages in any section. A section that already has prose is not redrafted. The scene critique may still edit it. Visible as one button on the scene.
 
-Long prose is not a JSON tool argument. The model writes it in the ordinary text response, wrapped in tags. The consumer reads the token stream, and from the opening tag pipes the following tokens into the open Narrative Unit, until the closing tag. Version 2 used a canvas tag. The tag name belongs to the prose design. The interception is the mechanism.
+Slice 6 is done when a prompt to the narrative planner can build a unit tree that assigns records already in the bible, including a scene and its sections, the writer can revise that tree by hand or with another prompt, a scene run can fill a scene's prose from its brief and the bible, a run on a scene with sections fills the empty sections around prose already there and can edit any section so they cohere, a draft that does not finish leaves that unit unchanged, a rewrite whose quote does not match exactly once leaves that span as the draft wrote it, the writer can edit the brief and the prose by hand, and two runs of one narrative fixture and two runs of one scene fixture can be compared.
 
-The stream rule in the prompt-assembly doc still holds. Assistant text is rendered as text. The intercepted span is the unit's prose, not a second copy in the transcript. A consumer that renders every chunk as assistant text is how a system prompt leaked into version 2's chat, and it would dump the prose there too.
-
-### Editing the text
-
-A later edit is a targeted patch: a match string and a replacement. Exact match is the fast path. Zero matches, or more than one, is an error returned to the model, with enough surrounding text to try again. The tool does not apply a guess.
-
-Version 2 fell through from a missed exact match into a windowed fuzzy search. On a long scene and a long target that search grew with the document length, the window range, and the square of the target, and it stalled the agent for seconds. The common path never reached it, because an exact quote returned first. The search is not part of this slice. A cheaper anchor, if one is ever added, has to stay bounded. An unbounded scan of the unit is the failure.
-
-### A stream that does not finish
-
-If the open unit changes while a tagged stream is in progress, or the stream ends without the closing tag, the partial text rolls back to what that unit held when its stream started. A patch that already committed in the same run stays committed. Rollback undoes the unfinished stream, not a successful write.
-
-Version 2 kept one snapshot, for the unit the run ended on. A truncated stream that had been appended to an earlier unit survived on that earlier unit until the next authoritative write. Each unit the run streams into keeps its own snapshot. The partial is not saved as the unit's prose.
-
-### The workflow pattern
-
-What to reuse from version 2's scene workflow:
-
-- The edges fix the step order. The model does not skip or reorder them.
-- Each node that calls a model has its own registry entry and resolves its own config, so a cheap step and the drafting step can differ. Prose nodes are added to the registry when this slice starts. The model-configuration doc owns the registry. [model-selection/roles.md](model-selection/roles.md) is how a new node is classified into a role.
-- Continuity comes from neighboring Narrative Units. The previous unit contributes its prose. The next unit, and units tied to the same events, contribute a summary. A neighbor with no prose yet contributes its plan, labeled as a plan rather than as written prose. Version 2 picked the previous scene by event chronology, fell back to list order, sent full prose backward and summaries forward, and used the scene card when prose was missing. The selection rule is redesigned against this Story Bible. The depth split and the label are the part worth keeping.
-- Each finished step is saved when it finishes, through the same commit as any other write. A later failure leaves the earlier steps in the story. Version 2 preferred that visibility to holding the whole run for one commit.
-- When the inputs the prose was generated from change, the prose is marked stale. Regenerating discards the generated text, and the writer is told that before it happens. The writer can copy the unit aside first. Version 2 fingerprinted the scene card and showed a stale badge.
-- A review that finds the unit's plan contradicting the Story Bible is shown to the writer. It does not rewrite the bible to match the prose. If the same error is in an earlier generated step and in the prose, the revision names the earlier step. Several reviewers in parallel are optional. One bounded review is enough to start.
-
-Version 2 stored an outline and per-character stances beside the scene, and its prompts weighted those stances by intimacy. Those prompts are not part of the pattern. A Narrative Unit has no stance field and no blueprint field. Whether this workflow stores an outline or any other generated artifact, and where, is decided when the slice is designed. It is not a record type in the model slice 1 built.
-
-### Export
-
-The story export from slice 3 stays one JSON document until this slice. When prose exists, the story export can be a zip of that document plus the prose blobs, as the persistence doc says. Configs, the API key, call logs, and conversations stay out.
-
-A separate readable HTML package also waits until there is prose. Version 2's package was export only: an index and one HTML page per scene in reading order, markdown rendered to HTML, titles and summaries escaped, a shared stylesheet, and previous and next links. There was no import. Here the pages follow the reading order of the Narrative Units. The package is for reading outside the app. It is not the story export.
-
-Slice 6 is done when a workflow can fill a unit's prose from the bible, the writer can revise that prose by hand or with a prompt, a partial stream rolls back, a patch that does not match exactly once returns an error, and two prose runs of one fixture can be compared on the same evaluation record.
+A stale badge, a queue of scenes, a second critique pass over the same prose, an outline stored on the unit, and a reading export wait in [future-work.md](future-work.md). The JSON export already includes the brief and the prose, because both are fields. A scene's `type` is included for the same reason.
 
 ## After the proof of concept
 

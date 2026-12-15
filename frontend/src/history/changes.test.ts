@@ -62,6 +62,7 @@ test('revertedBy maps a commit to the revert that undid it', () => {
 test('a client revert or import is marked with its id', () => {
   const hand = commit('hand')
   expect(sourceLabel(hand)).toBe('Hand edit')
+  expect(sourceLabel({ ...hand, source: 'workflow' })).toBe('Scene write')
   expect(sourceLabel({ ...hand, source: 'api', run_id: 'piece-1' })).toBe('API (piece-1)')
   expect(sourceLabel({ ...hand, source: 'revert', run_id: 'piece-1' })).toBe(
     "A client's revert (piece-1)",

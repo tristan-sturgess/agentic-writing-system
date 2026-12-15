@@ -41,6 +41,13 @@ def _busy(exc: OperationalError) -> bool:
     return "database is locked" in str(exc.orig).lower()
 
 
+def _workflow_name(workflow: str) -> str:
+    if workflow not in {"chat", "narrative"}:
+        msg = "workflow must be chat or narrative"
+        raise ValueError(msg)
+    return workflow
+
+
 def _blocks(live_instance_ids: Collection[str] | None) -> Any:
     """Which running turns refuse a delete. None means every running turn."""
     if live_instance_ids is None:
@@ -65,6 +72,7 @@ def _summary(row: Any) -> ConversationSummary:
         user_id=row["user_id"],
         story_id=row["story_id"],
         created_at=_as_utc(row["created_at"]),
+        workflow=row["workflow"],
         turn_id=turn_id if isinstance(turn_id, str) else None,
         turn_status=turn_status,
         turn_instance_id=instance_id if isinstance(instance_id, str) else None,
@@ -77,6 +85,7 @@ def _conversation(row: Any) -> Conversation:
         user_id=row["user_id"],
         story_id=row["story_id"],
         created_at=_as_utc(row["created_at"]),
+        workflow=row["workflow"],
     )
 
 
@@ -85,7 +94,10 @@ class SqlConversationStore:
         self._engine = engine
         self._reads = read_only(engine)
 
-    async def create(self, user_id: str, story_id: str) -> Conversation:
+    async def create(
+        self, user_id: str, story_id: str, *, workflow: str = "chat"
+    ) -> Conversation:
+        workflow = _workflow_name(workflow)
         conversation_id = uuid.uuid4().hex
         now = _utc_now()
         try:
@@ -104,6 +116,7 @@ class SqlConversationStore:
                         user_id=user_id,
                         story_id=story_id,
                         created_at=now,
+                        workflow=workflow,
                     )
                 )
         except OperationalError as exc:
@@ -118,6 +131,7 @@ class SqlConversationStore:
             user_id=user_id,
             story_id=story_id,
             created_at=now,
+            workflow=workflow,
         )
 
     async def get(self, user_id: str, conversation_id: str) -> Conversation | None:
@@ -128,22 +142,26 @@ class SqlConversationStore:
             )
         )
 
-    async def latest(self, user_id: str, story_id: str) -> Conversation | None:
-        return await self._one(
-            select(conversations)
-            .where(
-                conversations.c.user_id == user_id,
-                conversations.c.story_id == story_id,
+    async def latest(
+        self, user_id: str, story_id: str, *, workflow: str | None = None
+    ) -> Conversation | None:
+        statement = select(conversations).where(
+            conversations.c.user_id == user_id,
+            conversations.c.story_id == story_id,
+        )
+        if workflow is not None:
+            statement = statement.where(
+                conversations.c.workflow == _workflow_name(workflow)
             )
-            .order_by(
+        return await self._one(
+            statement.order_by(
                 desc(conversations.c.created_at),
                 desc(conversations.c.conversation_id),
-            )
-            .limit(1)
+            ).limit(1)
         )
 
     async def list_for_story(
-        self, user_id: str, story_id: str
+        self, user_id: str, story_id: str, *, workflow: str | None = None
     ) -> list[ConversationSummary]:
         ranked = (
             select(
@@ -179,10 +197,14 @@ class SqlConversationStore:
                 conversations.c.user_id == user_id,
                 conversations.c.story_id == story_id,
             )
-            .order_by(
-                desc(conversations.c.created_at),
-                desc(conversations.c.conversation_id),
+        )
+        if workflow is not None:
+            statement = statement.where(
+                conversations.c.workflow == _workflow_name(workflow)
             )
+        statement = statement.order_by(
+            desc(conversations.c.created_at),
+            desc(conversations.c.conversation_id),
         )
         try:
             async with self._reads.connect() as conn:

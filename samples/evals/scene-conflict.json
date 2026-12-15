@@ -1,0 +1,26 @@
+{
+  "title": "An argument on the dock",
+  "note": "One leaf. The brief asks for an interpersonal conflict, and the scene run is judged on the prose.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The harbor",
+    "writing_style": "Plain and close to the characters, in the present tense.",
+    "entities": [
+      {"id": "entity_mara", "name": "Mara"},
+      {"id": "entity_elias", "name": "Elias"}
+    ],
+    "units": [
+      {
+        "id": "unit_argument",
+        "title": "The argument",
+        "brief": "Mara and Elias argue on the dock. Mara wants to leave tonight. Elias refuses to let her go, and neither of them yields.",
+        "subject_ids": ["entity_mara", "entity_elias"]
+      }
+    ],
+    "unit_ids": ["unit_argument"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

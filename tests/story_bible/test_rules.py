@@ -138,6 +138,42 @@ def test_unit_placed_twice() -> None:
     assert "unit_act_one" in p.referring
 
 
+def test_a_scene_holds_sections_and_an_ordinary_unit_does_not() -> None:
+    doc = valid_document()
+    scene = NarrativeUnit(
+        id="unit_scene",
+        title="The gate",
+        type="scene",
+        child_ids=["unit_meet", "unit_fight"],
+    )
+    meet = NarrativeUnit(id="unit_meet", title="They meet", type="section")
+    fight = NarrativeUnit(id="unit_fight", title="They fight", type="section")
+    doc.units.extend([scene, meet, fight])
+    chapter = next(unit for unit in doc.units if unit.id == "unit_chapter_one")
+    chapter.child_ids = ["unit_scene"]
+    assert check_document(doc) == []
+
+    fight.child_ids = ["unit_meet"]
+    nested = next(
+        item
+        for item in check_document(doc)
+        if item.code == "unit_type" and item.record_id == "unit_fight"
+    )
+    assert nested.field == "type"
+    assert "no children" in nested.message
+    fight.child_ids = []
+
+    chapter.child_ids = ["unit_meet"]
+    scene.child_ids = []
+    misplaced = next(
+        item
+        for item in check_document(doc)
+        if item.code == "unit_type" and item.record_id == "unit_meet"
+    )
+    assert misplaced.field == "type"
+    assert "scene" in misplaced.message
+
+
 def test_unit_contains_itself() -> None:
     doc = valid_document()
     act = next(u for u in doc.units if u.id == "unit_act_one")

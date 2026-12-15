@@ -78,8 +78,10 @@ const story: Story = {
     {
       id: 'unit_act',
       title: 'Act',
+      type: '',
       summary: '',
       notes: '',
+      brief: '',
       child_ids: ['unit_scene'],
       subject_ids: ['entity_a', 'event_1', 'arc_1'],
       prose: '',
@@ -88,8 +90,10 @@ const story: Story = {
     {
       id: 'unit_scene',
       title: 'Scene',
+      type: '',
       summary: '',
       notes: '',
+      brief: '',
       child_ids: [],
       subject_ids: [],
       prose: '',

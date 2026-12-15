@@ -79,6 +79,7 @@ conversations = Table(
         nullable=False,
     ),
     Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("workflow", Text, nullable=False, server_default="chat"),
 )
 
 turns = Table(
@@ -89,9 +90,11 @@ turns = Table(
         "conversation_id",
         Text,
         ForeignKey("conversations.conversation_id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
     ),
     Column("story_id", Text, nullable=False),
+    Column("workflow", Text, nullable=False, server_default="chat"),
+    Column("unit_id", Text, nullable=False, server_default=""),
     Column("user_id", Text, ForeignKey("users.user_id"), nullable=False),
     Column("run_id", Text, nullable=False),
     Column("workflow_run_id", Text, nullable=False),

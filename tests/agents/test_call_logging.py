@@ -10,6 +10,10 @@ from typing import Any, cast
 
 import httpx
 import pytest
+from langchain.agents.structured_output import (
+    ProviderStrategy,
+    StructuredOutputValidationError,
+)
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool
@@ -17,6 +21,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
 from agentic_writing_system.agents.binding import ModelBinding, ModelBindings
+from agentic_writing_system.agents.call_logging import ContentFiltered
 from agentic_writing_system.call_log.records import (
     CallLogFilters,
     CallOutcome,
@@ -356,6 +361,112 @@ async def test_a_structured_response_keeps_the_schema_name_and_the_data(
     assert records[0].structured_response == {"score": 4}
 
 
+async def test_a_structured_output_failure_keeps_the_model_message(
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
+) -> None:
+    raw = "{outline: leave at dusk}"
+    model = ScriptedChatModel(
+        [
+            AIMessage(
+                content=raw,
+                usage_metadata={
+                    "input_tokens": 3,
+                    "output_tokens": 2,
+                    "total_tokens": 5,
+                },
+                response_metadata={"finish_reason": "stop", "api_key": "secret-a"},
+            )
+        ]
+    )
+    binding = await scripted_binding(
+        config_store, secrets_store, user_id, model, call_log_store
+    )
+    agent = binding.build_agent(
+        base_prompt=_BASE, response_format=ProviderStrategy(Outline)
+    )
+    with pytest.raises(StructuredOutputValidationError):
+        agent.invoke(
+            _payload(), context=binding.context(), config=_config("run-bad-json")
+        )
+    records = _models(await _owned(call_log_store, user_id, "run-bad-json"))
+    assert len(records) == 1
+    assert records[0].status == "error"
+    assert records[0].response_text == raw
+    assert records[0].structured_response is None
+    assert records[0].response_tool_calls == []
+    assert records[0].usage == {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5,
+    }
+    metadata = records[0].response_metadata
+    assert metadata is not None
+    assert metadata["finish_reason"] == "stop"
+    assert metadata["api_key"] == "[redacted]"
+    assert records[0].error.startswith("StructuredOutputValidationError:")
+
+
+@pytest.mark.parametrize("invoke", ["invoke", "ainvoke"])
+async def test_a_content_filter_is_an_error_and_is_not_retried(
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    user_id: str,
+    call_log_store: SqlCallLogStore,
+    invoke: str,
+) -> None:
+    model = ScriptedChatModel(
+        [
+            AIMessage(
+                content="",
+                usage_metadata={
+                    "input_tokens": 11,
+                    "output_tokens": 0,
+                    "total_tokens": 11,
+                },
+                response_metadata={
+                    "finish_reason": "content_filter",
+                    "cost": 0.01376,
+                },
+            )
+        ]
+    )
+    binding = await scripted_binding(
+        config_store, secrets_store, user_id, model, call_log_store
+    )
+    agent = binding.build_agent(base_prompt=_BASE)
+    run_id = f"run-filter-{invoke}"
+    with pytest.raises(ContentFiltered, match="content filter"):
+        if invoke == "ainvoke":
+            await agent.ainvoke(
+                _payload(), context=binding.context(), config=_config(run_id)
+            )
+        else:
+            agent.invoke(_payload(), context=binding.context(), config=_config(run_id))
+    assert len(model.calls) == 1
+    records = _models(await _owned(call_log_store, user_id, run_id))
+    assert len(records) == 1
+    record = records[0]
+    assert record.status == "error"
+    assert record.response_text == ""
+    assert record.response_tool_calls == []
+    assert record.usage == {
+        "input_tokens": 11,
+        "output_tokens": 0,
+        "total_tokens": 11,
+    }
+    metadata = record.response_metadata
+    assert metadata is not None
+    assert metadata["finish_reason"] == "content_filter"
+    assert metadata["cost"] == 0.01376
+    assert (
+        record.error
+        == "ContentFiltered: The provider's content filter stopped the response."
+    )
+
+
 async def test_secret_keys_are_redacted_and_token_counts_are_kept(
     config_store: ConfigStore,
     secrets_store: SecretsStore,
@@ -488,6 +599,12 @@ class Score(BaseModel):
     """A one-shot score."""
 
     score: int
+
+
+class Outline(BaseModel):
+    """A one-shot outline, used to force provider-side JSON."""
+
+    outline: str
 
 
 class _Faulty:

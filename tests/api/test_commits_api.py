@@ -340,6 +340,58 @@ def test_an_empty_run_id_is_400(client: TestClient) -> None:
     assert imported.status_code == 400
 
 
+def test_a_unit_brief_saves_and_prose_stays_empty(client: TestClient) -> None:
+    story_id = _story_id(client)
+    created = client.post(
+        f"/api/stories/{story_id}/commits",
+        json={
+            "writes": [
+                {
+                    "op": "create",
+                    "kind": "unit",
+                    "fields": {"title": "The dock"},
+                    "ref": "scene",
+                },
+                {
+                    "op": "set_story",
+                    "revision": 1,
+                    "fields": {"unit_ids": ["@scene"]},
+                },
+            ]
+        },
+    )
+    assert created.status_code == 200
+    unit_id = created.json()["created"][0]["id"]
+
+    stored = client.get(f"/api/stories/{story_id}").json()
+    assert stored["schema_version"] == 1
+    unit = next(row for row in stored["units"] if row["id"] == unit_id)
+    assert unit["brief"] == ""
+    assert unit["prose"] == ""
+
+    saved = client.post(
+        f"/api/stories/{story_id}/commits",
+        json={
+            "writes": [
+                {
+                    "op": "update",
+                    "kind": "unit",
+                    "id": unit_id,
+                    "revision": unit["revision"],
+                    "fields": {"brief": "The lamp must not break. Mara must leave."},
+                }
+            ]
+        },
+    )
+    assert saved.status_code == 200
+
+    again = client.get(f"/api/stories/{story_id}").json()
+    updated = next(row for row in again["units"] if row["id"] == unit_id)
+    assert updated["brief"] == "The lamp must not break. Mara must leave."
+    assert updated["prose"] == ""
+    assert updated["title"] == "The dock"
+
+
 def test_a_body_cannot_claim_another_source(client: TestClient) -> None:
     story_id = _story_id(client)
     committed = client.post(

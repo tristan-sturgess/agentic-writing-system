@@ -9,6 +9,7 @@ import {
   listConversations,
   startTurn,
   stopTurnRequest,
+  type AgentWorkflow,
   type ConversationDetail,
 } from '../api/client'
 import { createCoalescedRunner } from './reloadCoalesce'
@@ -69,6 +70,14 @@ export type ChatActions = {
 
 export type ChatState = {
   load: ChatLoad
+  /** The agent the view is showing. */
+  workflow: AgentWorkflow
+  setWorkflow: (workflow: AgentWorkflow) => void
+  /**
+   * True while a turn of either agent is running, including one on the
+   * conversation the writer switched away from.
+   */
+  agentRunning: boolean
   alert: ChatAlert | null
   clearAlert: () => void
   actions: ChatActions
@@ -92,10 +101,15 @@ export function useChat(
 ): ChatState {
   const [load, setLoad] = useState<ChatLoad>({ status: 'loading' })
   const [alert, setAlert] = useState<ChatAlert | null>(null)
+  const [workflow, setWorkflowState] = useState<AgentWorkflow>('chat')
+  const [otherRunning, setOtherRunning] = useState(false)
   const eventSource = useRef<EventSource | null>(null)
+  const backgroundSource = useRef<EventSource | null>(null)
   const highestSeq = useRef(0)
   const conversationIdRef = useRef<string | null>(null)
   const turnIdRef = useRef<string | null>(null)
+  const workflowRef = useRef<AgentWorkflow>('chat')
+  const pendingPark = useRef<string | null>(null)
   const handleTerminalRef = useRef<(end: TurnEnd) => Promise<void>>(async () => {})
   const scheduleStoryReload = useMemo(() => createCoalescedRunner(reloadStory), [reloadStory])
 
@@ -103,6 +117,52 @@ export function useChat(
     eventSource.current?.close()
     eventSource.current = null
   }, [])
+
+  const closeBackground = useCallback(() => {
+    backgroundSource.current?.close()
+    backgroundSource.current = null
+    setOtherRunning(false)
+  }, [])
+
+  // A turn the writer switched away from keeps running. This stream does not
+  // draw it. It reloads the story when that turn commits, and clears the
+  // Chat-link mark when the turn ends.
+  const openBackground = useCallback(
+    (turnId: string) => {
+      backgroundSource.current?.close()
+      const source = new EventSource(eventSourceUrl(turnId))
+      backgroundSource.current = source
+      setOtherRunning(true)
+      const finish = () => {
+        if (backgroundSource.current !== source) return
+        source.close()
+        backgroundSource.current = null
+        setOtherRunning(false)
+      }
+      source.onerror = () => {
+        void (async () => {
+          try {
+            const row = await getTurn(turnId)
+            if (turnIsLive(row.status, row.interrupted)) return
+          } catch {
+            return
+          }
+          finish()
+        })()
+      }
+      source.addEventListener('commit', (event) => {
+        if (!sentByService(event)) return
+        scheduleStoryReload()
+      })
+      for (const type of ['done', 'cancelled', 'error'] as const) {
+        source.addEventListener(type, (event) => {
+          if (!sentByService(event)) return
+          finish()
+        })
+      }
+    },
+    [scheduleStoryReload],
+  )
 
   const applyDetail = useCallback((detail: ConversationDetail, joinRunning: boolean) => {
     conversationIdRef.current = detail.conversation_id
@@ -280,18 +340,34 @@ export function useChat(
 
   useEffect(() => {
     let current = true
+    const park = pendingPark.current
+    pendingPark.current = null
     closeStream()
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- story id change must clear the prior transcript.
+    // A story or agent change clears the transcript on screen. The other
+    // agent's turn, if one was running, keeps its own stream.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    closeBackground()
+    if (park) openBackground(park)
     setLoad({ status: 'loading' })
+    /* eslint-enable react-hooks/set-state-in-effect */
     conversationIdRef.current = null
     turnIdRef.current = null
     highestSeq.current = 0
 
     void (async () => {
       try {
-        const list = await listConversations(storyId)
+        const selected = workflowRef.current
+        const other: AgentWorkflow = selected === 'chat' ? 'narrative' : 'chat'
+        const [mine, others] = await Promise.all([
+          listConversations(storyId, selected),
+          park ? Promise.resolve(null) : listConversations(storyId, other),
+        ])
         if (!current) return
-        if (list.conversations.length === 0) {
+        const hidden = others?.conversations[0]
+        if (hidden?.turn_id && turnIsLive(hidden.turn_status, hidden.interrupted)) {
+          openBackground(hidden.turn_id)
+        }
+        if (mine.conversations.length === 0) {
           conversationIdRef.current = null
           setLoad({
             status: 'ready',
@@ -303,7 +379,7 @@ export function useChat(
           })
           return
         }
-        const first = list.conversations[0]
+        const first = mine.conversations[0]
         const { running, turnId } = await loadConversation(first.conversation_id, true)
         if (!current) return
         if (running && turnId) subscribeToTurn(turnId)
@@ -316,13 +392,24 @@ export function useChat(
 
     return () => {
       current = false
-      closeStream()
+      eventSource.current?.close()
+      eventSource.current = null
+      backgroundSource.current?.close()
+      backgroundSource.current = null
     }
-  }, [storyId, closeStream, loadConversation, subscribeToTurn])
+  }, [
+    storyId,
+    workflow,
+    closeStream,
+    closeBackground,
+    openBackground,
+    loadConversation,
+    subscribeToTurn,
+  ])
 
   const ensureConversation = useCallback(async (): Promise<string> => {
     if (conversationIdRef.current) return conversationIdRef.current
-    const created = await createConversation(storyId)
+    const created = await createConversation(storyId, workflowRef.current)
     conversationIdRef.current = created.conversation_id
     setLoad((current) =>
       current.status === 'ready' ? { ...current, conversationId: created.conversation_id } : current,
@@ -417,7 +504,7 @@ export function useChat(
     if (load.status !== 'ready' || load.turnRunning) return
     closeStream()
     try {
-      const created = await createConversation(storyId)
+      const created = await createConversation(storyId, workflowRef.current)
       conversationIdRef.current = created.conversation_id
       turnIdRef.current = null
       setLoad({
@@ -439,8 +526,24 @@ export function useChat(
 
   const clearAlert = useCallback(() => setAlert(null), [])
 
+  const setWorkflow = useCallback(
+    (next: AgentWorkflow) => {
+      if (next === workflowRef.current) return
+      pendingPark.current =
+        load.status === 'ready' && load.turnRunning ? turnIdRef.current : null
+      workflowRef.current = next
+      setWorkflowState(next)
+    },
+    [load],
+  )
+
+  const visibleRunning = load.status === 'ready' && load.turnRunning
+
   return {
     load,
+    workflow,
+    setWorkflow,
+    agentRunning: visibleRunning || otherRunning,
     alert,
     clearAlert,
     actions: { send, stop, startNewConversation },

@@ -71,15 +71,26 @@ async def test_a_changed_task_is_a_new_version_and_the_same_task_is_not(
 
 
 @pytest.mark.asyncio
-async def test_the_suite_loads_three_fixtures(
+async def test_the_suite_loads_the_fixture_files(
     engine: AsyncEngine, user_id: str
 ) -> None:
     stored = await load_suite(SqlEvalStore(engine), user_id)
     assert {item.fixture_id for item in stored} == {
         "named-cast",
         "named-cast-change",
+        "narrative-brief-change",
+        "narrative-events",
+        "scene-conflict",
+        "scene-conversation",
         "unnamed-cast",
     }
+    narrative = next(item for item in stored if item.fixture_id == "narrative-events")
+    assert narrative.workflow == "narrative"
+    assert narrative.judge_targets == []
+    scene = next(item for item in stored if item.fixture_id == "scene-conversation")
+    assert scene.workflow == "scene"
+    assert scene.messages == []
+    assert scene.judge_targets == ["prose"]
     unnamed = next(item for item in stored if item.fixture_id == "unnamed-cast")
     assert [probe.name for probe in unnamed.probes] == [
         "three_characters",

@@ -8,6 +8,8 @@ from agentic_writing_system.evaluations.normalize import normalize_text
 from agentic_writing_system.story_bible.records import (
     Assertion,
     Entity,
+    Event,
+    NarrativeUnit,
     Property,
     StoryDocument,
 )
@@ -108,3 +110,37 @@ def test_a_predicate_runs_only_after_the_message_it_names() -> None:
     assert early[0].name == "entity_named:Mara"
     assert early[0].after_message == 1
     assert early[0].status == "pass"
+
+
+def test_a_leaf_depicts_a_subject_and_a_brief_can_contain_a_phrase() -> None:
+    document = StoryDocument(
+        entities=[Entity(id="mara", name="Mara")],
+        events=[Event(id="departure", title="The departure", entity_ids=["mara"])],
+        units=[
+            NarrativeUnit(
+                id="act",
+                title="Act",
+                child_ids=["dock"],
+            ),
+            NarrativeUnit(
+                id="dock",
+                title="The dock",
+                brief="Mara must not name the ship.",
+                subject_ids=["departure"],
+            ),
+        ],
+        unit_ids=["act"],
+    )
+    checks = evaluate_expectations(
+        [
+            Expectation(leaf_depicts="The departure"),
+            Expectation(min_units=2),
+            Expectation(unit_brief_containing="must not name the ship"),
+            Expectation(leaf_depicts="The letter"),
+        ],
+        document,
+        after_message=None,
+    )
+    assert [check.status for check in checks] == ["pass", "pass", "pass", "fail"]
+    assert checks[0].name == "leaf_depicts:The departure"
+    assert "The letter" in checks[3].detail

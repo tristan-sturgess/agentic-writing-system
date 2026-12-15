@@ -126,20 +126,21 @@ function HistoryGroupBlock({
   onSelect: (id: string) => void
   onReverted: () => Promise<void>
 }) {
-  const heading =
-    group.groupKind === 'agent' ? (
-      <Text size="sm" fw={600}>
-        The agent&apos;s turn
-      </Text>
-    ) : (
-      <Text size="sm" fw={600}>
-        Client {group.run_id}
-      </Text>
-    )
+  const headingText =
+    group.groupKind === 'scene'
+      ? 'A scene write'
+      : group.groupKind === 'agent'
+        ? "The agent's turn"
+        : `Client ${group.run_id}`
+  const heading = (
+    <Text size="sm" fw={600}>
+      {headingText}
+    </Text>
+  )
   const meta = (
     <Group gap="xs">
       {heading}
-      {group.groupKind === 'agent' && (
+      {(group.groupKind === 'agent' || group.groupKind === 'scene') && (
         <Anchor
           component={Link}
           to={`/calls?run_id=${encodeURIComponent(group.run_id)}`}

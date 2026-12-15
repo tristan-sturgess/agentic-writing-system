@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
 
@@ -15,6 +19,8 @@ from agentic_writing_system.api.app import create_app
 from agentic_writing_system.model_configuration.configs import ModelConfig
 from agentic_writing_system.settings import Settings
 from tests.agents.fakes import ScriptedChatModel
+from tests.agents.test_scene_run import SceneModel
+from tests.api.test_chat_api import WaitingModel
 
 _DRAFT = {
     "title": "Named cast",
@@ -127,10 +133,158 @@ def test_a_launch_finishes_and_the_comparison_lines_it_up(
     assert client.get(f"/api/stories/{story_id}").status_code == 404
 
 
+def test_a_scene_launch_without_a_key_is_refused_before_a_run_exists(
+    client: TestClient,
+) -> None:
+    created = client.put(
+        "/api/fixtures/scene-conversation", json=_file("scene-conversation")
+    )
+    assert created.status_code == 200
+    missing = client.post(
+        "/api/runs",
+        json={
+            "fixture_id": "scene-conversation",
+            "fixture_version": 1,
+            "workflow": "scene",
+        },
+    )
+    assert missing.status_code == 422
+    assert missing.json()["detail"] == "No OpenRouter API key is set."
+    assert client.get("/api/runs").json()["runs"] == []
+
+
+def test_two_narrative_runs_and_two_scene_runs_can_be_compared(
+    settings: Settings,
+) -> None:
+    narrative_model = ScriptedChatModel([AIMessage(content="done")] * 8)
+    scene_model = SceneModel(draft="She tells him she is leaving.", annotations=[])
+    models = {"narrative": narrative_model, "scene": scene_model}
+
+    def factory(config: ModelConfig, key: str) -> BaseChatModel:
+        del config, key
+        # The scene nodes and the narrative node share one process. The scene
+        # model answers every call; a narrative launch uses the scripted one
+        # because this test launches one workflow at a time and swaps below.
+        return models["active"]
+
+    models["active"] = narrative_model
+    app = create_app(settings, chat_model_factory=factory, retry_initial_delay=0.0)
+    with TestClient(app) as http:
+        assert http.put("/api/key", json={"key": "sk-test"}).status_code == 200
+        assert (
+            http.put(
+                "/api/fixtures/narrative-events", json=_file("narrative-events")
+            ).status_code
+            == 200
+        )
+        assert (
+            http.put(
+                "/api/fixtures/scene-conversation", json=_file("scene-conversation")
+            ).status_code
+            == 200
+        )
+        first_narrative = _launch(http, "narrative-events", "narrative")
+        second_narrative = _launch(http, "narrative-events", "narrative")
+        models["active"] = scene_model
+        first_scene = _launch(http, "scene-conversation", "scene")
+        second_scene = _launch(http, "scene-conversation", "scene")
+        narrative = http.get("/api/fixtures/narrative-events/versions/1/comparison")
+        scene = http.get("/api/fixtures/scene-conversation/versions/1/comparison")
+
+    for finished in (first_narrative, second_narrative):
+        assert finished["status"] == "success"
+        by_name = {check["name"]: check["status"] for check in finished["checks"]}
+        assert by_name["no_prose"] == "pass"
+        assert by_name["leaf_depicts:The departure"] == "fail"
+    assert narrative.status_code == 200
+    assert {run["eval_id"] for run in narrative.json()["runs"]} == {
+        first_narrative["eval_id"],
+        second_narrative["eval_id"],
+    }
+
+    for finished in (first_scene, second_scene):
+        assert finished["status"] == "success"
+        prose = next(
+            check for check in finished["checks"] if check["name"] == "prose_only"
+        )
+        assert prose["status"] == "pass"
+        assert finished["thread_id"] == ""
+        written = finished["bible_after"]["units"][0]["prose"]
+        assert written == "She tells him she is leaving."
+    assert scene.status_code == 200
+    assert len(scene.json()["runs"]) == 2
+
+
+def _file(name: str) -> dict[str, Any]:
+    path = Path(__file__).parents[2] / "samples" / "evals" / f"{name}.json"
+    loaded = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def _launch(client: TestClient, fixture_id: str, workflow: str) -> dict[str, Any]:
+    launched = client.post(
+        "/api/runs",
+        json={"fixture_id": fixture_id, "fixture_version": 1, "workflow": workflow},
+    )
+    assert launched.status_code == 201
+    return _wait(client, launched.json()["eval_id"])
+
+
 def _story_ids(client: TestClient) -> list[str]:
     listed = client.get("/api/stories")
     assert listed.status_code == 200
     return [row["id"] for row in listed.json()]
+
+
+@pytest.mark.asyncio
+async def test_stopping_a_scene_run_cancels_it_before_prose_is_written(
+    settings: Settings,
+) -> None:
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    model = WaitingModel([AIMessage(content="done")], entered, release)
+    app = create_app(
+        settings,
+        chat_model_factory=lambda _config, _key: model,
+        retry_initial_delay=0.0,
+    )
+    async with app.router.lifespan_context(app):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(
+            transport=transport, base_url="http://test", timeout=5
+        ) as http:
+            assert (
+                await http.put("/api/key", json={"key": "sk-test"})
+            ).status_code == 200
+            created = await http.put(
+                "/api/fixtures/scene-conflict", json=_file("scene-conflict")
+            )
+            assert created.status_code == 200
+            launched = await http.post(
+                "/api/runs",
+                json={
+                    "fixture_id": "scene-conflict",
+                    "fixture_version": 1,
+                    "workflow": "scene",
+                },
+            )
+            assert launched.status_code == 201
+            eval_id = launched.json()["eval_id"]
+            await asyncio.wait_for(entered.wait(), timeout=5)
+            stopped = await http.post(f"/api/runs/{eval_id}/stop")
+            assert stopped.status_code == 200
+            release.set()
+            finished: dict[str, Any] = {}
+            for _ in range(50):
+                response = await http.get(f"/api/runs/{eval_id}")
+                assert response.status_code == 200
+                finished = response.json()
+                if finished["status"] != "running":
+                    break
+                await asyncio.sleep(0.05)
+    assert finished["status"] == "cancelled"
+    assert finished["bible_after"]["units"][0]["prose"] == ""
 
 
 def _wait(client: TestClient, eval_id: str) -> dict[str, Any]:

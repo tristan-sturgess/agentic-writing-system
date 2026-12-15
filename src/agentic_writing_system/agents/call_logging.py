@@ -54,6 +54,13 @@ _SECRET_SUFFIXES = ("_api_key", "_secret", "_token")
 type _ToolStatus = Literal["success", "error"]
 
 
+class ContentFiltered(Exception):
+    """The provider stopped the response with finish_reason content_filter."""
+
+    def __init__(self) -> None:
+        super().__init__("The provider's content filter stopped the response.")
+
+
 class CallLogMiddleware(AgentMiddleware[Any, Any, Any]):
     """Writes a call-log record around each model call and each tool call.
 
@@ -83,6 +90,12 @@ class CallLogMiddleware(AgentMiddleware[Any, Any, Any]):
         except BaseException as exc:
             self._write_model(call_id, wrote, self._failed(running, exc, clock))
             raise
+        filtered = _content_filtered(result)
+        if filtered is not None:
+            self._write_model(
+                call_id, wrote, self._refused(running, result, filtered, clock)
+            )
+            raise filtered
         self._write_model(call_id, wrote, self._succeeded(running, result, clock))
         return result
 
@@ -99,6 +112,12 @@ class CallLogMiddleware(AgentMiddleware[Any, Any, Any]):
             # A cancellation is delivered once, so this await still runs.
             await self._awrite_model(call_id, wrote, self._failed(running, exc, clock))
             raise
+        filtered = _content_filtered(result)
+        if filtered is not None:
+            await self._awrite_model(
+                call_id, wrote, self._refused(running, result, filtered, clock)
+            )
+            raise filtered
         await self._awrite_model(
             call_id, wrote, self._succeeded(running, result, clock)
         )
@@ -192,16 +211,49 @@ class CallLogMiddleware(AgentMiddleware[Any, Any, Any]):
     def _failed(
         self, running: ModelCallRecord, exc: BaseException, clock: float
     ) -> ModelCallRecord:
+        # Parsing structured output raises after the model has replied, and
+        # that exception carries the assistant message.
+        assistant = _message_on_error(exc)
+        tool_calls = _response_tool_calls(assistant)
+        self._remember(running.call_id, tool_calls)
         return running.model_copy(
             update={
                 "status": "error",
                 "finished_at": _now(),
                 "duration_ms": _duration_ms(clock),
-                "response_text": "",
-                "response_tool_calls": [],
+                "response_text": "" if assistant is None else assistant.text,
+                "response_tool_calls": tool_calls,
                 "structured_response": None,
-                "usage": None,
-                "response_metadata": None,
+                "usage": _usage(assistant),
+                "response_metadata": _metadata(assistant),
+                "error": exception_text(exc),
+            }
+        )
+
+    def _refused(
+        self,
+        running: ModelCallRecord,
+        result: object,
+        exc: BaseException,
+        clock: float,
+    ) -> ModelCallRecord:
+        """An error record for a response the provider filtered.
+
+        The tool calls stay on the record and are not remembered. The message
+        is not returned, so those tools do not run.
+        """
+        response, assistant = _as_response(result)
+        text = assistant.text if assistant is not None else ""
+        return running.model_copy(
+            update={
+                "status": "error",
+                "finished_at": _now(),
+                "duration_ms": _duration_ms(clock),
+                "response_text": text,
+                "response_tool_calls": _response_tool_calls(assistant),
+                "structured_response": _structured(response.structured_response),
+                "usage": _usage(assistant),
+                "response_metadata": _metadata(assistant),
                 "error": exception_text(exc),
             }
         )
@@ -336,6 +388,26 @@ def _role(kind: str) -> str:
     return _ROLES.get(kind, kind)
 
 
+def _message_on_error(exc: BaseException) -> AIMessage | None:
+    """The assistant message a structured-output failure still carries.
+
+    The caught exception is checked first, then its cause. A connection
+    error, a timeout, and a cancellation have no message.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        message = getattr(current, "ai_message", None)
+        if isinstance(message, AIMessage):
+            return message
+        chained = (
+            current.__cause__ if current.__cause__ is not None else current.__context__
+        )
+        current = chained if isinstance(chained, BaseException) else None
+    return None
+
+
 def exception_text(exc: BaseException) -> str:
     """`Type: text`, or just the type when the exception has no text."""
     text = str(exc)
@@ -395,6 +467,27 @@ def _outcome(record: ModelCallRecord) -> CallOutcome:
         response_metadata=record.response_metadata,
         error=record.error,
     )
+
+
+def _content_filtered(result: object) -> ContentFiltered | None:
+    """The refusal when the assistant message's finish reason is content_filter."""
+    assistant = _as_response(result)[1]
+    if assistant is None:
+        return None
+    reason = _finish_reason(assistant)
+    if reason is not None and reason.casefold() == "content_filter":
+        return ContentFiltered()
+    return None
+
+
+def _finish_reason(message: AIMessage) -> str | None:
+    meta = message.response_metadata
+    if not isinstance(meta, dict):
+        return None
+    reason = meta.get("finish_reason")
+    if isinstance(reason, str) and reason:
+        return reason
+    return None
 
 
 def _as_response(result: object) -> tuple[ModelResponse[Any], AIMessage | None]:

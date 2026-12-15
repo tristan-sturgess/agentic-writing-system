@@ -37,12 +37,17 @@ class ConversationNotFoundError(Exception):
 
 @dataclass(frozen=True)
 class Conversation:
-    """One conversation row."""
+    """One conversation row.
+
+    ``workflow`` is ``chat`` or ``narrative``. The two do not share a thread.
+    A row written before the column existed is ``chat``.
+    """
 
     conversation_id: str
     user_id: str
     story_id: str
     created_at: datetime
+    workflow: str
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,7 @@ class ConversationSummary:
     user_id: str
     story_id: str
     created_at: datetime
+    workflow: str
     turn_id: str | None
     turn_status: ConversationTurnStatus | None
     turn_instance_id: str | None
@@ -65,33 +71,43 @@ class ConversationStore(Protocol):
     own, the same signal as a missing story. `get` and `latest` return none
     when this user has no such row. `delete` raises `ConversationBusyError`
     when a turn is `running` on an instance the caller says is alive. Any
-    operation may raise `StoreBusyError`.
+    operation may raise `StoreBusyError`. `workflow` is `chat` or `narrative`.
     """
 
-    async def create(self, user_id: str, story_id: str) -> Conversation:
-        """A new conversation on a story this user owns. The id is minted."""
+    async def create(
+        self, user_id: str, story_id: str, *, workflow: str = "chat"
+    ) -> Conversation:
+        """A new conversation on a story this user owns. The id is minted.
+
+        `workflow` omitted is `chat`, so a caller written before the field
+        still starts an arc conversation.
+        """
         ...
 
     async def get(self, user_id: str, conversation_id: str) -> Conversation | None:
         """That conversation, when this user owns it."""
         ...
 
-    async def latest(self, user_id: str, story_id: str) -> Conversation | None:
+    async def latest(
+        self, user_id: str, story_id: str, *, workflow: str | None = None
+    ) -> Conversation | None:
         """The newest conversation this user has on the story, or none.
 
-        Equal `created_at` breaks by `conversation_id`, descending, so the
-        choice does not depend on row order.
+        `workflow` keeps one workflow's thread. None leaves the workflow
+        unconstrained. Equal `created_at` breaks by `conversation_id`,
+        descending, so the choice does not depend on row order.
         """
         ...
 
     async def list_for_story(
-        self, user_id: str, story_id: str
+        self, user_id: str, story_id: str, *, workflow: str | None = None
     ) -> list[ConversationSummary]:
         """This user's conversations on the story, newest first.
 
-        The order matches `latest`. Each row carries the latest turn's id,
-        status, and instance, or none when the conversation has no turn. The
-        latest turn breaks equal `started_at` by `turn_id`, descending.
+        `workflow` keeps one workflow. None leaves it unconstrained. The order
+        matches `latest`. Each row carries the latest turn's id, status, and
+        instance, or none when the conversation has no turn. The latest turn
+        breaks equal `started_at` by `turn_id`, descending.
         """
         ...
 

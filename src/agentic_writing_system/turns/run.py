@@ -28,6 +28,10 @@ from agentic_writing_system.agents.arc_chat.agent import (
 )
 from agentic_writing_system.agents.binding import ModelBinding
 from agentic_writing_system.agents.call_logging import exception_text
+from agentic_writing_system.agents.context import AgentContext
+from agentic_writing_system.agents.narrative.agent import (
+    turn_context as narrative_turn_context,
+)
 from agentic_writing_system.agents.stop import RESULT_NOT_RECORDED, TurnControl
 from agentic_writing_system.stores.secrets_store import SecretsStore
 from agentic_writing_system.stores.turn_store import TurnStore
@@ -69,6 +73,8 @@ class TurnRun:
     buffers: TurnBuffers
     secrets: SecretsStore
     workflow_run_id: str = ""
+    # The conversation's agent. A narrative turn logs and writes as that node.
+    workflow: str = "chat"
     recursion_limit: int = RECURSION_LIMIT
     # The story's owner when the tools write a story this user does not own.
     owner_id: str = ""
@@ -102,12 +108,7 @@ class TurnRun:
         agent = self.agent
         stream = agent.astream(
             {"messages": [self.message]},
-            context=turn_context(
-                self.binding,
-                story_id=self.story_id,
-                workflow_run_id=self.workflow_run_id,
-                owner_id=self.owner_id,
-            ),
+            context=self._context(),
             config=config,
             stream_mode=["messages", "updates"],
         )
@@ -188,6 +189,22 @@ class TurnRun:
         if key:
             text = text.replace(key, _REDACTED)
         return text
+
+    def _context(self) -> AgentContext:
+        """The logging context. The workflow is the conversation's agent."""
+        if self.workflow == "narrative":
+            return narrative_turn_context(
+                self.binding,
+                story_id=self.story_id,
+                workflow_run_id=self.workflow_run_id,
+                owner_id=self.owner_id,
+            )
+        return turn_context(
+            self.binding,
+            story_id=self.story_id,
+            workflow_run_id=self.workflow_run_id,
+            owner_id=self.owner_id,
+        )
 
     def _config(self) -> RunnableConfig:
         return turn_config(

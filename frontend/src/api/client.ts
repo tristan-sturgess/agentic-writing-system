@@ -369,14 +369,25 @@ export type TurnStarted = Schemas['TurnStarted']
 export type TurnView = Schemas['TurnView']
 export type RunningTurn = Schemas['RunningTurn']
 
-export function listConversations(storyId: string): Promise<ConversationList> {
-  return get(`/stories/${encodeURIComponent(storyId)}/conversations`)
+/** The chat view's two agents. A conversation belongs to one of them. */
+export type AgentWorkflow = 'chat' | 'narrative'
+
+export function listConversations(
+  storyId: string,
+  workflow?: AgentWorkflow,
+): Promise<ConversationList> {
+  const query = workflow ? `?workflow=${workflow}` : ''
+  return get(`/stories/${encodeURIComponent(storyId)}/conversations${query}`)
 }
 
-export async function createConversation(storyId: string): Promise<ConversationCreated> {
+export async function createConversation(
+  storyId: string,
+  workflow: AgentWorkflow = 'chat',
+): Promise<ConversationCreated> {
   const response = await fetch(`/api/stories/${encodeURIComponent(storyId)}/conversations`, {
     method: 'POST',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workflow }),
   })
   if (response.status === 201) {
     return (await response.json()) as ConversationCreated
@@ -410,6 +421,68 @@ export async function startTurn(conversationId: string, body: StartTurn): Promis
     return { status: 'no_key', message: await errorMessage(response) }
   }
   throw new ApiError(response.status, await errorMessage(response))
+}
+
+export type StoryTurn = Schemas['StoryTurn']
+export type StoryTurnList = Schemas['StoryTurnList']
+
+export function listStoryTurns(
+  storyId: string,
+  workflow?: 'chat' | 'narrative' | 'scene',
+): Promise<StoryTurnList> {
+  const query = workflow ? `?workflow=${workflow}` : ''
+  return get(`/stories/${encodeURIComponent(storyId)}/turns${query}`)
+}
+
+export type StartSceneOutcome =
+  | { status: 'started'; turnId: string }
+  | { status: 'running'; running: RunningTurn }
+  | { status: 'refused'; message: string }
+
+export async function startScene(
+  storyId: string,
+  unitId: string,
+  replace: boolean,
+): Promise<StartSceneOutcome> {
+  const response = await fetch(
+    `/api/stories/${encodeURIComponent(storyId)}/units/${encodeURIComponent(unitId)}/prose`,
+    {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ replace }),
+    },
+  )
+  if (response.status === 201) {
+    const started = (await response.json()) as TurnStarted
+    return { status: 'started', turnId: started.turn_id }
+  }
+  if (response.status === 409) {
+    const body: unknown = await response.json()
+    if (isRunningTurn(body)) return { status: 'running', running: body }
+    return { status: 'refused', message: detailText(body) }
+  }
+  if (response.status === 422) {
+    return { status: 'refused', message: await errorMessage(response) }
+  }
+  throw new ApiError(response.status, await errorMessage(response))
+}
+
+function isRunningTurn(body: unknown): body is RunningTurn {
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    'turn_id' in body &&
+    typeof body.turn_id === 'string' &&
+    'detail' in body &&
+    typeof body.detail === 'string'
+  )
+}
+
+function detailText(body: unknown): string {
+  if (typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string') {
+    return body.detail
+  }
+  return 'The scene run was not started.'
 }
 
 export function getTurn(turnId: string): Promise<TurnView> {

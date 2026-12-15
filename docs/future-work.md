@@ -36,7 +36,23 @@ These were never part of the proof of concept. The docs that own them already sa
 - **A workflow that survives a process restart.** A run lives in the process, and its durable artifact is the last successful commit. A turn has a durable row and a task that is not durable, and a turn whose process died is shown as interrupted. Nothing in the proof of concept needs more than that. Checkpointing a run and resuming it after a crash would be built on the turn row, and it is the condition under which a separate worker becomes worth having. [architecture/persistence.md](architecture/persistence.md) and [architecture/application.md](architecture/application.md) are revised when a workflow needs it.
 - **The Story Space location agent, routes, and time scrubber.** A location can be an Entity now. The writer and the arc agent edit locations directly until that project is pulled in. Still to decide when it is: which fields of a location that project owns.
 - **Candidate plot explorations and character-query interviews.** The arc chat reads through tools until then. [architecture/agents.md](architecture/agents.md) already fixes that a candidate is not canon until it is adopted, and that a character query is a read whose answer is not stored. Still to decide for candidates: how many directions, how they are produced and ranked, and whether exploration runs only when asked. Still to decide for a character query: exactly what a character can know at a story point.
-- **Listing a story's earlier conversations.** The chat view shows the story's latest conversation and can start a new one, as the agents doc says. The store keeps the earlier ones. A list of them, and reopening one, can be added without reordering the build sequence.
+- **Listing a story's earlier conversations.** The chat view shows the latest conversation of the selected agent and can start a new one for that agent, as the agents doc says. The store keeps the earlier ones, for both agents. A list of them, and reopening one, can be added without reordering the build sequence.
+
+## After the first prose
+
+The narrative planner and the scene graph are the proof of concept's prose. These wait until that is in use. None of them changes the first run's shape.
+
+- **Marking prose stale.** When the brief, the subjects, or a neighbor's prose change, the unit can show that the prose was written from an older contract. The scene button already asks before it replaces prose. A fingerprint and a badge are the rest.
+- **Watching the draft arrive.** The run commits the prose when the model finishes the reply. Showing the tokens in the panel while the draft streams is a later view of that reply.
+- **A queue of scenes.** One scene run at a time is the first shape. A run writes one unit, or the sections of one scene. A list of scenes to write, or a way to write every scene that has no prose, waits. So does an evaluation that plans the units and writes several scenes. The first scene fixtures are one leaf each.
+- **Another critique pass.** A scene with sections is critiqued once as a joined scene, after its empty sections are drafted. A second pass over the same prose waits.
+- **The outline on the unit.** The outline lasts for the scene run. A field the writer can edit, and a run that reads it, waits until that is wanted.
+- **The narrative planner editing Events.** It assigns records that are already in the bible. Creating or editing Events from that chat waits.
+- **A judge for the unit structure.** The narrative fixtures are checks. A rubric for the tree waits until a check cannot see a failure that matters.
+- **Instructions on Write scene.** The writer steers a scene by editing the brief and running it again. A note typed on the button, beside the brief, waits.
+- **A bounded quote match.** A rewrite whose quote does not occur exactly once is skipped. The agents doc declines an unbounded scan of the unit. A cheaper match, if one is added, has to stay bounded.
+- **An HTML reading package.** Version 2 exported an index and one HTML page per scene in reading order, markdown rendered to HTML, titles and summaries escaped, a shared stylesheet, and previous and next links. There was no import. The pages would follow the reading order of the Narrative Units. The package is for reading outside the app. It is not the story export.
+- **Prose blobs in the export.** The JSON export includes the prose, because it is a field. A zip that stores prose as blobs beside the document waits until prose is stored that way. The persistence doc says the exclusion list does not change.
 
 ## Story Bible revisions a story may need
 
