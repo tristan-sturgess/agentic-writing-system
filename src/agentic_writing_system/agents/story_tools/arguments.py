@@ -564,8 +564,9 @@ class CreateUnitArgs(_RuntimeArgs):
         default=None,
         ge=0,
         description=(
-            "The position in that list, counting from 0. Leave it out to add "
-            "the unit at the end."
+            "The position in that list, counting from 0, after earlier "
+            "create_unit, move_unit, and delete_unit calls in this message. "
+            "Leave it out to add the unit at the end."
         ),
     )
 
@@ -636,8 +637,9 @@ class MoveUnitArgs(_RuntimeArgs):
         ge=0,
         description=(
             "The position in the destination list after this unit leaves its "
-            "current list, counting from 0. Leave it out to put the unit at "
-            "the end."
+            "current list, counting from 0, after earlier create_unit, "
+            "move_unit, and delete_unit calls in this message. Leave it out "
+            "to put the unit at the end."
         ),
     )
 

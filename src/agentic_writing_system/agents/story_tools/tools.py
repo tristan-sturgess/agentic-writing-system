@@ -768,7 +768,10 @@ def _unit_write_tools(story_store: StoryStore) -> list[BaseTool]:
                 "subject_ids are optional. parent_id is the unit this one sits "
                 "inside; leave it out to put the unit on the story. A section's "
                 "parent is a scene. index is the position in that list, counting "
-                "from 0; leave it out to add at the end. You do not choose an "
+                "from 0, after earlier placement calls in this message; leave "
+                "it out to add at the end. create_unit, move_unit, and "
+                "delete_unit in one message run in the order you list them. "
+                "You do not choose an "
                 "id, and you do not pass prose or child_ids. A scene and each "
                 "of its sections need a brief: why it is here, what must happen, "
                 "what must not, and what must not change, and whose point of "
@@ -802,8 +805,10 @@ def _unit_write_tools(story_store: StoryStore) -> list[BaseTool]:
                 "under the same parent. parent_id is the unit it should sit "
                 "inside; leave it out to put it on the story. index is the "
                 "position in the destination list after the unit leaves its "
-                "current list, counting from 0; leave it out to put it at the "
-                "end. The same parent and a new index reorders it."
+                "current list, counting from 0, after earlier placement calls "
+                "in this message; leave it out to put it at the end. The same "
+                "parent and a new index reorders it. create_unit, move_unit, "
+                "and delete_unit in one message run in the order you list them."
             )
             + _RETURNS,
             MoveUnitArgs,

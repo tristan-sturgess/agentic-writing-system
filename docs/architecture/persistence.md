@@ -117,6 +117,8 @@ The problem was the shared live object, not the parallelism. Here each write too
 
 Independent reads of a story run together. Writes to two stories run together. A middleware that serializes every tool call in the process is not part of this design. Restricting the model's parallel tool calls is a cost choice, and the agents doc declines it. A batch runs, and a dependent call that loses the race is refused and issued again.
 
+Placing a Narrative Unit is the exception, and the wait is inside those tools, not a gate on the batch. `create_unit`, `move_unit`, and `delete_unit` on one story run one at a time, in the order the message lists them, so the order of the list is the order of those calls. The agents doc says how an index is read against the list that produces. A writer editing during one of those calls still conflicts with it, and the tool reloads, as above.
+
 ### A draft commit
 
 A multi-step agent draft is the same commit with a longer-lived snapshot. The draft holds the writes until one commit. That changeset carries the snapshot revisions for every record the draft writes, and a `guard` for every record the draft read while planning, so the commit lands only if nothing it saw has moved. If anything has, the commit conflicts, returns the rows that moved, and writes nothing. The story is still the one the user has. The agents doc says the caller reports that conflict and does not reapply the draft onto the new state. The plot-draft commit in version 2 is the pattern. The process-wide story-bible claim it also required is not.

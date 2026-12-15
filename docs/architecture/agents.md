@@ -26,7 +26,7 @@ The agent has a revert tool, so the writer can ask it to undo something instead 
 
 A write tool rejects markup that leaked into a string argument. Version 2 saved field values that still contained the tool-call XML, including a `<parameter>` tag or the tag of a sibling argument concatenated into an earlier string. The check is on the tool, before the commit. A string argument is refused when it contains a tool-call tag. The refusal names the field. The value is not stored. A writer's edit is not checked this way. The writer can type those characters on purpose.
 
-A batch of tool calls from one message may run at the same time. The persistence doc already makes that safe: each call commits its own snapshot, revisions are per record so unrelated writes never conflict, a conflict on the same record reapplies only when that record's fields are unchanged, and a call that names an id a sibling has not created yet is refused with the legal ids. The model sees the sibling's result in the same round and issues the dependent call again. That costs a turn, and only for a dependent batch. This doc keeps that behavior. There is no middleware that serializes every tool call in the process, and there is no middleware that keeps only the first write in a message. Version 2 added both after concurrent calls raced on one in-memory world. The race was the shared object. The gates are not ported.
+A batch of tool calls from one message may run at the same time. The persistence doc already makes that safe: each call commits its own snapshot, revisions are per record so unrelated writes never conflict, a conflict on the same record reapplies only when that record's fields are unchanged, and a call that names an id a sibling has not created yet is refused with the legal ids. The model sees the sibling's result in the same round and issues the dependent call again. That costs a turn, and only for a dependent batch. This doc keeps that behavior. There is no middleware that serializes every tool call in the process, and there is no middleware that keeps only the first write in a message. Version 2 added both after concurrent calls raced on one in-memory world. The race was the shared object. The gates are not ported. The three tools that place a Narrative Unit are the exception named in [The narrative-planning chat](#the-narrative-planning-chat): on one story they run in the order the message lists them, because that order is the reading order.
 
 Read tools do not write. They return stored records, the in-force view when the question is what holds at a time, or the story's commits when the question is what changed. A read does not paraphrase a record into a new claim.
 
@@ -150,6 +150,7 @@ The node's base prompt is the system prompt passed to `create_agent`. The user's
 - When a unit already has prose, change its brief, its summary, or its subjects only when the writer asks, and tell the writer the prose was written for the old contract. The same holds for a scene when any of its sections has prose.
 - Do not delete a unit that has prose. Tell the writer, and do not retry the delete.
 - Use the tools. Do not treat a record as stored until an ordinary tool result says so. A result with status `error` is a refusal. Correct that call. Do not repeat the refused write. Use the ids the tools return.
+- `create_unit`, `move_unit`, and `delete_unit` in one message run in the order they are listed. Each sees the list the earlier calls wrote. Several creates that leave `index` out land in that order, each at the end. An `index` counts units those earlier calls already placed.
 - Revert when the user asks for something to be undone. Read the history first.
 - Missing information stays unspecified. Do not invent a fact to fill a gap the user did not ask for.
 
@@ -168,7 +169,7 @@ The read tools and `revert_commits` are the arc chat's, in the table above. A wr
 
 `delete_unit` takes the unit out of its list and deletes it. A unit that still has units inside it is refused, with those units. A unit whose `prose` is non-empty is refused. The error names the unit and says the writer deletes a unit that has prose, and that the model should tell the writer and not retry.
 
-Creating two children of one parent in one batch conflicts on that parent's list. The conflict retry reapplies, as [What an agent may change](#what-an-agent-may-change) says. The same holds for two moves of one list.
+`create_unit`, `move_unit`, and `delete_unit` on one story run one at a time, in the order the message lists them. A later call reads the list the earlier call wrote. Several creates that leave `index` out therefore land in that order, each at the end, and an `index` counts the units those earlier calls already placed. A call still reloads when the writer changes that list during the call, as [What an agent may change](#what-an-agent-may-change) says. The writer's unit stays, and this call is placed into the list as it is then. An index past the end of that list is refused. These three tools wait only on each other. The other tools in the message do not, and two stories still run together.
 
 ## When a model call fails
 

@@ -1,8 +1,9 @@
 """The narrative planner's unit tools, on the real store.
 
 A create places the unit in the same commit. A delete of a unit that has prose
-or still has units inside it is refused before the commit. Two creates under
-one parent conflict on that list and the retry keeps both.
+or still has units inside it is refused before the commit. Creates under one
+parent in one batch run in call order. A unit the writer inserts during a
+create stays, and the create is placed into the list as it is then.
 """
 
 from __future__ import annotations
@@ -36,12 +37,14 @@ from agentic_writing_system.story_bible.document import document_from_stored
 from agentic_writing_system.story_bible.records import (
     EntityFields,
     EventFields,
+    NarrativeUnitFields,
     NarrativeUnitPatch,
     StoryPatch,
 )
 from agentic_writing_system.story_bible.writes import (
     CreateEntity,
     CreateEvent,
+    CreateUnit,
     DeleteWrite,
     SetStoryWrite,
     UpdateUnit,
@@ -51,31 +54,38 @@ from agentic_writing_system.story_bible.writes import (
 _SOURCE = CommitSource(source="user")
 
 
-class _Barrier:
-    """Hold the first ``parties`` loads until every one of them has read."""
+class _AppendChildOnFirstLoad:
+    """The first read returns the story from before a child was added."""
 
-    def __init__(self, inner: SqlStoryStore, parties: int) -> None:
+    def __init__(self, inner: SqlStoryStore, parent_id: str) -> None:
         self._inner = inner
-        self._parties = parties
-        self._loads = 0
-        self._arrived = 0
-        self._release = asyncio.Event()
-        self._lock = asyncio.Lock()
+        self._parent_id = parent_id
+        self._done = False
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)
 
     async def load(self, user_id: str, story_id: str) -> StoredStory:
         loaded = await self._inner.load(user_id, story_id)
-        async with self._lock:
-            self._loads += 1
-            wait = self._loads <= self._parties
-            if wait:
-                self._arrived += 1
-                if self._arrived == self._parties:
-                    self._release.set()
-        if wait:
-            await self._release.wait()
+        if not self._done:
+            self._done = True
+            outcome = await commit(
+                self._inner,
+                user_id,
+                story_id,
+                [
+                    CreateUnit(
+                        ref="extra",
+                        fields=NarrativeUnitFields(title="Already there"),
+                    ),
+                    UpdateUnit(
+                        id=self._parent_id,
+                        fields=NarrativeUnitPatch(child_ids=["@extra"]),
+                    ),
+                ],
+                _SOURCE,
+            )
+            assert isinstance(outcome, Committed)
         return loaded
 
     async def save(
@@ -432,7 +442,7 @@ async def test_leaked_markup_in_a_brief_is_not_stored(
 
 
 @pytest.mark.asyncio
-async def test_two_children_of_one_parent_both_land(
+async def test_a_batch_of_children_lands_in_call_order(
     story_store: SqlStoryStore, user_id: str
 ) -> None:
     story = await story_store.create(user_id)
@@ -445,29 +455,51 @@ async def test_two_children_of_one_parent_both_land(
             _runtime(user_id, story_id, "call-act"),
         )
     )
-    barrier = _Barrier(story_store, parties=2)
 
-    async def create(title: str, call_id: str) -> object:
+    async def create(title: str, call_id: str, index: int | None = None) -> object:
+        args: dict[str, object] = {"title": title, "parent_id": act_id}
+        if index is not None:
+            args["index"] = index
         return await _call(
-            cast(StoryStore, barrier),
+            story_store,
             "create_unit",
-            {"title": title, "parent_id": act_id},
+            args,
             _runtime(user_id, story_id, call_id),
         )
 
-    results = await asyncio.wait_for(
+    omitted = await asyncio.wait_for(
         asyncio.gather(
-            create("The Gate", "call-gate"), create("The Road", "call-road")
+            create("The Gate", "call-gate"),
+            create("The Road", "call-road"),
+            create("The Shore", "call-shore"),
         ),
         timeout=5,
     )
-    assert all(isinstance(result, str) for result in results)
+    assert all(isinstance(result, str) for result in omitted)
     document = document_from_stored(await story_store.load(user_id, story_id))
     act = next(unit for unit in document.units if unit.id == act_id)
-    titles = {unit.title for unit in document.units}
-    assert titles == {"Act One", "The Gate", "The Road"}
-    assert len(act.child_ids) == 2
-    assert document.unit_ids == [act_id]
+    assert act.child_ids == [_created_id(result) for result in omitted]
+
+    indexed = await asyncio.wait_for(
+        asyncio.gather(
+            create("After the gate", "call-after", 1),
+            create("Before the shore", "call-before", 3),
+            create("At the end", "call-end", 5),
+        ),
+        timeout=5,
+    )
+    assert all(isinstance(result, str) for result in indexed)
+    document = document_from_stored(await story_store.load(user_id, story_id))
+    act = next(unit for unit in document.units if unit.id == act_id)
+    by_title = {unit.id: unit.title for unit in document.units}
+    assert [by_title[unit_id] for unit_id in act.child_ids] == [
+        "The Gate",
+        "After the gate",
+        "The Road",
+        "Before the shore",
+        "The Shore",
+        "At the end",
+    ]
 
 
 @pytest.mark.asyncio
@@ -496,6 +528,37 @@ async def test_a_change_to_another_field_is_not_reapplied(
     document = document_from_stored(await story_store.load(user_id, story_id))
     assert [unit.title for unit in document.units] == ["Renamed"]
     assert document.units[0].child_ids == []
+
+
+@pytest.mark.asyncio
+async def test_a_child_inserted_during_the_create_stays_ahead_of_the_append(
+    story_store: SqlStoryStore, user_id: str
+) -> None:
+    story = await story_store.create(user_id)
+    story_id = story.story_id
+    act_id = _created_id(
+        await _call(
+            story_store,
+            "create_unit",
+            {"title": "Act One"},
+            _runtime(user_id, story_id, "call-act"),
+        )
+    )
+    wrapper = _AppendChildOnFirstLoad(story_store, act_id)
+    result = await _call(
+        cast(StoryStore, wrapper),
+        "create_unit",
+        {"title": "The Gate", "parent_id": act_id},
+        _runtime(user_id, story_id, "call-child"),
+    )
+    assert isinstance(result, str)
+    document = document_from_stored(await story_store.load(user_id, story_id))
+    by_id = {unit.id: unit for unit in document.units}
+    act = by_id[act_id]
+    assert [by_id[unit_id].title for unit_id in act.child_ids] == [
+        "Already there",
+        "The Gate",
+    ]
 
 
 def test_narrative_tools_are_the_reads_the_unit_writes_and_revert(

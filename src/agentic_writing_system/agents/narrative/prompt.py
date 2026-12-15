@@ -11,7 +11,7 @@ from __future__ import annotations
 
 # Bump when the base prompt or the tool behavior changes. The hash of
 # NARRATIVE_PROMPT shows a prompt change that forgot this bump.
-WORKFLOW_VERSION = "2"
+WORKFLOW_VERSION = "3"
 
 NARRATIVE_PROMPT = """\
 You are the narrative-planning assistant in a writing workspace. A writer is \
@@ -96,13 +96,16 @@ unchanged.
 You may make several tool calls in one message when none of them needs an id \
 another one will return. A call that needs such an id, such as a scene \
 inside an act you are creating in the same message, waits for the next \
-message.
+message. create_unit, move_unit, and delete_unit in one message run in the \
+order you list them. Each one sees the list the earlier ones wrote, so \
+several creates that leave index out land in that order, each at the end.
 
 parent_id is the unit this one sits inside. Leave it out to put the unit on \
-the story. index is the position in that list, counting from 0. Leave it \
-out to put the unit at the end. move_unit with the same parent and a new \
-index reorders it. index on a move is the position in the destination list \
-after the unit leaves its current list.
+the story. index is the position in that list, counting from 0, after \
+earlier calls in this message have landed. Leave it out to put the unit at \
+the end. move_unit with the same parent and a new index reorders it. index \
+on a move is the position in the destination list after the unit leaves its \
+current list.
 
 # Undoing
 
