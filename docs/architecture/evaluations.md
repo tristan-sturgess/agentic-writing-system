@@ -247,7 +247,7 @@ Prose, judged as a scene when the fixture names that target. The artifact is the
 
 The scene is not required to have a conventional beginning, middle, and end. The question is whether it does the job it was given.
 
-The prose rubric is version 4. The bible rubric and the arc rubric stay version 1. Version 3 keeps the three questions. It separates finding the problems from scoring them. Version 2 asked for the integer first and the reason after it, and told the judge that a 5 names no weakness. A judge that chose 5 then wrote a reason with no weakness in it, and the scores bunched at 4 and 5.
+The prose rubric is version 5. The bible rubric and the arc rubric stay version 1. Version 3 keeps the three questions. It separates finding the problems from scoring them. Version 2 asked for the integer first and the reason after it, and told the judge that a 5 names no weakness. A judge that chose 5 then wrote a reason with no weakness in it, and the scores bunched at 4 and 5.
 
 The judge reads the scene once per dimension. Each reading lists the issues on that dimension, and it does not give a score. An issue is a `quote` copied from the prose, empty when the issue is something missing, a `problem` that says what is wrong, and a `severity`:
 
@@ -259,6 +259,12 @@ The judge reads the scene once per dimension. Each reading lists the issues on t
 
 The prompt for each dimension says what a violation of that dimension looks like at each severity, and what is not a violation: tension the brief or the records left unresolved, a fact nobody specified, an unconventional shape, and a choice the brief allowed. Two issues with the same cause are one issue. A sentence that contradicts the previous sentence is a coherence issue. It is not unresolved tension.
 
+Three rules fix a severity on every dimension, because the readings described a major problem and labelled it minor:
+
+- An issue whose problem says a reader has to stop, pause, reread, or work out something is at least major.
+- A minor issue in a passage that carries a beat the brief names is major. The same slip elsewhere stays minor.
+- A continuity slip on an object or a person the scene's action centres on is major. A slip on an incidental prop is minor.
+
 The score is a rule on the issues. No model chooses it:
 
 | Score | Issues on that dimension |
@@ -269,7 +275,7 @@ The score is a rule on the issues. No model chooses it:
 | 2 | One critical issue. |
 | 1 | Two or more critical issues. |
 
-Minor issues can lower a score only from 5 to 4, because how many a reading lists depends on how much it says and on duplicates it did not merge. The worst severity does most of the work. A score whose issues are stored can be recomputed under a changed rule without calling the judge again, and that recompute is a new rubric version. Version 4 is version 3 with its examples made to agree with the severities: version 3 listed a repeated beat that changes what happened, and a duplicated required beat, as major, when a change to what happened is critical. A repeated beat that undoes or contradicts the first is critical. One a reader can reconcile is major. A step that reviews the issues before the rule, merging duplicates or changing a severity with a reason, is not part of version 4. It is added only when the stored issues show the readings duplicate or mislabel often enough to move the scores.
+Minor issues can lower a score only from 5 to 4, because how many a reading lists depends on how much it says and on duplicates it did not merge. The worst severity does most of the work. A score whose issues are stored can be recomputed under a changed rule without calling the judge again, and that recompute is a new rubric version. Version 4 is version 3 with its examples made to agree with the severities: version 3 listed a repeated beat that changes what happened, and a duplicated required beat, as major, when a change to what happened is critical. A repeated beat that undoes or contradicts the first is critical. One a reader can reconcile is major. Version 5 adds the three severity rules above. A step that reviews the issues before the rule, merging duplicates or changing a severity with a reason, is not part of version 5. It is added only when the stored issues show the readings duplicate or mislabel often enough to move the scores.
 
 Each category is one structured call, a tool-less agent from the shared builder, on the registry node `judge`. Its default role is `judgment`. The model-configuration doc is why that node has to be registered before a selector is shown. The runner calls it once per target the fixture names, and once per judge config the launch names. An unnamed launch uses the registry default for `judge`, one model. Naming a config does not change the saved selection. A fixture that names `bible` is judged as construction. A fixture that names `arc` is judged as arcs. A fixture that names `prose` is judged as prose. The prose category is the exception to one call: it is one structured call per dimension, the three at the same time, each with its own `workflow_run_id`, and each score cites only its own dimension's call. The first fixtures name `bible` only. A comparison of writer versions holds the resolved judge config fixed: the same `config_id`, the same model, and the same rubric version. Scores made by two judge models do not line up. Each model writes its own score rows. A median and the min–max range across those models, for one dimension of one run, are computed when the comparison is read. They are not stored. A range wider than 1 is a spread to read, not a result, and it is not a winner. The judge's own prompt is a workflow version, the same rule as the writer's. Its calls use their own `workflow_run_id`, are cited on the scores, and stay out of the writer run's usage.
 

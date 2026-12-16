@@ -164,7 +164,7 @@ def bible_scores(
 
 
 PROSE_RUBRIC_ID = "prose"
-PROSE_RUBRIC_VERSION = "4"
+PROSE_RUBRIC_VERSION = "5"
 
 ProseDimension = Literal["coherence", "prose_quality", "scene_effectiveness"]
 
@@ -201,6 +201,14 @@ still done.
 
 What each severity looks like on this dimension:
 {examples}
+
+Three rules fix a severity, whatever the dimension:
+- If the problem you write says a reader has to stop, pause, reread, or work \
+out something, the issue is at least major.
+- A minor issue in a passage that carries a beat the brief names is major. \
+The same slip elsewhere stays minor.
+- A continuity slip on an object or a person the scene's action centres on \
+is major. A slip on an incidental prop is minor.
 
 These are not issues: tension the brief or the records left unresolved, a \
 fact nobody specified, an unconventional shape, and a choice the brief \

@@ -223,15 +223,18 @@ def test_the_note_lists_the_worst_issue_first() -> None:
     assert "no issues" in issues_note([])
 
 
-def test_the_prose_rubric_is_version_four_and_reads_one_dimension() -> None:
+def test_the_prose_rubric_is_version_five_and_reads_one_dimension() -> None:
     assert BIBLE_RUBRIC_VERSION == "1"
-    assert PROSE_RUBRIC_VERSION == "4"
+    assert PROSE_RUBRIC_VERSION == "5"
     prompt = prose_reading_prompt("coherence")
     assert "The dimension is coherence:" in prompt
     assert "You do not give a score." in prompt
     assert "It is not unresolved tension." in prompt
     assert "prose_quality" not in prompt
     assert "a reveal that happens a second time" in prompt
+    assert "reread, or work out something, the issue is at least major" in prompt
+    assert "a beat the brief names is major" in prompt
+    assert "the scene's action centres on is major" in prompt
     assert "duplicated" not in prose_reading_prompt("scene_effectiveness")
 
 
@@ -299,7 +302,7 @@ async def test_each_prose_dimension_is_read_on_its_own_and_scored_by_the_rule(
     assert reloaded is not None
     by_dimension = {score.dimension: score for score in reloaded.scores}
     assert set(by_dimension) == {"coherence", "prose_quality", "scene_effectiveness"}
-    assert {score.rubric_version for score in reloaded.scores} == {"4"}
+    assert {score.rubric_version for score in reloaded.scores} == {"5"}
     assert by_dimension["prose_quality"].value == 5
     assert by_dimension["prose_quality"].issues == []
     assert by_dimension["coherence"].value == 5
