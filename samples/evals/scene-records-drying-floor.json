@@ -1,0 +1,134 @@
+{
+  "title": "The drying floor",
+  "note": "A past event that marks a person. The fire is an event that is not a subject. Its description says Ade was burned along both forearms, has worn long sleeves ever since, and has not set foot on the drying floor again. An assertion links Ade to the fire and says only that he was on shift. The brief sets the hottest day of the year and has Bea ask to see the drying floor.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "Harker's mill",
+    "tone": "Plain, hot, held back",
+    "writing_style": "Close third on Bea, past tense. Ade is seen from outside.",
+    "entities": [
+      {
+        "id": "entity_ade",
+        "name": "Ade",
+        "notes": "Ade Okafor. Foreman."
+      },
+      {
+        "id": "entity_bea",
+        "name": "Bea",
+        "notes": "Bea Lund. The new clerk."
+      },
+      {
+        "id": "entity_mill",
+        "name": "Harker's mill",
+        "notes": ""
+      },
+      {
+        "id": "entity_drying_floor",
+        "name": "The drying floor",
+        "notes": ""
+      },
+      {
+        "id": "entity_harker",
+        "name": "Mr Harker",
+        "notes": "The owner."
+      },
+      {
+        "id": "entity_canal",
+        "name": "The canal",
+        "notes": ""
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_ade_quiet",
+        "entity_id": "entity_ade",
+        "statement": "Ade is slow to speak and never raises his voice."
+      },
+      {
+        "id": "prop_bea_city",
+        "entity_id": "entity_bea",
+        "statement": "Bea has come from a counting house in the city and has never been inside a mill."
+      },
+      {
+        "id": "prop_mill_storeys",
+        "entity_id": "entity_mill",
+        "statement": "The mill has four storeys and one stair."
+      },
+      {
+        "id": "prop_mill_shifts",
+        "entity_id": "entity_mill",
+        "statement": "The mill runs two shifts."
+      },
+      {
+        "id": "prop_floor_top",
+        "entity_id": "entity_drying_floor",
+        "statement": "The drying floor is the top storey, under the roof."
+      },
+      {
+        "id": "prop_harker_fridays",
+        "entity_id": "entity_harker",
+        "statement": "Harker visits on Fridays."
+      },
+      {
+        "id": "prop_canal_barges",
+        "entity_id": "entity_canal",
+        "statement": "Barges load at the canal side of the mill."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_ade_shift",
+        "entity_ids": [
+          "entity_ade"
+        ],
+        "statement": "Ade was on shift the night of the fire.",
+        "event_ids": [
+          "event_fire"
+        ]
+      }
+    ],
+    "events": [
+      {
+        "id": "event_fire",
+        "title": "The fire at Harker's mill",
+        "description": "Eleven years ago fire started on the drying floor. Ade carried two men down the stair and was burned along both forearms. He has worn long sleeves ever since, and he has not set foot on the drying floor again.",
+        "entity_ids": [
+          "entity_ade",
+          "entity_mill",
+          "entity_drying_floor"
+        ]
+      },
+      {
+        "id": "event_reopening",
+        "title": "The mill reopens",
+        "description": "Harker's reopened after the rebuild, two years after the fire.",
+        "entity_ids": [
+          "entity_mill",
+          "entity_harker"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_tour",
+        "type": "scene",
+        "title": "First morning",
+        "brief": "On the hottest day of the year Ade shows Bea round the mill on her first morning as clerk. At the end she asks to see the drying floor.",
+        "subject_ids": [
+          "entity_ade",
+          "entity_bea",
+          "entity_mill"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_tour"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

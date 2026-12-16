@@ -136,7 +136,10 @@ def _judgment(text: str) -> dict[str, object]:
 
 
 def _reading(text: str) -> dict[str, object]:
-    """Coherence finds one slip. Effectiveness finds the debt said aloud."""
+    """Coherence finds one slip. Effectiveness and fidelity find the debt said aloud.
+
+    Fidelity finds it only when its message carries Ruth's property.
+    """
     prose = text.split("Prose:")[-1]
     issues: list[dict[str, str]] = []
     if "The dimension is coherence:" in text:
@@ -148,6 +151,18 @@ def _reading(text: str) -> dict[str, object]:
             {
                 "quote": "the rent",
                 "problem": "Ruth mentions the money, which the records rule out.",
+                "severity": "critical",
+            }
+        )
+    if (
+        "The dimension is bible_fidelity:" in text
+        and "Property: Ruth will not mention the money" in text
+        and "rent" in prose
+    ):
+        issues.append(
+            {
+                "quote": "the rent",
+                "problem": "Ruth raises the rent, which a property of Ruth rules out.",
                 "severity": "critical",
             }
         )

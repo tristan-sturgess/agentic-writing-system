@@ -1,7 +1,7 @@
 [
   {
-    "title": "Writing scenes",
-    "note": "The scene-prose fixtures: clean scenes, style and genre, and faults in the bible or the brief. eval load restores this membership.",
+    "title": "Scenes: facts on the notes",
+    "note": "Scene-prose fixtures whose facts are on the subjects' notes, which the scene run is given: clean scenes, style and genre, and faults in the bible or the brief. eval load restores this membership.",
     "fixture_ids": [
       "scene-unopened-letter",
       "scene-locked-gate",
@@ -20,35 +20,19 @@
     ]
   },
   {
-    "title": "Clean scenes",
-    "note": "Scenes with a consistent bible: an interior, an action, an atmosphere, a long brief, and a sparse brief. eval load restores this membership.",
+    "title": "Scenes: facts in the records",
+    "note": "Scene-prose fixtures shaped like an arc planner's bible: thin notes, the facts in properties, assertions, past events, and the framing, and records the scene does not need. Three are twins of fixtures in the notes set. eval load restores this membership.",
     "fixture_ids": [
-      "scene-unopened-letter",
-      "scene-locked-gate",
-      "scene-station-kitchen",
-      "scene-long-contract",
-      "scene-dinner"
-    ]
-  },
-  {
-    "title": "Style and genre",
-    "note": "One register each, on a bible that agrees with itself. eval load restores this membership.",
-    "fixture_ids": [
-      "scene-envelope",
-      "scene-refusal",
-      "scene-wrong-clock",
-      "scene-silent-room",
-      "scene-fence"
-    ]
-  },
-  {
-    "title": "Faults in the bible or the brief",
-    "note": "One fault each: two claims that contradict, a brief that contradicts the bible, a brief that contradicts itself, and a secret kept from one person at the table. eval load restores this membership.",
-    "fixture_ids": [
-      "scene-two-lives",
-      "scene-last-boat",
-      "scene-the-name",
-      "scene-three-at-table"
+      "scene-records-dinner",
+      "scene-records-envelope",
+      "scene-records-unopened-letter",
+      "scene-records-crossing",
+      "scene-records-lease",
+      "scene-records-lift",
+      "scene-records-ashes",
+      "scene-records-drying-floor",
+      "scene-records-chapel",
+      "scene-records-seven"
     ]
   }
 ]

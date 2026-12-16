@@ -1,0 +1,111 @@
+{
+  "title": "Morning service",
+  "note": "Details of a place and a person, and one fact on an entity that is not a subject. Properties of the chapel: the bell is cracked and rings flat, and the floor slopes so anything dropped rolls to the door. A property of Mrs Hale: she is deaf in her left ear. A property of Marion, who is not a subject: since she died the vase by the door has stood empty, and Pryce will not let anyone fill it. The brief has Mrs Hale bring flowers for that vase and drop a coin.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "Bethel",
+    "tone": "Quiet, a little comic",
+    "writing_style": "Close third on Pryce, past tense.",
+    "entities": [
+      {
+        "id": "entity_pryce",
+        "name": "Pryce",
+        "notes": "The verger."
+      },
+      {
+        "id": "entity_hale",
+        "name": "Mrs Hale",
+        "notes": ""
+      },
+      {
+        "id": "entity_chapel",
+        "name": "Bethel chapel",
+        "notes": ""
+      },
+      {
+        "id": "entity_marion",
+        "name": "Marion",
+        "notes": "Marion Pryce, the verger's late wife."
+      },
+      {
+        "id": "entity_lloyd",
+        "name": "The Reverend Lloyd",
+        "notes": ""
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_bell_cracked",
+        "entity_id": "entity_chapel",
+        "statement": "The chapel bell is cracked and rings flat."
+      },
+      {
+        "id": "prop_floor_slopes",
+        "entity_id": "entity_chapel",
+        "statement": "The chapel floor slopes toward the door, so anything dropped rolls down the aisle."
+      },
+      {
+        "id": "prop_chapel_pews",
+        "entity_id": "entity_chapel",
+        "statement": "The chapel has twelve pews."
+      },
+      {
+        "id": "prop_hale_deaf",
+        "entity_id": "entity_hale",
+        "statement": "Mrs Hale is deaf in her left ear and turns her head to listen."
+      },
+      {
+        "id": "prop_hale_hens",
+        "entity_id": "entity_hale",
+        "statement": "Mrs Hale keeps hens."
+      },
+      {
+        "id": "prop_marion_vase",
+        "entity_id": "entity_marion",
+        "statement": "Marion filled the vase by the chapel door every Sunday. Since she died it has stood empty, and Pryce will not let anyone else fill it."
+      },
+      {
+        "id": "prop_pryce_clock",
+        "entity_id": "entity_pryce",
+        "statement": "Pryce winds the chapel clock on Mondays."
+      },
+      {
+        "id": "prop_lloyd_monthly",
+        "entity_id": "entity_lloyd",
+        "statement": "Lloyd preaches at three chapels and comes to Bethel once a month."
+      }
+    ],
+    "events": [
+      {
+        "id": "event_marion_dies",
+        "title": "Marion dies",
+        "description": "Marion Pryce died in the spring.",
+        "entity_ids": [
+          "entity_marion"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_service",
+        "type": "scene",
+        "title": "Morning service",
+        "brief": "Pryce rings the bell for the morning service. Only Mrs Hale comes. She has brought flowers for the vase by the door. Her collection coin falls from her glove.",
+        "subject_ids": [
+          "entity_pryce",
+          "entity_hale",
+          "entity_chapel"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_service"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

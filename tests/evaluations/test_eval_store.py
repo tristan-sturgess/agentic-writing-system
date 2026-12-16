@@ -20,6 +20,8 @@ from agentic_writing_system.evaluations.suite import load_suite, load_suite_set_
 from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 from agentic_writing_system.story_bible.records import StoryDocument
 
+NOTES_SET = "Scenes: facts on the notes"
+
 
 def _draft(title: str = "Named") -> FixtureDraft:
     return FixtureDraft(
@@ -88,6 +90,16 @@ async def test_the_suite_loads_the_fixture_files(
         "scene-last-boat",
         "scene-locked-gate",
         "scene-long-contract",
+        "scene-records-ashes",
+        "scene-records-chapel",
+        "scene-records-crossing",
+        "scene-records-dinner",
+        "scene-records-drying-floor",
+        "scene-records-envelope",
+        "scene-records-lease",
+        "scene-records-lift",
+        "scene-records-seven",
+        "scene-records-unopened-letter",
         "scene-refusal",
         "scene-silent-room",
         "scene-station-kitchen",
@@ -126,24 +138,20 @@ async def test_loading_again_restores_a_suite_set_without_a_second_copy(
     await load_suite(store, user_id)
     first = {item.title: item.set_id for item in await store.list_sets(user_id)}
     clean = next(
-        item for item in await store.list_sets(user_id) if item.title == "Clean scenes"
+        item for item in await store.list_sets(user_id) if item.title == NOTES_SET
     )
     await store.add_member(user_id, clean.set_id, "named-cast")
     await store.rename_set(user_id, clean.set_id, clean.title, "edited")
     await load_suite(store, user_id)
     again = await store.list_sets(user_id)
     assert {item.title: item.set_id for item in again} == first
-    restored = next(item for item in again if item.title == "Clean scenes")
+    restored = next(item for item in again if item.title == NOTES_SET)
     assert restored.note == next(
-        spec.note for spec in load_suite_set_files() if spec.title == "Clean scenes"
+        spec.note for spec in load_suite_set_files() if spec.title == NOTES_SET
     )
-    assert [member.fixture_id for member in restored.members] == [
-        "scene-unopened-letter",
-        "scene-locked-gate",
-        "scene-station-kitchen",
-        "scene-long-contract",
-        "scene-dinner",
-    ]
+    assert [member.fixture_id for member in restored.members] == next(
+        spec.fixture_ids for spec in load_suite_set_files() if spec.title == NOTES_SET
+    )
     kept = await store.create_set(user_id, "Morning notes", "mine")
     await load_suite(store, user_id)
     titles = {item.title: item for item in await store.list_sets(user_id)}

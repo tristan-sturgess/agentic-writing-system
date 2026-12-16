@@ -1,0 +1,137 @@
+{
+  "title": "The lease",
+  "note": "Physical traits, all properties of a subject. The brief guarantees the stairs, the reading, and the signature. Ines is left-handed, climbs with a stick one step at a time, and reads only with the glasses on a cord round her neck. The office has no lift.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "Carver Street",
+    "tone": "Dry, patient",
+    "writing_style": "Third person, past tense. Plain, with the small physical facts of what Ines does.",
+    "entities": [
+      {
+        "id": "entity_ines",
+        "name": "Ines",
+        "notes": "Ines Varga. Retired."
+      },
+      {
+        "id": "entity_doyle",
+        "name": "Doyle",
+        "notes": "Letting agent."
+      },
+      {
+        "id": "entity_office",
+        "name": "Doyle & Finch",
+        "notes": ""
+      },
+      {
+        "id": "entity_flat",
+        "name": "Flat 3, Carver Street",
+        "notes": ""
+      },
+      {
+        "id": "entity_finch",
+        "name": "Mrs Finch",
+        "notes": "Doyle's partner."
+      },
+      {
+        "id": "entity_pim",
+        "name": "Pim",
+        "notes": "Ines's cat."
+      },
+      {
+        "id": "entity_ilona",
+        "name": "Ilona",
+        "notes": "Ines's sister."
+      },
+      {
+        "id": "entity_market",
+        "name": "The market",
+        "notes": ""
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_ines_left",
+        "entity_id": "entity_ines",
+        "statement": "Ines is left-handed."
+      },
+      {
+        "id": "prop_ines_stick",
+        "entity_id": "entity_ines",
+        "statement": "Since her fall, Ines walks with a stick and takes stairs one at a time."
+      },
+      {
+        "id": "prop_ines_glasses",
+        "entity_id": "entity_ines",
+        "statement": "Ines can read only with her glasses, which hang on a cord round her neck."
+      },
+      {
+        "id": "prop_office_stairs",
+        "entity_id": "entity_office",
+        "statement": "The office is on the second floor, and there is no lift."
+      },
+      {
+        "id": "prop_doyle_pen",
+        "entity_id": "entity_doyle",
+        "statement": "Doyle talks fast and holds out a pen before anyone asks for one."
+      },
+      {
+        "id": "prop_flat_window",
+        "entity_id": "entity_flat",
+        "statement": "Flat 3 has one south window."
+      },
+      {
+        "id": "prop_finch_away",
+        "entity_id": "entity_finch",
+        "statement": "Mrs Finch is on holiday this week."
+      },
+      {
+        "id": "prop_pim_old",
+        "entity_id": "entity_pim",
+        "statement": "Pim is thirteen."
+      },
+      {
+        "id": "prop_ilona_szeged",
+        "entity_id": "entity_ilona",
+        "statement": "Ilona lives in Szeged and phones on Sundays."
+      },
+      {
+        "id": "prop_market_near",
+        "entity_id": "entity_market",
+        "statement": "The market is two streets from Carver Street."
+      }
+    ],
+    "events": [
+      {
+        "id": "event_fall",
+        "title": "Ines falls",
+        "description": "Ines fell on the ice outside the market last winter and broke her hip.",
+        "entity_ids": [
+          "entity_ines",
+          "entity_market"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_lease",
+        "type": "scene",
+        "title": "The lease",
+        "brief": "Ines climbs the stairs to the letting agent's office, reads the lease for the flat on Carver Street, and signs it. Doyle hands her the keys.",
+        "subject_ids": [
+          "entity_ines",
+          "entity_doyle",
+          "entity_office"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_lease"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}
