@@ -5014,6 +5014,33 @@ export interface components {
              * @default
              */
             judge_model: string;
+            /**
+             * Issues
+             * @description The issues the judge listed, when the rubric scores from issues. Empty otherwise, and for a human score.
+             */
+            issues?: components["schemas"]["ScoreIssue"][];
+        };
+        /**
+         * ScoreIssue
+         * @description One problem a judge reading found on one dimension.
+         */
+        ScoreIssue: {
+            /**
+             * Quote
+             * @description A passage copied exactly from the prose. Empty when the issue is something missing.
+             */
+            quote: string;
+            /**
+             * Problem
+             * @description What is wrong, on this dimension.
+             */
+            problem: string;
+            /**
+             * Severity
+             * @description minor, major, or critical, as the rubric defines them.
+             * @enum {string}
+             */
+            severity: "minor" | "major" | "critical";
         };
         /**
          * SetMember

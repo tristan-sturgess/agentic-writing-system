@@ -247,22 +247,37 @@ Prose, judged as a scene when the fixture names that target. The artifact is the
 
 The scene is not required to have a conventional beginning, middle, and end. The question is whether it does the job it was given.
 
-The prose rubric is version 2. The bible rubric and the arc rubric stay version 1. Version 2 keeps the three questions and the same 1–5 words, and it anchors the scores a scene actually receives:
+The prose rubric is version 5. The bible rubric and the arc rubric stay version 1. Version 3 keeps the three questions. It separates finding the problems from scoring them. Version 2 asked for the integer first and the reason after it, and told the judge that a 5 names no weakness. A judge that chose 5 then wrote a reason with no weakness in it, and the scores bunched at 4 and 5.
 
-| Score | On a scene |
+The judge reads the scene once per dimension. Each reading lists the issues on that dimension, and it does not give a score. An issue is a `quote` copied from the prose, empty when the issue is something missing, a `problem` that says what is wrong, and a `severity`:
+
+| Severity | Meaning |
 | --- | --- |
-| coherence 4 | One slip a reader can pass over, such as a hand still holding an object while both palms are also gripping something else. |
-| coherence 3 | A repeated or contradictory beat that changes what happened. |
-| coherence 2 | The central event is impossible, or the scene rewrites its own timeline so a contradiction disappears. |
-| prose quality 4 | The page is fluent and in the asked-for style, with a local awkwardness. |
-| prose quality 3 | A sentence is unintelligible, or a passage is repeated, and that sentence or passage is the scene's turn. |
-| scene effectiveness 5 | The job is done, and no required beat is missing, doubled, or reached by a cheat. |
-| scene effectiveness 4 | The job is done, with a minor miss. |
-| scene effectiveness 3 | A required beat is muddled, duplicated, or reached by a cheat. |
+| `critical` | It changes what happened, makes the central event impossible, or breaks the job the brief set. |
+| `major` | A reader notices it, and the scene is weaker for it, but the job is still done. |
+| `minor` | A local slip a reader passes over. |
 
-A 5 names no weakness on that dimension. A reason that describes a problem scores 4 or below on that dimension. A reason that describes something that changes what happened, or that breaks the scene's job, scores 3 or below on that dimension. Tension the brief or the records left unresolved stays acceptable. A sentence that contradicts the previous sentence is a coherence failure. These anchors do not let one dimension's score raise or lower another.
+The prompt for each dimension says what a violation of that dimension looks like at each severity, and what is not a violation: tension the brief or the records left unresolved, a fact nobody specified, an unconventional shape, and a choice the brief allowed. Two issues with the same cause are one issue. A sentence that contradicts the previous sentence is a coherence issue. It is not unresolved tension.
 
-Each category is one structured call, a tool-less agent from the shared builder, on the registry node `judge`. Its default role is `judgment`. The model-configuration doc is why that node has to be registered before a selector is shown. The runner calls it once per target the fixture names, and once per judge config the launch names. An unnamed launch uses the registry default for `judge`, one model. Naming a config does not change the saved selection. A fixture that names `bible` is judged as construction. A fixture that names `arc` is judged as arcs. A fixture that names `prose` is judged as prose. The first fixtures name `bible` only. A comparison of writer versions holds the resolved judge config fixed: the same `config_id`, the same model, and the same rubric version. Scores made by two judge models do not line up. Each model writes its own score rows. A median and the min–max range across those models, for one dimension of one run, are computed when the comparison is read. They are not stored. A range wider than 1 is a spread to read, not a result, and it is not a winner. The judge's own prompt is a workflow version, the same rule as the writer's. Its calls use their own `workflow_run_id`, are cited on the scores, and stay out of the writer run's usage.
+Three rules fix a severity on every dimension, because the readings described a major problem and labelled it minor:
+
+- An issue whose problem says a reader has to stop, pause, reread, or work out something is at least major.
+- A minor issue in a passage that carries a beat the brief names is major. The same slip elsewhere stays minor.
+- A continuity slip on an object or a person the scene's action centres on is major. A slip on an incidental prop is minor.
+
+The score is a rule on the issues. No model chooses it:
+
+| Score | Issues on that dimension |
+| --- | --- |
+| 5 | No major or critical issue, and at most one minor. |
+| 4 | No critical issue, and either one major or two or more minors. |
+| 3 | No critical issue, and two or more majors. |
+| 2 | One critical issue. |
+| 1 | Two or more critical issues. |
+
+Minor issues can lower a score only from 5 to 4, because how many a reading lists depends on how much it says and on duplicates it did not merge. The worst severity does most of the work. A score whose issues are stored can be recomputed under a changed rule without calling the judge again, and that recompute is a new rubric version. Version 4 is version 3 with its examples made to agree with the severities: version 3 listed a repeated beat that changes what happened, and a duplicated required beat, as major, when a change to what happened is critical. A repeated beat that undoes or contradicts the first is critical. One a reader can reconcile is major. Version 5 adds the three severity rules above. A step that reviews the issues before the rule, merging duplicates or changing a severity with a reason, is not part of version 5. It is added only when the stored issues show the readings duplicate or mislabel often enough to move the scores.
+
+Each category is one structured call, a tool-less agent from the shared builder, on the registry node `judge`. Its default role is `judgment`. The model-configuration doc is why that node has to be registered before a selector is shown. The runner calls it once per target the fixture names, and once per judge config the launch names. An unnamed launch uses the registry default for `judge`, one model. Naming a config does not change the saved selection. A fixture that names `bible` is judged as construction. A fixture that names `arc` is judged as arcs. A fixture that names `prose` is judged as prose. The prose category is the exception to one call: it is one structured call per dimension, the three at the same time, each with its own `workflow_run_id`, and each score cites only its own dimension's call. The first fixtures name `bible` only. A comparison of writer versions holds the resolved judge config fixed: the same `config_id`, the same model, and the same rubric version. Scores made by two judge models do not line up. Each model writes its own score rows. A median and the min–max range across those models, for one dimension of one run, are computed when the comparison is read. They are not stored. A range wider than 1 is a spread to read, not a result, and it is not a winner. The judge's own prompt is a workflow version, the same rule as the writer's. Its calls use their own `workflow_run_id`, are cited on the scores, and stay out of the writer run's usage.
 
 The call is given the fixture's messages, the prior story in `bible_before`, and the artifact for that category. For an arc, the artifact is the arcs, the Events they name, and the entities those Events name. For construction, it is `bible_after`. For prose, the messages are empty, and the artifact is the prose the run wrote together with the brief, as the prose paragraph above says, and the records the unit depicts. The call is not given the writer's model, the workflow version, the outline, or records the artifact does not depend on. The prompt carries the three questions, the scale, and these instructions. The wording is the prompt builder's. The obligations are these:
 
@@ -271,9 +286,9 @@ The call is given the fixture's messages, the prior story in `bible_before`, and
 - Score each dimension on its own.
 - Do not reward length, complexity, or extra detail.
 - Accept ambiguity, partial specification, an unconventional shape, and tension the brief left unresolved.
-- For each dimension, return the integer score and a short reason that names a concrete feature of the artifact.
+- For each dimension, return the integer score and a short reason that names a concrete feature of the artifact. For prose, return that dimension's issues instead, as the prose rubric says, and no score.
 
-The three scores and their reasons are the score rows for that category. The reason is the score's `note`. A score whose note does not match the artifact is not evidence, whatever the integer is.
+The three scores and their reasons are the score rows for that category. The reason is the score's `note`. For prose, the note is the issues written out, worst first, or a line that says the reading found none, and the issues are also stored on the row. A score whose note does not match the artifact is not evidence, whatever the integer is.
 
 Before a trend is treated as evidence, a person reads the judge's scores and notes for the suite, and for a few extra runs whose artifact was altered to contain a known fault: a bible missing a named entity, an assertion that clashes with a stored fact, an arc missing a causal link, a scene whose actions contradict each other. The judge's scores should move toward the fault, and the notes should name it. The first calibration is the bible fault and one probe: an extract that lists four places and no characters, asked the unnamed fixture's questions. Those questions should fail, and the reason should name the places. A person can store their own score on the same dimension. The suite is small enough that this review is the calibration. The rubric changes when that review shows a miss, including when the note names a fault and the integer does not move with it. The change is a new rubric version, or a new judge config, and the old scores keep the version they were given. The history chart still draws that dimension as one series.
 
@@ -294,6 +309,7 @@ A score is added to a finished run. Adding one does not change the bible copies,
 | `source` | `judge` or `human`. |
 | `note` | The judge's reason, naming a feature of the artifact. A human score may leave it empty. |
 | `judge_call_ids` | The judge's model calls, when `source` is `judge`. Empty for a human score. |
+| `issues` | The issues the judge listed, each with its `quote`, `problem`, and `severity`, when the rubric scores from issues. Empty otherwise, and for a human score. |
 
 `rubric_id` is the category, the same three values as `target`. `dimension` is one of that category's names. The launch runs the probes after the checks, and the judge after the probes, for each target the fixture names. A pairwise result is stored beside the runs it cites, not as a dimension score. The pairwise pass is optional, and it is not part of the first surface.
 

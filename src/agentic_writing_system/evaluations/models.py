@@ -20,6 +20,7 @@ RunStatus = Literal["running", "success", "error", "cancelled"]
 BatchStatus = Literal["running", "finished", "cancelled"]
 CheckStatus = Literal["pass", "fail"]
 ScoreSource = Literal["judge", "human"]
+IssueSeverity = Literal["minor", "major", "critical"]
 
 
 class Expectation(BaseModel):
@@ -273,6 +274,23 @@ class ProbeResult(BaseModel):
     )
 
 
+class ScoreIssue(BaseModel):
+    """One problem a judge reading found on one dimension."""
+
+    model_config = _FORBID
+
+    quote: str = Field(
+        description=(
+            "A passage copied exactly from the prose. Empty when the issue is "
+            "something missing."
+        )
+    )
+    problem: str = Field(description="What is wrong, on this dimension.")
+    severity: IssueSeverity = Field(
+        description="minor, major, or critical, as the rubric defines them."
+    )
+
+
 class Score(BaseModel):
     """One dimension of one judge, or a person's score on that dimension."""
 
@@ -308,6 +326,13 @@ class Score(BaseModel):
     judge_model: str = Field(
         default="",
         description="The model that wrote the score. Empty for a human score.",
+    )
+    issues: list[ScoreIssue] = Field(
+        default_factory=list,
+        description=(
+            "The issues the judge listed, when the rubric scores from issues. "
+            "Empty otherwise, and for a human score."
+        ),
     )
 
 
