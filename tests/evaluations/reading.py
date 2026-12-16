@@ -1,4 +1,4 @@
-"""A chat model that scores a bible and answers a probe from the prompt it sees.
+"""A chat model that judges a bible or a scene and answers a probe from its prompt.
 
 It is not a provider. It reads the user message the runner built, so a test
 can check that the fault is in that message and that the stored score follows it.
@@ -61,6 +61,8 @@ class ReadingModel(BaseChatModel):
     def _answer(self, messages: list[BaseMessage], kwargs: dict[str, Any]) -> AIMessage:
         names = _tool_names(kwargs.get("tools"))
         text = _text(messages)
+        if "ProseReading" in names:
+            return _tool("ProseReading", _reading(text))
         if "BibleJudgment" in names:
             return _tool("BibleJudgment", _judgment(text))
         if "ProbeAnswers" in names:
@@ -131,6 +133,25 @@ def _judgment(text: str) -> dict[str, object]:
             },
         ]
     }
+
+
+def _reading(text: str) -> dict[str, object]:
+    """Coherence finds one slip. Effectiveness finds the debt said aloud."""
+    prose = text.split("Prose:")[-1]
+    issues: list[dict[str, str]] = []
+    if "The dimension is coherence:" in text:
+        issues.append(
+            {"quote": "", "problem": "The bread is cut twice.", "severity": "minor"}
+        )
+    if "The dimension is scene_effectiveness:" in text and "rent" in prose:
+        issues.append(
+            {
+                "quote": "the rent",
+                "problem": "Ruth mentions the money, which the records rule out.",
+                "severity": "critical",
+            }
+        )
+    return {"issues": issues}
 
 
 def _probe(text: str) -> dict[str, object]:

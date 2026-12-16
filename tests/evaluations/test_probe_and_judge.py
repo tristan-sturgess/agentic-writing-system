@@ -10,19 +10,25 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.evaluations.reading import ReadingModel
 
 from agentic_writing_system.agents.binding import ModelBindings
+from agentic_writing_system.agents.scene.run import SceneResult
 from agentic_writing_system.evaluations.comparison import compare, spreads
 from agentic_writing_system.evaluations.judge import (
     BIBLE_RUBRIC_VERSION,
-    PROSE_JUDGE_PROMPT,
     PROSE_RUBRIC_VERSION,
+    issues_note,
+    prose_reading_prompt,
+    score_from_issues,
 )
 from agentic_writing_system.evaluations.models import (
     FixtureDraft,
+    IssueSeverity,
     ProbeQuestion,
     Score,
+    ScoreIssue,
 )
 from agentic_writing_system.evaluations.report import format_comparison
 from agentic_writing_system.evaluations.runner import Runner
+from agentic_writing_system.evaluations.suite import load_suite
 from agentic_writing_system.model_configuration.configs import ModelConfig
 from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.config_store import ConfigStore
@@ -31,7 +37,13 @@ from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_conversation_store import SqlConversationStore
 from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 from agentic_writing_system.stores.sql_story_store import SqlStoryStore
+from agentic_writing_system.stores.story_store import CommitSource
 from agentic_writing_system.stores.turn_store import Turn
+from agentic_writing_system.stores.users import EVAL_USER_ID
+from agentic_writing_system.story_bible.commit import commit
+from agentic_writing_system.story_bible.records import NarrativeUnitPatch
+from agentic_writing_system.story_bible.rules import Refusal
+from agentic_writing_system.story_bible.writes import UpdateUnit
 
 
 def _turn(story_id: str = "s") -> Turn:
@@ -170,9 +182,132 @@ def test_a_range_wider_than_one_is_marked() -> None:
     assert found[0].spread is True
 
 
-def test_the_prose_rubric_anchors_the_scale_at_version_two() -> None:
+def _issues(*severities: IssueSeverity) -> list[ScoreIssue]:
+    return [
+        ScoreIssue(quote=f"q{index}", problem=f"p{index}", severity=severity)
+        for index, severity in enumerate(severities)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("severities", "expected"),
+    [
+        ((), 5),
+        (("minor",), 5),
+        (("minor", "minor"), 4),
+        (("minor",) * 6, 4),
+        (("major",), 4),
+        (("major", "minor", "minor"), 4),
+        (("major", "major"), 3),
+        (("major",) * 5, 3),
+        (("critical",), 2),
+        (("critical", "major", "major"), 2),
+        (("critical", "critical"), 1),
+    ],
+)
+def test_the_prose_score_is_the_rule_on_the_issues(
+    severities: tuple[IssueSeverity, ...], expected: int
+) -> None:
+    assert score_from_issues(_issues(*severities)) == expected
+
+
+def test_the_note_lists_the_worst_issue_first() -> None:
+    note = issues_note(
+        [
+            ScoreIssue(quote="", problem="A slip.", severity="minor"),
+            ScoreIssue(quote="Owen said", problem="He names it.", severity="critical"),
+        ]
+    )
+    assert note.startswith('critical: He names it. ("Owen said")')
+    assert note.endswith("minor: A slip.")
+    assert "no issues" in issues_note([])
+
+
+def test_the_prose_rubric_is_version_four_and_reads_one_dimension() -> None:
     assert BIBLE_RUBRIC_VERSION == "1"
-    assert PROSE_RUBRIC_VERSION == "2"
-    assert "A 5 names no weakness on that dimension." in PROSE_JUDGE_PROMPT
-    assert "coherence 3: a repeated or contradictory beat" in PROSE_JUDGE_PROMPT
-    assert "It is not unresolved tension." in PROSE_JUDGE_PROMPT
+    assert PROSE_RUBRIC_VERSION == "4"
+    prompt = prose_reading_prompt("coherence")
+    assert "The dimension is coherence:" in prompt
+    assert "You do not give a score." in prompt
+    assert "It is not unresolved tension." in prompt
+    assert "prose_quality" not in prompt
+    assert "a reveal that happens a second time" in prompt
+    assert "duplicated" not in prose_reading_prompt("scene_effectiveness")
+
+
+@pytest.mark.asyncio
+async def test_each_prose_dimension_is_read_on_its_own_and_scored_by_the_rule(
+    engine: AsyncEngine,
+    user_id: str,
+    config_store: ConfigStore,
+    secrets_store: SecretsStore,
+    call_log_store: SqlCallLogStore,
+) -> None:
+    await secrets_store.set(user_id, "sk-test-not-a-real-key")
+    evals = SqlEvalStore(engine)
+    stories = SqlStoryStore(engine)
+    stored = await load_suite(evals, user_id)
+    fixture = next(item for item in stored if item.fixture_id == "scene-dinner")
+    prose = "Ruth set the bowls down. She thought of the rent, and said it."
+
+    async def write(**kwargs: object) -> SceneResult:
+        story_id = str(kwargs["story_id"])
+        loaded = await stories.load(EVAL_USER_ID, story_id)
+        row = next(r for r in loaded.records if r.record_id == "unit_dinner")
+        outcome = await commit(
+            stories,
+            EVAL_USER_ID,
+            story_id,
+            [
+                UpdateUnit(
+                    id="unit_dinner",
+                    revision=row.revision,
+                    fields=NarrativeUnitPatch(prose=prose),
+                )
+            ],
+            CommitSource(source="eval", run_id=str(kwargs["workflow_run_id"])),
+        )
+        assert not isinstance(outcome, Refusal)
+        return SceneResult(status="finished", prose=prose)
+
+    def factory(config: ModelConfig, key: str) -> BaseChatModel:
+        del config, key
+        return ReadingModel()
+
+    bindings = ModelBindings(
+        config_store,
+        secrets_store,
+        call_log_store,
+        "test-instance",
+        chat_model_factory=factory,
+        retry_initial_delay=0.0,
+    )
+    runner = Runner(
+        store=evals,
+        stories=stories,
+        conversations=SqlConversationStore(engine),
+        call_log=call_log_store,
+        bindings=bindings,
+        send=write,  # type: ignore[arg-type]
+        scene_run=write,
+        instance_id="test-instance",
+        user_id=user_id,
+    )
+    run = await runner.run(fixture)
+    assert run.judge_error == ""
+    reloaded = await evals.get_run(user_id, run.eval_id)
+    assert reloaded is not None
+    by_dimension = {score.dimension: score for score in reloaded.scores}
+    assert set(by_dimension) == {"coherence", "prose_quality", "scene_effectiveness"}
+    assert {score.rubric_version for score in reloaded.scores} == {"4"}
+    assert by_dimension["prose_quality"].value == 5
+    assert by_dimension["prose_quality"].issues == []
+    assert by_dimension["coherence"].value == 5
+    assert by_dimension["coherence"].note == "minor: The bread is cut twice."
+    effectiveness = by_dimension["scene_effectiveness"]
+    assert effectiveness.value == 2
+    assert effectiveness.issues[0].severity == "critical"
+    assert effectiveness.issues[0].quote == "the rent"
+    call_ids = [score.judge_call_ids for score in reloaded.scores]
+    assert all(len(ids) == 1 for ids in call_ids)
+    assert len({ids[0] for ids in call_ids}) == 3

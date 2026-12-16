@@ -1,8 +1,10 @@
-"""The judge. One structured call, three scores, no aggregate.
+"""The judge. Three scores, no aggregate.
 
 The node is ``judge``. A fixture that names ``bible`` is judged as
-construction. A fixture that names ``prose`` is judged as a scene. A launch
-may name several configs. Each writes its own score rows.
+construction, in one structured call. A fixture that names ``prose`` is judged
+as a scene: one reading per dimension lists issues, and a rule turns the
+issues into the score. A launch may name several configs. Each writes its own
+score rows.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_writing_system.agents.binding import ModelBinding
-from agentic_writing_system.evaluations.models import Score
+from agentic_writing_system.evaluations.models import Score, ScoreIssue
 from agentic_writing_system.story_bible.records import NarrativeUnit, StoryDocument
 
 JUDGE_WORKFLOW = "judge"
@@ -162,82 +164,149 @@ def bible_scores(
 
 
 PROSE_RUBRIC_ID = "prose"
-PROSE_RUBRIC_VERSION = "2"
+PROSE_RUBRIC_VERSION = "4"
 
 ProseDimension = Literal["coherence", "prose_quality", "scene_effectiveness"]
 
-PROSE_JUDGE_PROMPT = """\
-You score one scene's prose. You are not scoring literary merit, and a \
-small difference is not a conclusion.
+PROSE_DIMENSIONS: tuple[ProseDimension, ...] = (
+    "coherence",
+    "prose_quality",
+    "scene_effectiveness",
+)
 
-Score these three dimensions independently, from 1 to 5. A strong impression \
-on one does not raise the others, and a low score on one does not lower the \
-others.
+_PROSE_READING_INTRO = """\
+You read one scene's prose for one dimension and list its issues on that \
+dimension. You do not give a score. You are not scoring literary merit.
 
-- coherence: Are the events, dialogue, actions, and transitions \
-understandable and consistent with each other?
-- prose_quality: Is the prose clear, fluent, and in the tone and style the \
-brief asked for?
-- scene_effectiveness: Does the scene do the narrative job the brief set, \
-such as a conflict, a revelation, or an atmosphere?
+The dimension is {name}: {question}
 
-The scene is not required to have a conventional beginning, middle, and end. \
-The question is whether it does the job it was given.
+Read the whole scene before you list anything. Then list every issue on this \
+dimension. An issue that belongs to another dimension is not listed here. An \
+empty list is the right answer when there is no issue. Do not invent an issue \
+to fill the list, and do not leave out a real issue because the scene is good \
+overall.
 
-The scale: 1 fundamentally unsuccessful. 2 significant problems. 3 adequate, \
-and noticeably weak. 4 good, with minor weaknesses. 5 the criterion is met \
-very well.
+Each issue is:
+- quote: a passage copied exactly from the prose. Leave it empty when the \
+issue is something missing.
+- problem: what is wrong, on this dimension, in one or two sentences.
+- severity: critical, major, or minor.
 
-What those numbers mean for a scene:
-- coherence 4: one slip a reader can pass over, such as a hand that is still \
-holding an object while both palms are also described as gripping something \
-else.
-- coherence 3: a repeated or contradictory beat that changes what happened.
-- coherence 2: the central event is impossible, or the scene rewrites its own \
-timeline so that a contradiction disappears.
-- prose_quality 4: the page is fluent and in the asked-for style, with a \
-local awkwardness.
-- prose_quality 3: a sentence is unintelligible, or a passage is repeated, \
-and that sentence or passage is the scene's turn.
-- scene_effectiveness 5: the job is done, and no required beat is missing, \
-doubled, or reached by a cheat.
-- scene_effectiveness 4: the job is done, with a minor miss.
-- scene_effectiveness 3: a required beat is muddled, duplicated, or reached \
-by a cheat.
+The severities:
+- critical: it changes what happened, makes the central event impossible, or \
+breaks the job the brief set.
+- major: a reader notices it, and the scene is weaker for it, but the job is \
+still done.
+- minor: a local slip a reader passes over.
 
-A 5 names no weakness on that dimension. If the reason describes a problem, \
-the score on that dimension is 4 or below. If the reason describes something \
-that changes what happened, or that breaks the scene's job, the score on \
-that dimension is 3 or below.
+What each severity looks like on this dimension:
+{examples}
 
-Score the artifact as it was written, not a revision you wish it were. Score \
-it against the genre, style, purpose, and scope the brief asked for. Do not \
-reward length, complexity, or extra detail. Accept ambiguity, partial \
-specification, an unconventional shape, and tension the brief or the records \
-left unresolved. A sentence that contradicts the previous sentence is a \
-coherence failure. It is not unresolved tension.
+These are not issues: tension the brief or the records left unresolved, a \
+fact nobody specified, an unconventional shape, and a choice the brief \
+allowed. The scene is not required to have a conventional beginning, middle, \
+and end. Judge it against the genre, style, purpose, and scope the brief \
+asked for. Do not reward length, complexity, or extra detail, and do not \
+count their absence as an issue.
 
-For each dimension return the integer score and a short reason that names a \
-concrete feature of the artifact. You are not told which model wrote it.
+Two issues with the same cause are one issue. Quote the clearest instance and \
+say in the problem where else it shows. Judge the scene as it was written, \
+not a revision you wish it were. You are not told which model wrote it.
 """
 
+_PROSE_DIMENSION_TEXT: dict[ProseDimension, tuple[str, str]] = {
+    "coherence": (
+        "Are the events, dialogue, actions, and transitions understandable and "
+        "consistent with each other?",
+        """\
+- critical: the central event is impossible as written; the scene rewrites \
+its own timeline so that a contradiction disappears; or a beat is repeated or \
+contradicted so that what happened changes, such as a reveal that happens a \
+second time as if the first had not.
+- major: a repeated or contradictory beat a reader can still reconcile, \
+without it changing what happened; an object, a position, or a fact that \
+changes without cause, so a reader has to stop and work out what happened; a \
+transition that loses who is where.
+- minor: one slip a reader can pass over, such as a hand that is still \
+holding an object while both palms are also described as gripping something \
+else.
+A sentence that contradicts the previous sentence is a coherence issue. It is \
+not unresolved tension.""",
+    ),
+    "prose_quality": (
+        "Is the prose clear, fluent, and in the tone and style the brief and the "
+        "writing style asked for?",
+        """\
+- critical: a passage the scene turns on is unintelligible, or the whole \
+scene is in a person, tense, or register the writing style rules out.
+- major: a sentence a reader has to read twice to understand; a passage that \
+repeats an earlier one; a stretch that leaves the asked-for style or tone, \
+such as commentary in a plain register or ornament in a spare one.
+- minor: a local awkwardness, a word that jars, a redundant clause.""",
+    ),
+    "scene_effectiveness": (
+        "Does the scene do the narrative job the brief set, such as a conflict, "
+        "a revelation, or an atmosphere?",
+        """\
+- critical: a beat the brief requires is missing or contradicted; something \
+the brief says must not happen happens; a required beat happens twice so that \
+the second undoes or contradicts the first; or the scene does a different job \
+than the brief set.
+- major: a required beat is muddled, repeated without undoing the first, or \
+reached by a cheat, such \
+as a coincidence, a person acting against what the records say of them so \
+the beat can happen, or a summary where the brief asked for the moment; or \
+the beat that carries the job is there but lands weakly.
+- minor: a small miss that does not change whether the job is done.""",
+    ),
+}
 
-class ProseDimensionScore(BaseModel):
-    """One prose dimension. The reason is the score's note."""
+
+def prose_reading_prompt(dimension: ProseDimension) -> str:
+    """The base prompt for one dimension's reading."""
+    question, examples = _PROSE_DIMENSION_TEXT[dimension]
+    return _PROSE_READING_INTRO.format(
+        name=dimension, question=question, examples=examples
+    )
+
+
+class ProseReading(BaseModel):
+    """One dimension's issues. The score is the rule's, not the model's."""
 
     model_config = _FORBID
 
-    dimension: ProseDimension
-    value: int = Field(ge=1, le=5)
-    reason: str
+    issues: list[ScoreIssue]
 
 
-class ProseJudgment(BaseModel):
-    """The three prose dimensions, each on its own."""
+_SEVERITY_ORDER: dict[str, int] = {"critical": 0, "major": 1, "minor": 2}
 
-    model_config = _FORBID
 
-    scores: list[ProseDimensionScore]
+def score_from_issues(issues: list[ScoreIssue]) -> int:
+    """The version 3 rule: the worst severity, then the count."""
+    critical = sum(1 for issue in issues if issue.severity == "critical")
+    major = sum(1 for issue in issues if issue.severity == "major")
+    minor = sum(1 for issue in issues if issue.severity == "minor")
+    if critical >= 2:
+        return 1
+    if critical == 1:
+        return 2
+    if major >= 2:
+        return 3
+    if major == 1 or minor >= 2:
+        return 4
+    return 5
+
+
+def issues_note(issues: list[ScoreIssue]) -> str:
+    """The issues written out, worst first."""
+    if not issues:
+        return "The reading found no issues on this dimension."
+    ordered = sorted(issues, key=lambda issue: _SEVERITY_ORDER[issue.severity])
+    parts: list[str] = []
+    for issue in ordered:
+        quoted = f' ("{issue.quote}")' if issue.quote else ""
+        parts.append(f"{issue.severity}: {issue.problem}{quoted}")
+    return " | ".join(parts)
 
 
 def prose_user_message(before: StoryDocument, after: StoryDocument) -> str:
@@ -332,15 +401,16 @@ def _record_text(document: StoryDocument) -> dict[str, str]:
 async def judge_prose(
     binding: ModelBinding,
     *,
+    dimension: ProseDimension,
     before: StoryDocument,
     after: StoryDocument,
     story_id: str,
     workflow_run_id: str,
 ) -> Any:
-    """Invoke the prose judge. The caller reads the call ids from the log."""
+    """Invoke one dimension's reading. The caller reads the call ids from the log."""
     agent = binding.build_agent(
-        base_prompt=PROSE_JUDGE_PROMPT,
-        response_format=ProseJudgment,
+        base_prompt=prose_reading_prompt(dimension),
+        response_format=ProseReading,
     )
     return await agent.ainvoke(
         {"messages": [HumanMessage(content=prose_user_message(before, after))]},
@@ -353,47 +423,40 @@ async def judge_prose(
     )
 
 
-def prose_scores(
+def prose_score(
+    dimension: ProseDimension,
     state: object,
     *,
     judge_model: str,
     call_ids: list[str],
-) -> list[Score]:
-    """One score row per prose dimension the reply included."""
-    judgment = _prose_judgment(state)
-    if judgment is None:
-        return []
-    rows: list[Score] = []
-    seen: set[str] = set()
-    for item in judgment.scores:
-        if item.dimension in seen:
-            continue
-        seen.add(item.dimension)
-        rows.append(
-            Score(
-                score_id=str(uuid4()),
-                target="prose",
-                dimension=item.dimension,
-                rubric_id=PROSE_RUBRIC_ID,
-                rubric_version=PROSE_RUBRIC_VERSION,
-                value=item.value,
-                source="judge",
-                note=item.reason,
-                judge_call_ids=list(call_ids),
-                judge_model=judge_model,
-            )
-        )
-    return rows
+) -> Score | None:
+    """The score row for one dimension, from its reading's issues."""
+    reading = _prose_reading(state)
+    if reading is None:
+        return None
+    return Score(
+        score_id=str(uuid4()),
+        target="prose",
+        dimension=dimension,
+        rubric_id=PROSE_RUBRIC_ID,
+        rubric_version=PROSE_RUBRIC_VERSION,
+        value=score_from_issues(reading.issues),
+        source="judge",
+        note=issues_note(reading.issues),
+        judge_call_ids=list(call_ids),
+        judge_model=judge_model,
+        issues=list(reading.issues),
+    )
 
 
-def _prose_judgment(state: object) -> ProseJudgment | None:
+def _prose_reading(state: object) -> ProseReading | None:
     if not isinstance(state, dict):
         return None
     raw = state.get("structured_response")
-    if isinstance(raw, ProseJudgment):
+    if isinstance(raw, ProseReading):
         return raw
     try:
-        return ProseJudgment.model_validate(raw)
+        return ProseReading.model_validate(raw)
     except ValueError:
         return None
 

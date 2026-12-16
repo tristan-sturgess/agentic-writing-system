@@ -56,10 +56,12 @@ from agentic_writing_system.evaluations.checks import (
 from agentic_writing_system.evaluations.expectations import evaluate_expectations
 from agentic_writing_system.evaluations.extract import bible_extract
 from agentic_writing_system.evaluations.judge import (
+    PROSE_DIMENSIONS,
+    ProseDimension,
     bible_scores,
     judge_bible,
     judge_prose,
-    prose_scores,
+    prose_score,
 )
 from agentic_writing_system.evaluations.models import (
     Check,
@@ -643,44 +645,30 @@ class Runner:
         ]
         for binding in bindings:
             for target in targets:
+                if target == "prose":
+                    errors.extend(await self._judge_prose(run, bible_after, binding))
+                    continue
                 workflow_run_id = str(uuid4())
                 state: object = {}
                 try:
-                    if target == "prose":
-                        state = await judge_prose(
-                            binding,
-                            before=run.bible_before,
-                            after=bible_after,
-                            story_id=run.story_id,
-                            workflow_run_id=workflow_run_id,
-                        )
-                    else:
-                        state = await judge_bible(
-                            binding,
-                            messages=fixture.messages,
-                            before=run.bible_before,
-                            after=bible_after,
-                            story_id=run.story_id,
-                            workflow_run_id=workflow_run_id,
-                        )
+                    state = await judge_bible(
+                        binding,
+                        messages=fixture.messages,
+                        before=run.bible_before,
+                        after=bible_after,
+                        story_id=run.story_id,
+                        workflow_run_id=workflow_run_id,
+                    )
                 except Exception as exc:
                     logger.exception("judge failed for run %s", run.eval_id)
                     errors.append(str(exc))
                     continue
                 model_calls, _tools = await self._logged(workflow_run_id)
-                call_ids = [call.call_id for call in model_calls]
-                if target == "prose":
-                    rows = prose_scores(
-                        state,
-                        judge_model=binding.config.model,
-                        call_ids=call_ids,
-                    )
-                else:
-                    rows = bible_scores(
-                        state,
-                        judge_model=binding.config.model,
-                        call_ids=call_ids,
-                    )
+                rows = bible_scores(
+                    state,
+                    judge_model=binding.config.model,
+                    call_ids=[call.call_id for call in model_calls],
+                )
                 if not rows:
                     errors.append(f"{binding.config.model} returned no scores.")
                 for score in rows:
@@ -689,6 +677,52 @@ class Runner:
             await self._store.set_judge_error(
                 self._user_id, run.eval_id, " ".join(errors)
             )
+
+    async def _judge_prose(
+        self, run: Run, bible_after: StoryDocument, binding: ModelBinding
+    ) -> list[str]:
+        """One reading per dimension, at the same time, each its own run id."""
+
+        async def read(dimension: ProseDimension) -> tuple[str, object, str]:
+            workflow_run_id = str(uuid4())
+            try:
+                state = await judge_prose(
+                    binding,
+                    dimension=dimension,
+                    before=run.bible_before,
+                    after=bible_after,
+                    story_id=run.story_id,
+                    workflow_run_id=workflow_run_id,
+                )
+            except Exception as exc:
+                logger.exception("prose judge failed for run %s", run.eval_id)
+                return workflow_run_id, {}, str(exc)
+            return workflow_run_id, state, ""
+
+        readings = await asyncio.gather(
+            *(read(dimension) for dimension in PROSE_DIMENSIONS)
+        )
+        errors: list[str] = []
+        for dimension, (workflow_run_id, state, error) in zip(
+            PROSE_DIMENSIONS, readings, strict=True
+        ):
+            if error:
+                errors.append(error)
+                continue
+            model_calls, _tools = await self._logged(workflow_run_id)
+            score = prose_score(
+                dimension,
+                state,
+                judge_model=binding.config.model,
+                call_ids=[call.call_id for call in model_calls],
+            )
+            if score is None:
+                errors.append(
+                    f"{binding.config.model} returned no issues for {dimension}."
+                )
+                continue
+            await self._store.add_score(self._user_id, run.eval_id, score)
+        return errors
 
     async def _scene(
         self,
