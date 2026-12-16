@@ -55,6 +55,11 @@ function HistoryChartPanel({ chart }: { chart: HistoryChart }) {
           domain: ['dataMin', 'dataMax'],
           tickFormatter: (value) => formatFinishedAt(Number(value)),
         }}
+        yAxisProps={
+          chart.kind === 'median'
+            ? { domain: [0, 5], ticks: [0, 1, 2, 3, 4, 5], allowDecimals: false }
+            : undefined
+        }
         tooltipProps={{
           labelFormatter: (value) => formatFinishedAt(Number(value)),
         }}

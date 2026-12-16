@@ -252,7 +252,7 @@ A batch in progress shows which fixture is running and which are waiting. **Stop
 
 Each run shows its writer model, its status, its comment, its base commit, the checks that failed, the presence questions that failed with the probe's reason, every judge score with its note, and the median and range when more than one judge model scored a dimension. A range wider than 1 is marked to read. The writer usage, the probe usage, and the judge usage are three lines. A cost the run could not price says so. **Export** downloads that run's result file. The file does not include the bible copies or the fixture messages. **Refresh** reads the comparison again. A run that is still going says so, and **Stop** asks it to stop. One the API reports as interrupted says that.
 
-History is on the same page. The user can limit it to one fixture. It charts the judge dimensions, the check pass rate, the duration, and the estimated cost against finish time. A missing score is a gap. When there are no finished runs, the page says there is no history.
+History is on the same page. The user can limit it to one fixture. It charts the judge dimensions, the check pass rate, the duration, and the estimated cost against finish time. A judge chart uses a fixed axis from 0 to 5, so two runs are drawn on the same scale. A missing score is a gap. When there are no finished runs, the page says there is no history.
 
 The story list does not include a run's story. The run removes that story when it finishes. The comparison reads the copies the run stored.
 
