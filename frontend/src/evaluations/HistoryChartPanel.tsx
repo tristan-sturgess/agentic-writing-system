@@ -2,9 +2,10 @@ import { LineChart } from '@mantine/charts'
 import { Stack, Text } from '@mantine/core'
 
 import {
+  axisDomain,
+  axisLabels,
   chartAxisRows,
   formatChartValue,
-  formatFinishedAt,
   seriesLineData,
   type HistoryChart,
 } from './historyCharts'
@@ -32,15 +33,18 @@ export function HistoryCharts({ charts }: { charts: HistoryChart[] }) {
 
 function HistoryChartPanel({ chart }: { chart: HistoryChart }) {
   const byName = new Map(chart.series.map((series) => [series.name, series]))
+  const rows = chartAxisRows(chart)
+  const labels = axisLabels(rows)
+  const labelFor = (value: unknown) => labels.get(Number(value)) ?? ''
   return (
     <Stack gap={4}>
       <Text fw={600} size="sm">
         {chart.title}
       </Text>
       <LineChart
-        h={240}
-        data={chartAxisRows(chart)}
-        dataKey="finished_at"
+        h={280}
+        data={rows}
+        dataKey="index"
         series={chart.series.map((series, index) => ({
           name: series.name,
           label: series.label,
@@ -52,8 +56,13 @@ function HistoryChartPanel({ chart }: { chart: HistoryChart }) {
         withDots
         xAxisProps={{
           type: 'number',
-          domain: ['dataMin', 'dataMax'],
-          tickFormatter: (value) => formatFinishedAt(Number(value)),
+          domain: axisDomain(rows),
+          allowDecimals: false,
+          minTickGap: 24,
+          angle: -40,
+          textAnchor: 'end',
+          height: 70,
+          tickFormatter: (value) => labelFor(value),
         }}
         yAxisProps={
           chart.kind === 'median'
@@ -61,7 +70,7 @@ function HistoryChartPanel({ chart }: { chart: HistoryChart }) {
             : undefined
         }
         tooltipProps={{
-          labelFormatter: (value) => formatFinishedAt(Number(value)),
+          labelFormatter: (value) => labelFor(value),
         }}
         valueFormatter={(value) => formatChartValue(chart.kind, value)}
         lineProps={(item) => {

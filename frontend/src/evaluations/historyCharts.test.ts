@@ -1,9 +1,13 @@
 import { expect, test } from 'vitest'
 
 import {
+  axisDomain,
+  axisLabels,
   buildHistoryCharts,
   chartAxisRows,
+  filterHistoryPoints,
   formatChartValue,
+  formatFinishedAt,
   passRate,
   seriesLineData,
   type HistoryPointInput,
@@ -117,19 +121,38 @@ test('each fixture is its own series, and another fixture is not a gap on that l
   const alpha = cost?.series.find((series) => series.name === 'alpha')
   const beta = cost?.series.find((series) => series.name === 'beta')
   expect(alpha?.points).toEqual([
-    { finished_at: '2026-12-01T00:00:00Z', value: 1 },
-    { finished_at: '2026-12-02T00:00:00Z', value: 2 },
+    { index: 0, finished_at: '2026-12-01T00:00:00Z', value: 1 },
+    { index: 2, finished_at: '2026-12-02T00:00:00Z', value: 2 },
   ])
-  expect(beta?.points).toEqual([{ finished_at: '2026-12-01T12:00:00Z', value: null }])
+  expect(beta?.points).toEqual([{ index: 1, finished_at: '2026-12-01T12:00:00Z', value: null }])
   expect(seriesLineData(alpha!).map((row) => row.alpha)).toEqual([1, 2])
+  expect(seriesLineData(alpha!).map((row) => row.index)).toEqual([0, 2])
   expect(seriesLineData(alpha!).every((row) => !('beta' in row))).toBe(true)
   expect(seriesLineData(beta!).map((row) => row.beta)).toEqual([null])
   const axis = chartAxisRows(cost!)
+  expect(axis.map((row) => row.index)).toEqual([0, 1, 2])
   expect(axis.map((row) => row.finished_at)).toEqual([
     Date.parse('2026-12-01T00:00:00Z'),
     Date.parse('2026-12-01T12:00:00Z'),
     Date.parse('2026-12-02T00:00:00Z'),
   ])
+  expect(axisDomain(axis)).toEqual([-0.5, 2.5])
+})
+
+test('runs that finish together stay one step apart', () => {
+  const charts = buildHistoryCharts(
+    [
+      point({ eval_id: 'b', fixture_id: 'cast', finished_at: '2026-12-01T00:00:40Z' }),
+      point({ eval_id: 'a', fixture_id: 'cast', finished_at: '2026-12-01T00:00:01Z' }),
+    ],
+    new Map([['cast', 'Named cast']]),
+  )
+  const axis = chartAxisRows(charts.find((chart) => chart.id === 'cost_usd')!)
+  expect(axis.map((row) => row.index)).toEqual([0, 1])
+  expect(axisDomain(axis)).toEqual([-0.5, 1.5])
+  const labels = axisLabels(axis)
+  expect(labels.get(0)).not.toBe(labels.get(1))
+  expect(labels.get(0)).toBe(formatFinishedAt(axis[0]!.finished_at, true))
 })
 
 test('a fixture with no title uses its id, and a shared title keeps the id', () => {
@@ -178,6 +201,41 @@ test('two rubric versions of one dimension share a chart', () => {
 
 test('no finished runs produce no charts', () => {
   expect(buildHistoryCharts([], new Map())).toEqual([])
+})
+
+function localNoon(year: number, month: number, day: number): string {
+  return new Date(year, month - 1, day, 12).toISOString()
+}
+
+test('a date range keeps the finish days on and between the bounds', () => {
+  const points = [
+    point({ eval_id: 'before', fixture_id: 'cast', finished_at: localNoon(2026, 12, 1) }),
+    point({ eval_id: 'start', fixture_id: 'cast', finished_at: localNoon(2026, 12, 2) }),
+    point({ eval_id: 'middle', fixture_id: 'cast', finished_at: localNoon(2026, 12, 3) }),
+    point({ eval_id: 'end', fixture_id: 'cast', finished_at: localNoon(2026, 12, 4) }),
+    point({ eval_id: 'after', fixture_id: 'cast', finished_at: localNoon(2026, 12, 5) }),
+  ]
+  expect(filterHistoryPoints(points, null, null).map((item) => item.eval_id)).toEqual([
+    'before',
+    'start',
+    'middle',
+    'end',
+    'after',
+  ])
+  expect(filterHistoryPoints(points, '2026-12-02', '2026-12-04').map((item) => item.eval_id)).toEqual([
+    'start',
+    'middle',
+    'end',
+  ])
+  expect(filterHistoryPoints(points, '2026-12-04', null).map((item) => item.eval_id)).toEqual([
+    'end',
+    'after',
+  ])
+  expect(filterHistoryPoints(points, '', '2026-12-02').map((item) => item.eval_id)).toEqual([
+    'before',
+    'start',
+  ])
+  expect(filterHistoryPoints(points, '2026-12-05', '2026-12-01')).toEqual([])
 })
 
 test('formatChartValue labels a rate, a duration, and a cost', () => {

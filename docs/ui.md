@@ -245,7 +245,7 @@ The history is at `/evaluations`. It answers:
 
 - How have the judge scores, the check pass rate, the duration, and the cost moved across finished runs?
 
-The user can limit it to one fixture. It charts the judge dimensions, the check pass rate, the duration, and the estimated cost against finish time. A judge chart uses a fixed axis from 0 to 5, so two runs are drawn on the same scale. One dimension is one chart, including when the runs were scored under different rubric versions. A missing score is a gap. When there are no finished runs, the page says there is no history.
+The user can limit it to one fixture, and to a finish-date range. Either date can be left empty. A run is kept when its finish falls on the from date, the to date, or a day between them. It charts the judge dimensions, the check pass rate, the duration, and the estimated cost with one point per finished run. The runs stay in finish order and sit an equal distance apart, so two runs from the same day stay apart. The axis and the tooltip name each run's finish time. A judge chart uses a fixed axis from 0 to 5, so two runs are drawn on the same scale. One dimension is one chart, including when the runs were scored under different rubric versions. A missing score is a gap. When there are no finished runs, the page says there is no history. When the dates leave no runs, the page says no runs finished in that range.
 
 ### Run
 

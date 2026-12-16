@@ -22,6 +22,8 @@ export type HistoryPointInput = {
 export type HistoryChartKind = 'median' | 'pass_rate' | 'duration_ms' | 'cost_usd'
 
 export type HistorySeriesPoint = {
+  /** Position in finish order. The axis uses this, so runs sit an equal distance apart. */
+  index: number
   finished_at: string
   /** Null is a gap: a missing score, an unpriced cost, or a run with no checks. */
   value: number | null
@@ -42,6 +44,8 @@ export type HistoryChart = {
 }
 
 export type HistoryChartRow = {
+  /** Position in finish order across the runs on this chart. */
+  index: number
   finished_at: number
 } & Record<string, number | null>
 
@@ -51,12 +55,32 @@ export function passRate(checksPassed: number, checksTotal: number): number | nu
   return checksPassed / checksTotal
 }
 
+/**
+ * Keeps runs whose finish falls on `from`, on `to`, or on a day between them.
+ * Either bound can be empty. A date is `YYYY-MM-DD` in the viewer's local calendar.
+ */
+export function filterHistoryPoints(
+  points: HistoryPointInput[],
+  from: string | null,
+  to: string | null,
+): HistoryPointInput[] {
+  const fromDay = parseLocalDay(from)
+  const toDay = parseLocalDay(to)
+  if (fromDay == null && toDay == null) return points
+  const start = fromDay == null ? Number.NEGATIVE_INFINITY : fromDay.getTime()
+  const end = toDay == null ? Number.POSITIVE_INFINITY : nextLocalDay(toDay).getTime()
+  return points.filter((point) => {
+    const time = Date.parse(point.finished_at)
+    return Number.isFinite(time) && time >= start && time < end
+  })
+}
+
 export function buildHistoryCharts(
   points: HistoryPointInput[],
   titles: ReadonlyMap<string, string>,
 ): HistoryChart[] {
   if (points.length === 0) return []
-  const ordered = [...points].sort(byFinish)
+  const ordered = [...points].sort(byFinish).map((point, index) => ({ ...point, index }))
   const fixtureIds = [...new Set(ordered.map((point) => point.fixture_id))].sort((left, right) =>
     fixtureLabel(left, titles).localeCompare(fixtureLabel(right, titles)) ||
     left.localeCompare(right),
@@ -103,21 +127,31 @@ export function buildHistoryCharts(
  * One row per run of this series, oldest first.
  * Another fixture's run is not a row here, so it does not become a gap.
  * A null value is a gap on this fixture's own run.
+ * `index` is the run's place in the shared order, so the line keeps that spacing.
  */
 export function seriesLineData(series: HistoryChartSeries): HistoryChartRow[] {
   return [...series.points]
-    .sort((left, right) => left.finished_at.localeCompare(right.finished_at))
+    .sort((left, right) => left.index - right.index)
     .map((point) => ({
+      index: point.index,
       finished_at: Date.parse(point.finished_at),
       [series.name]: point.value,
     }))
 }
 
-/** Every run on the shared time axis, oldest first. */
+/** Every run on the shared axis, oldest first, one step apart. */
 export function chartAxisRows(chart: HistoryChart): HistoryChartRow[] {
   return chart.series
     .flatMap((series) => seriesLineData(series))
-    .sort((left, right) => left.finished_at - right.finished_at)
+    .sort((left, right) => left.index - right.index)
+}
+
+/** Pads half a step past the first and last run so a point is not on the frame. */
+export function axisDomain(rows: HistoryChartRow[]): [number, number] {
+  if (rows.length === 0) return [0, 1]
+  const first = rows[0]?.index ?? 0
+  const last = rows[rows.length - 1]?.index ?? first
+  return [first - 0.5, last + 0.5]
 }
 
 export function formatChartValue(kind: HistoryChartKind, value: number): string {
@@ -127,14 +161,34 @@ export function formatChartValue(kind: HistoryChartKind, value: number): string 
   return Number.isInteger(value) ? String(value) : value.toFixed(2)
 }
 
-export function formatFinishedAt(ms: number): string {
+export function formatFinishedAt(ms: number, withSeconds = false): string {
   if (!Number.isFinite(ms)) return ''
   return new Date(ms).toLocaleString(undefined, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    ...(withSeconds ? { second: '2-digit' } : {}),
   })
+}
+
+/**
+ * The label under one run. Two runs that share a displayed minute get seconds,
+ * so the axis can tell them apart.
+ */
+export function axisLabels(rows: Pick<HistoryChartRow, 'index' | 'finished_at'>[]): Map<number, string> {
+  const plain = new Map(rows.map((row) => [row.index, formatFinishedAt(row.finished_at)]))
+  const counts = new Map<string, number>()
+  for (const label of plain.values()) counts.set(label, (counts.get(label) ?? 0) + 1)
+  const labels = new Map<number, string>()
+  for (const row of rows) {
+    const label = plain.get(row.index) ?? ''
+    labels.set(
+      row.index,
+      (counts.get(label) ?? 0) > 1 ? formatFinishedAt(row.finished_at, true) : label,
+    )
+  }
+  return labels
 }
 
 function byFinish(left: HistoryPointInput, right: HistoryPointInput): number {
@@ -144,7 +198,7 @@ function byFinish(left: HistoryPointInput, right: HistoryPointInput): number {
 }
 
 function seriesFor(
-  points: HistoryPointInput[],
+  points: Array<HistoryPointInput & { index: number }>,
   fixtureIds: string[],
   labels: ReadonlyMap<string, string>,
   valueOf: (point: HistoryPointInput) => number | null,
@@ -154,8 +208,31 @@ function seriesFor(
     label: labels.get(fixtureId) ?? fixtureId,
     points: points
       .filter((point) => point.fixture_id === fixtureId)
-      .map((point) => ({ finished_at: point.finished_at, value: valueOf(point) })),
+      .map((point) => ({
+        index: point.index,
+        finished_at: point.finished_at,
+        value: valueOf(point),
+      })),
   }))
+}
+
+/** `YYYY-MM-DD` as the start of that local day. Anything else is no bound. */
+function parseLocalDay(value: string | null): Date | null {
+  if (value == null || value === '') return null
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (match == null) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null
+  }
+  return date
+}
+
+function nextLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
 }
 
 function fixtureLabel(fixtureId: string, titles: ReadonlyMap<string, string>): string {
