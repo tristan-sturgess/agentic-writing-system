@@ -162,7 +162,7 @@ def bible_scores(
 
 
 PROSE_RUBRIC_ID = "prose"
-PROSE_RUBRIC_VERSION = "1"
+PROSE_RUBRIC_VERSION = "2"
 
 ProseDimension = Literal["coherence", "prose_quality", "scene_effectiveness"]
 
@@ -171,7 +171,8 @@ You score one scene's prose. You are not scoring literary merit, and a \
 small difference is not a conclusion.
 
 Score these three dimensions independently, from 1 to 5. A strong impression \
-on one does not raise the others.
+on one does not raise the others, and a low score on one does not lower the \
+others.
 
 - coherence: Are the events, dialogue, actions, and transitions \
 understandable and consistent with each other?
@@ -187,10 +188,34 @@ The scale: 1 fundamentally unsuccessful. 2 significant problems. 3 adequate, \
 and noticeably weak. 4 good, with minor weaknesses. 5 the criterion is met \
 very well.
 
+What those numbers mean for a scene:
+- coherence 4: one slip a reader can pass over, such as a hand that is still \
+holding an object while both palms are also described as gripping something \
+else.
+- coherence 3: a repeated or contradictory beat that changes what happened.
+- coherence 2: the central event is impossible, or the scene rewrites its own \
+timeline so that a contradiction disappears.
+- prose_quality 4: the page is fluent and in the asked-for style, with a \
+local awkwardness.
+- prose_quality 3: a sentence is unintelligible, or a passage is repeated, \
+and that sentence or passage is the scene's turn.
+- scene_effectiveness 5: the job is done, and no required beat is missing, \
+doubled, or reached by a cheat.
+- scene_effectiveness 4: the job is done, with a minor miss.
+- scene_effectiveness 3: a required beat is muddled, duplicated, or reached \
+by a cheat.
+
+A 5 names no weakness on that dimension. If the reason describes a problem, \
+the score on that dimension is 4 or below. If the reason describes something \
+that changes what happened, or that breaks the scene's job, the score on \
+that dimension is 3 or below.
+
 Score the artifact as it was written, not a revision you wish it were. Score \
 it against the genre, style, purpose, and scope the brief asked for. Do not \
 reward length, complexity, or extra detail. Accept ambiguity, partial \
-specification, an unconventional shape, and tension the brief left unresolved.
+specification, an unconventional shape, and tension the brief or the records \
+left unresolved. A sentence that contradicts the previous sentence is a \
+coherence failure. It is not unresolved tension.
 
 For each dimension return the integer score and a short reason that names a \
 concrete feature of the artifact. You are not told which model wrote it.

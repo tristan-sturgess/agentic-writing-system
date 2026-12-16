@@ -11,6 +11,11 @@ from tests.evaluations.reading import ReadingModel
 
 from agentic_writing_system.agents.binding import ModelBindings
 from agentic_writing_system.evaluations.comparison import compare, spreads
+from agentic_writing_system.evaluations.judge import (
+    BIBLE_RUBRIC_VERSION,
+    PROSE_JUDGE_PROMPT,
+    PROSE_RUBRIC_VERSION,
+)
 from agentic_writing_system.evaluations.models import (
     FixtureDraft,
     ProbeQuestion,
@@ -163,3 +168,11 @@ def test_a_range_wider_than_one_is_marked() -> None:
     assert found[0].low == 2
     assert found[0].high == 5
     assert found[0].spread is True
+
+
+def test_the_prose_rubric_anchors_the_scale_at_version_two() -> None:
+    assert BIBLE_RUBRIC_VERSION == "1"
+    assert PROSE_RUBRIC_VERSION == "2"
+    assert "A 5 names no weakness on that dimension." in PROSE_JUDGE_PROMPT
+    assert "coherence 3: a repeated or contradictory beat" in PROSE_JUDGE_PROMPT
+    assert "It is not unresolved tension." in PROSE_JUDGE_PROMPT

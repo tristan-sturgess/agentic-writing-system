@@ -289,7 +289,7 @@ class Score(BaseModel):
     dimension: str = Field(description="One rubric dimension. Scores are not averaged.")
     rubric_id: str = Field(description="Which rubric. bible for the first suite.")
     rubric_version: str = Field(
-        description="The rubric version, so a changed rubric does not mix."
+        description="The rubric version that defined this score."
     )
     value: int | None = Field(
         default=None,

@@ -148,6 +148,34 @@ test('a fixture with no title uses its id, and a shared title keeps the id', () 
   expect(labels.slice().sort()).toEqual(['Same (alpha)', 'Same (beta)', 'gamma'].sort())
 })
 
+test('two rubric versions of one dimension share a chart', () => {
+  const charts = buildHistoryCharts(
+    [
+      point({
+        eval_id: 'old',
+        fixture_id: 'cast',
+        finished_at: '2026-12-01T00:00:00Z',
+        dimensions: [
+          { target: 'prose', subject: '', dimension: 'coherence', rubric_version: '1', median: 4 },
+        ],
+      }),
+      point({
+        eval_id: 'new',
+        fixture_id: 'cast',
+        finished_at: '2026-12-02T00:00:00Z',
+        dimensions: [
+          { target: 'prose', subject: '', dimension: 'coherence', rubric_version: '2', median: 2 },
+        ],
+      }),
+    ],
+    new Map([['cast', 'Named cast']]),
+  )
+  const coherence = charts.filter((chart) => chart.kind === 'median' && chart.title.includes('coherence'))
+  expect(coherence).toHaveLength(1)
+  expect(coherence[0]?.title).toBe('prose · coherence')
+  expect(coherence[0]?.series[0]?.points.map((item) => item.value)).toEqual([4, 2])
+})
+
 test('no finished runs produce no charts', () => {
   expect(buildHistoryCharts([], new Map())).toEqual([])
 })

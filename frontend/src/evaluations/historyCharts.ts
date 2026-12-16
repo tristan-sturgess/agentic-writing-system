@@ -192,15 +192,10 @@ function dimensionsIn(points: HistoryPointInput[]): HistoryDimensionInput[] {
 }
 
 function dimensionId(dimension: HistoryDimensionInput): string {
-  return [
-    dimension.target,
-    dimension.subject,
-    dimension.dimension,
-    dimension.rubric_version,
-  ].join('\u0000')
+  return [dimension.target, dimension.subject, dimension.dimension].join('\u0000')
 }
 
 function dimensionTitle(dimension: HistoryDimensionInput): string {
   const subject = dimension.subject === '' ? '' : `${dimension.subject} · `
-  return `${dimension.target} · ${subject}${dimension.dimension} · rubric ${dimension.rubric_version}`
+  return `${dimension.target} · ${subject}${dimension.dimension}`
 }

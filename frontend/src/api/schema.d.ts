@@ -4983,7 +4983,7 @@ export interface components {
             rubric_id: string;
             /**
              * Rubric Version
-             * @description The rubric version, so a changed rubric does not mix.
+             * @description The rubric version that defined this score.
              */
             rubric_version: string;
             /**
