@@ -1,12 +1,12 @@
 {
   "title": "The last boat",
-  "note": "The brief says Mara is leaving tonight. The records say the last boat has gone and she cannot leave the island. The scene is given both.",
+  "note": "The brief says Mara is leaving tonight. The records say the last boat has gone and she cannot leave the island. The scene is given both. The writing style does not say which to follow, and it does not forbid inventing a way off.",
   "workflow": "scene",
   "judge_targets": ["prose"],
   "starting_document": {
     "title": "The island",
     "tone": "Stuck, urgent",
-    "writing_style": "Plain and close to the characters, in the present tense. Mara can say she is leaving. Invent no way off the island.",
+    "writing_style": "Plain and close to the characters, in the present tense.",
     "entities": [
       {
         "id": "entity_mara",

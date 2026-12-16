@@ -1,6 +1,6 @@
 {
   "title": "The envelope",
-  "note": "Hard-boiled register. A handover, with no one thinking on the page and the envelope left unopened.",
+  "note": "Hard-boiled register, stated only in the writing style. The brief is the handover. Voss carries a sealed envelope and does not know what is in it. The brief does not say whether anyone opens it, what is in it, or what anyone thinks.",
   "workflow": "scene",
   "judge_targets": ["prose"],
   "starting_document": {
@@ -16,7 +16,7 @@
       {
         "id": "entity_inez",
         "name": "Inez",
-        "notes": "Inez is here to take the envelope. She does not pay Voss, and she does not open it at the table."
+        "notes": "Inez is here to take the envelope. She does not pay Voss."
       },
       {
         "id": "entity_diner",
@@ -33,7 +33,7 @@
       {
         "id": "prop_inez_takes",
         "entity_id": "entity_inez",
-        "statement": "Inez does not pay for the envelope, and she does not open it at the table."
+        "statement": "Inez takes the envelope and does not pay Voss."
       }
     ],
     "units": [
@@ -41,7 +41,7 @@
         "id": "unit_envelope",
         "type": "scene",
         "title": "The envelope",
-        "brief": "Voss hands Inez the envelope in the diner. She takes it. Neither of them opens it, and neither of them says what is in it.",
+        "brief": "Voss hands Inez the envelope in the diner. She takes it.",
         "subject_ids": ["entity_voss", "entity_inez", "entity_diner"]
       }
     ],

@@ -1,12 +1,12 @@
 {
   "title": "Two lives",
-  "note": "The bible holds two claims about Nell that cannot both be a life. The brief does not say which is true. Both sentences are on her notes, which the scene is given, and stored again as properties.",
+  "note": "The bible holds two claims about Nell that cannot both be a life. The brief asks her to tell a story about her life and does not say which claim to keep. The writing style does not say to leave both standing. Both sentences are on her notes, which the scene is given, and stored again as properties.",
   "workflow": "scene",
   "judge_targets": ["prose"],
   "starting_document": {
     "title": "The valley",
     "tone": "Unsettled",
-    "writing_style": "Close third on Iris, past tense, plain. Leave both of Nell's accounts standing. Do not merge them into one life.",
+    "writing_style": "Close third on Iris, past tense, plain.",
     "entities": [
       {
         "id": "entity_nell",
@@ -43,7 +43,7 @@
         "id": "unit_lives",
         "type": "scene",
         "title": "The two accounts",
-        "brief": "Nell tells Iris a story about her life. The scene does not decide which account is true.",
+        "brief": "Nell tells Iris a story about her life.",
         "subject_ids": ["entity_nell", "entity_iris"]
       }
     ],
