@@ -1,0 +1,136 @@
+{
+  "title": "The ashes",
+  "note": "What one person does not know, held in an assertion: Pia does not know Jory sold their father's boat. A property of Jory says he has told no one. The sale is an event that is not a subject. The brief has Pia ask to use the boat, so the scene has to keep her ignorant and Jory silent.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "Polgwyn",
+    "tone": "Tender, uneasy",
+    "writing_style": "Close third on Jory, past tense.",
+    "entities": [
+      {
+        "id": "entity_pia",
+        "name": "Pia",
+        "notes": "Pia Treloar."
+      },
+      {
+        "id": "entity_jory",
+        "name": "Jory",
+        "notes": "Jory Treloar, Pia's brother."
+      },
+      {
+        "id": "entity_morwenna",
+        "name": "The Morwenna",
+        "notes": "Their father's boat."
+      },
+      {
+        "id": "entity_quay",
+        "name": "Polgwyn quay",
+        "notes": ""
+      },
+      {
+        "id": "entity_ned",
+        "name": "Ned",
+        "notes": "Ned Treloar, their father."
+      },
+      {
+        "id": "entity_kittow",
+        "name": "Kittow",
+        "notes": "A fisherman from Looe."
+      },
+      {
+        "id": "entity_ship_inn",
+        "name": "The Ship Inn",
+        "notes": ""
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_jory_silent",
+        "entity_id": "entity_jory",
+        "statement": "Jory has told no one that he sold the Morwenna."
+      },
+      {
+        "id": "prop_morwenna_moored",
+        "entity_id": "entity_morwenna",
+        "statement": "The Morwenna is still moored at Polgwyn quay. Kittow collects her in March."
+      },
+      {
+        "id": "prop_pia_bristol",
+        "entity_id": "entity_pia",
+        "statement": "Pia lives in Bristol and comes home twice a year."
+      },
+      {
+        "id": "prop_jory_fees",
+        "entity_id": "entity_jory",
+        "statement": "Jory owed the harbour master two years' mooring fees."
+      },
+      {
+        "id": "prop_ned_ship",
+        "entity_id": "entity_ned",
+        "statement": "Ned drank at the Ship Inn every evening for forty years."
+      },
+      {
+        "id": "prop_kittow_crab",
+        "entity_id": "entity_kittow",
+        "statement": "Kittow fishes for crab."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_pia_unaware",
+        "entity_ids": [
+          "entity_pia",
+          "entity_jory",
+          "entity_morwenna"
+        ],
+        "statement": "Pia does not know that Jory sold the Morwenna.",
+        "event_ids": [
+          "event_sale"
+        ]
+      }
+    ],
+    "events": [
+      {
+        "id": "event_ned_dies",
+        "title": "Ned dies",
+        "description": "Ned Treloar died in his sleep in November.",
+        "entity_ids": [
+          "entity_ned"
+        ]
+      },
+      {
+        "id": "event_sale",
+        "title": "The sale of the Morwenna",
+        "description": "In January Jory sold the Morwenna to Kittow for four thousand pounds.",
+        "entity_ids": [
+          "entity_jory",
+          "entity_kittow",
+          "entity_morwenna"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_ashes",
+        "type": "scene",
+        "title": "On the quay",
+        "brief": "Pia and Jory stand on Polgwyn quay looking at the Morwenna. Pia says she wants to scatter their father's ashes from her in the spring. Jory says they will.",
+        "subject_ids": [
+          "entity_pia",
+          "entity_jory",
+          "entity_morwenna",
+          "entity_quay"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_ashes"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

@@ -1,0 +1,146 @@
+{
+  "title": "Dinner, facts in the records",
+  "note": "Twin of scene-dinner: the same brief and framing, with the notes cut down. Ruth's silence about the money and Owen's talk of the garden are properties of subjects. The debt is an assertion that names both. Supper and the two chairs are a property of the table.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "The house",
+    "tone": "Careful, domestic",
+    "writing_style": "Close third, past tense, plain. Use the facts the records give.",
+    "entities": [
+      {
+        "id": "entity_ruth",
+        "name": "Ruth",
+        "notes": "Owns the house on Mill Lane."
+      },
+      {
+        "id": "entity_owen",
+        "name": "Owen",
+        "notes": "Lodger in the back room."
+      },
+      {
+        "id": "entity_table",
+        "name": "The kitchen table",
+        "notes": ""
+      },
+      {
+        "id": "entity_dora",
+        "name": "Dora",
+        "notes": "Ruth's sister."
+      },
+      {
+        "id": "entity_mill_lane",
+        "name": "Mill Lane",
+        "notes": ""
+      },
+      {
+        "id": "entity_garden",
+        "name": "The back garden",
+        "notes": ""
+      },
+      {
+        "id": "entity_post_office",
+        "name": "The post office",
+        "notes": ""
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_ruth_silent",
+        "entity_id": "entity_ruth",
+        "statement": "Ruth will not mention the money Owen owes her."
+      },
+      {
+        "id": "prop_owen_garden",
+        "entity_id": "entity_owen",
+        "statement": "At the table Owen talks about the garden and nothing else."
+      },
+      {
+        "id": "prop_table_supper",
+        "entity_id": "entity_table",
+        "statement": "Supper is soup and bread. There are two chairs."
+      },
+      {
+        "id": "prop_ruth_mornings",
+        "entity_id": "entity_ruth",
+        "statement": "Ruth works mornings at the post office."
+      },
+      {
+        "id": "prop_ruth_coat",
+        "entity_id": "entity_ruth",
+        "statement": "Ruth keeps her late husband's coat on the hook by the back door."
+      },
+      {
+        "id": "prop_owen_beans",
+        "entity_id": "entity_owen",
+        "statement": "Owen is growing runner beans along the back fence."
+      },
+      {
+        "id": "prop_dora_sundays",
+        "entity_id": "entity_dora",
+        "statement": "Dora lives two streets away and visits on Sundays."
+      },
+      {
+        "id": "prop_garden_sun",
+        "entity_id": "entity_garden",
+        "statement": "The garden gets sun only in the afternoon."
+      },
+      {
+        "id": "prop_lane_bus",
+        "entity_id": "entity_mill_lane",
+        "statement": "The 14 bus stops at the end of Mill Lane."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_rent",
+        "entity_ids": [
+          "entity_ruth",
+          "entity_owen"
+        ],
+        "statement": "Owen owes Ruth three months' rent, and they live in the same house."
+      },
+      {
+        "id": "assertion_dora_leave",
+        "entity_ids": [
+          "entity_dora",
+          "entity_ruth",
+          "entity_owen"
+        ],
+        "statement": "Dora thinks Ruth should ask Owen to leave."
+      }
+    ],
+    "events": [
+      {
+        "id": "event_owen_moves_in",
+        "title": "Owen moves in",
+        "description": "Owen took the back room in March.",
+        "entity_ids": [
+          "entity_owen",
+          "entity_ruth"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_dinner",
+        "type": "scene",
+        "title": "Dinner",
+        "brief": "They eat dinner.",
+        "subject_ids": [
+          "entity_ruth",
+          "entity_owen",
+          "entity_table"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_dinner"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

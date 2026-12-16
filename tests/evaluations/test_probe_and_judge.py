@@ -15,8 +15,10 @@ from agentic_writing_system.evaluations.comparison import compare, spreads
 from agentic_writing_system.evaluations.judge import (
     BIBLE_RUBRIC_VERSION,
     PROSE_RUBRIC_VERSION,
+    fidelity_user_message,
     issues_note,
     prose_reading_prompt,
+    prose_user_message,
     score_from_issues,
 )
 from agentic_writing_system.evaluations.models import (
@@ -28,7 +30,7 @@ from agentic_writing_system.evaluations.models import (
 )
 from agentic_writing_system.evaluations.report import format_comparison
 from agentic_writing_system.evaluations.runner import Runner
-from agentic_writing_system.evaluations.suite import load_suite
+from agentic_writing_system.evaluations.suite import load_suite, load_suite_files
 from agentic_writing_system.model_configuration.configs import ModelConfig
 from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.config_store import ConfigStore
@@ -223,9 +225,9 @@ def test_the_note_lists_the_worst_issue_first() -> None:
     assert "no issues" in issues_note([])
 
 
-def test_the_prose_rubric_is_version_five_and_reads_one_dimension() -> None:
+def test_the_prose_rubric_is_version_six_and_reads_one_dimension() -> None:
     assert BIBLE_RUBRIC_VERSION == "1"
-    assert PROSE_RUBRIC_VERSION == "5"
+    assert PROSE_RUBRIC_VERSION == "6"
     prompt = prose_reading_prompt("coherence")
     assert "The dimension is coherence:" in prompt
     assert "You do not give a score." in prompt
@@ -236,6 +238,38 @@ def test_the_prose_rubric_is_version_five_and_reads_one_dimension() -> None:
     assert "a beat the brief names is major" in prompt
     assert "the scene's action centres on is major" in prompt
     assert "duplicated" not in prose_reading_prompt("scene_effectiveness")
+    assert "writing style" not in prose_reading_prompt("prose_quality")
+    fidelity = prose_reading_prompt("bible_fidelity")
+    assert "The dimension is bible_fidelity:" in fidelity
+    assert "the brief wins" in fidelity
+    assert "A fact the scene does not bring into play is not an issue" in fidelity
+
+
+def test_only_the_fidelity_reading_is_given_the_whole_bible() -> None:
+    drafts = dict(load_suite_files())
+    before = drafts["scene-records-dinner"].starting_document
+    assert before is not None
+    after = before.model_copy(
+        update={
+            "units": [
+                unit.model_copy(update={"prose": "They ate."}) for unit in before.units
+            ]
+        }
+    )
+    reading = prose_user_message(before, after)
+    assert "Writing style" not in reading
+    assert "will not mention the money" not in reading
+    assert "Entity Ruth" in reading
+    assert reading.endswith("Prose:\nThey ate.")
+    fidelity = fidelity_user_message(before, after)
+    assert fidelity.startswith("Brief:\nThey eat dinner.")
+    assert "Tone: Careful, domestic" in fidelity
+    assert "Writing style: Close third" in fidelity
+    assert "Property: Ruth will not mention the money Owen owes her." in fidelity
+    assert "Assertion about Ruth, Owen\nOwen owes Ruth three months' rent" in fidelity
+    assert "Event Owen moves in\nTakes part: Owen, Ruth" in fidelity
+    assert "Entity Dora" in fidelity
+    assert fidelity.endswith("Prose:\nThey ate.")
 
 
 @pytest.mark.asyncio
@@ -250,7 +284,7 @@ async def test_each_prose_dimension_is_read_on_its_own_and_scored_by_the_rule(
     evals = SqlEvalStore(engine)
     stories = SqlStoryStore(engine)
     stored = await load_suite(evals, user_id)
-    fixture = next(item for item in stored if item.fixture_id == "scene-dinner")
+    fixture = next(item for item in stored if item.fixture_id == "scene-records-dinner")
     prose = "Ruth set the bowls down. She thought of the rent, and said it."
 
     async def write(**kwargs: object) -> SceneResult:
@@ -301,8 +335,13 @@ async def test_each_prose_dimension_is_read_on_its_own_and_scored_by_the_rule(
     reloaded = await evals.get_run(user_id, run.eval_id)
     assert reloaded is not None
     by_dimension = {score.dimension: score for score in reloaded.scores}
-    assert set(by_dimension) == {"coherence", "prose_quality", "scene_effectiveness"}
-    assert {score.rubric_version for score in reloaded.scores} == {"5"}
+    assert set(by_dimension) == {
+        "coherence",
+        "prose_quality",
+        "scene_effectiveness",
+        "bible_fidelity",
+    }
+    assert {score.rubric_version for score in reloaded.scores} == {"6"}
     assert by_dimension["prose_quality"].value == 5
     assert by_dimension["prose_quality"].issues == []
     assert by_dimension["coherence"].value == 5
@@ -313,4 +352,7 @@ async def test_each_prose_dimension_is_read_on_its_own_and_scored_by_the_rule(
     assert effectiveness.issues[0].quote == "the rent"
     call_ids = [score.judge_call_ids for score in reloaded.scores]
     assert all(len(ids) == 1 for ids in call_ids)
-    assert len({ids[0] for ids in call_ids}) == 3
+    assert len({ids[0] for ids in call_ids}) == 4
+    fidelity = by_dimension["bible_fidelity"]
+    assert fidelity.value == 2
+    assert fidelity.issues[0].problem.startswith("Ruth raises the rent")

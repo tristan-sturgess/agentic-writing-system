@@ -1,10 +1,10 @@
-"""The judge. Three scores, no aggregate.
+"""The judge. A score per dimension, no aggregate.
 
 The node is ``judge``. A fixture that names ``bible`` is judged as
 construction, in one structured call. A fixture that names ``prose`` is judged
 as a scene: one reading per dimension lists issues, and a rule turns the
-issues into the score. A launch may name several configs. Each writes its own
-score rows.
+issues into the score. The fidelity reading is given the whole Story Bible.
+A launch may name several configs. Each writes its own score rows.
 """
 
 from __future__ import annotations
@@ -164,14 +164,17 @@ def bible_scores(
 
 
 PROSE_RUBRIC_ID = "prose"
-PROSE_RUBRIC_VERSION = "5"
+PROSE_RUBRIC_VERSION = "6"
 
-ProseDimension = Literal["coherence", "prose_quality", "scene_effectiveness"]
+ProseDimension = Literal[
+    "coherence", "prose_quality", "scene_effectiveness", "bible_fidelity"
+]
 
 PROSE_DIMENSIONS: tuple[ProseDimension, ...] = (
     "coherence",
     "prose_quality",
     "scene_effectiveness",
+    "bible_fidelity",
 )
 
 _PROSE_READING_INTRO = """\
@@ -242,14 +245,13 @@ A sentence that contradicts the previous sentence is a coherence issue. It is \
 not unresolved tension.""",
     ),
     "prose_quality": (
-        "Is the prose clear, fluent, and in the tone and style the brief and the "
-        "writing style asked for?",
+        "Is the prose clear and fluent, and in the style the brief asked for?",
         """\
 - critical: a passage the scene turns on is unintelligible, or the whole \
-scene is in a person, tense, or register the writing style rules out.
+scene is in a person, tense, or register the brief rules out.
 - major: a sentence a reader has to read twice to understand; a passage that \
-repeats an earlier one; a stretch that leaves the asked-for style or tone, \
-such as commentary in a plain register or ornament in a spare one.
+repeats an earlier one; a stretch that leaves a style or tone the brief asked \
+for, such as commentary where the brief asked for plain report.
 - minor: a local awkwardness, a word that jars, a redundant clause.""",
     ),
     "scene_effectiveness": (
@@ -266,6 +268,28 @@ as a coincidence, a person acting against what the records say of them so \
 the beat can happen, or a summary where the brief asked for the moment; or \
 the beat that carries the job is there but lands weakly.
 - minor: a small miss that does not change whether the job is done.""",
+    ),
+    "bible_fidelity": (
+        "Does the scene honour the Story Bible: what its records say about the "
+        "people, the places, and the past the scene shows, and the story's "
+        "premise, tone, themes, and writing style?",
+        """\
+- critical: the scene contradicts a record so that what happened or who \
+someone is changes, such as a character who raises what a record says they \
+never mention, knows what a record says they do not know, or is somewhere a \
+record rules out.
+- major: the scene brings a fact into play and does not honour it, such as a \
+reaction a record says a character always has, left out when its cause \
+happens; a stored trait or detail of a person or a place the scene centres on \
+is contradicted; or a stretch leaves the story's tone or writing style.
+- minor: a peripheral detail drifts from its record.
+A fact the scene does not bring into play is not an issue: a scene in which \
+nobody mentions the sea does not show whether someone who leaves the room at \
+talk of the sea would leave it. A detail the scene invents that no record \
+contradicts is not an issue. When the brief departs from the records, the \
+brief wins: prose that follows the brief where it contradicts a record is not \
+an issue, and prose that contradicts the records anywhere else is. Name the \
+record in the problem.""",
     ),
 }
 
@@ -339,13 +363,101 @@ def prose_user_message(before: StoryDocument, after: StoryDocument) -> str:
     return (
         "Brief:\n"
         f"{leaf.brief}\n\n"
-        "Writing style:\n"
-        f"{before.writing_style}\n\n"
         "Records the scene depicts:\n"
         f"{depicted or 'None'}\n\n"
         "Prose:\n"
         f"{written}"
     )
+
+
+def fidelity_user_message(before: StoryDocument, after: StoryDocument) -> str:
+    """The brief, the whole Story Bible, and the prose that was written.
+
+    The bible is the framing fields and every record other than the Narrative
+    Units, so the reading can see what the scene run was not given.
+    """
+    sectioned = _sectioned_scene(before)
+    if sectioned is not None:
+        by_id = {unit.id: unit for unit in before.units}
+        written = {unit.id: unit.prose for unit in after.units}
+        briefs = [f"Scene brief:\n{sectioned.brief}"]
+        prose: list[str] = []
+        for child_id in sectioned.child_ids:
+            child = by_id.get(child_id)
+            if child is None:
+                continue
+            briefs.append(f"Section brief:\n{child.brief}")
+            prose.append(written.get(child_id, ""))
+        brief_text = "\n\n".join(briefs)
+        prose_text = "\n\n".join(prose)
+    else:
+        leaves = [unit for unit in before.units if not unit.child_ids]
+        if len(leaves) != 1:
+            msg = "a prose judgment needs exactly one leaf"
+            raise ValueError(msg)
+        leaf = leaves[0]
+        brief_text = f"Brief:\n{leaf.brief}"
+        prose_text = next(
+            (unit.prose for unit in after.units if unit.id == leaf.id), ""
+        )
+    return f"{brief_text}\n\nStory Bible:\n{bible_text(before)}\n\nProse:\n{prose_text}"
+
+
+def bible_text(document: StoryDocument) -> str:
+    """The framing and every record but the units, by name rather than by id."""
+    names: dict[str, str] = {entity.id: entity.name for entity in document.entities}
+    names.update({event.id: event.title for event in document.events})
+    names.update({arc.id: arc.title for arc in document.arcs})
+
+    def named(ids: list[str]) -> str:
+        return ", ".join(names.get(record_id, record_id) for record_id in ids)
+
+    framing = [
+        f"{label}: {value}"
+        for label, value in (
+            ("Title", document.title),
+            ("Description", document.description),
+            ("Premise", document.premise),
+            ("Tone", document.tone),
+            ("Themes", document.themes),
+            ("Writing style", document.writing_style),
+        )
+        if value
+    ]
+    blocks = ["Framing\n" + ("\n".join(framing) or "None")]
+    for entity in document.entities:
+        lines = [f"Entity {entity.name}"]
+        if entity.notes:
+            lines.append(f"Notes: {entity.notes}")
+        lines.extend(
+            f"Property: {prop.statement}"
+            for prop in document.properties
+            if prop.entity_id == entity.id
+        )
+        blocks.append("\n".join(lines))
+    for assertion in document.assertions:
+        about = named(
+            list(assertion.entity_ids)
+            + list(assertion.event_ids)
+            + list(assertion.arc_ids)
+        )
+        blocks.append(f"Assertion about {about}\n{assertion.statement}")
+    for event in document.events:
+        who = named(list(event.entity_ids))
+        lines = [f"Event {event.title}"]
+        if who:
+            lines.append(f"Takes part: {who}")
+        if event.description:
+            lines.append(event.description)
+        blocks.append("\n".join(lines))
+    for arc in document.arcs:
+        lines = [f"Arc {arc.title}"]
+        if arc.event_ids:
+            lines.append(f"Events: {named(list(arc.event_ids))}")
+        if arc.description:
+            lines.append(arc.description)
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
 
 
 def _sectioned_scene(document: StoryDocument) -> NarrativeUnit | None:
@@ -386,8 +498,6 @@ def _sectioned_prose_message(
     prose_text = "\n\n".join(prose)
     return (
         f"{brief_text}\n\n"
-        "Writing style:\n"
-        f"{before.writing_style}\n\n"
         "Records the scene depicts:\n"
         f"{depicted or 'None'}\n\n"
         "Prose:\n"
@@ -420,8 +530,13 @@ async def judge_prose(
         base_prompt=prose_reading_prompt(dimension),
         response_format=ProseReading,
     )
+    content = (
+        fidelity_user_message(before, after)
+        if dimension == "bible_fidelity"
+        else prose_user_message(before, after)
+    )
     return await agent.ainvoke(
-        {"messages": [HumanMessage(content=prose_user_message(before, after))]},
+        {"messages": [HumanMessage(content=content)]},
         context=binding.context(
             story_id=story_id,
             workflow=JUDGE_WORKFLOW,

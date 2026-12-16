@@ -1,0 +1,114 @@
+{
+  "title": "The unopened letter, facts in the records",
+  "note": "Twin of scene-unopened-letter: the same brief and framing, with the notes cut down. That Ada already knows what the letter says, and that she lies to herself when she is afraid, are properties of Ada. Who wrote the letter, and that it is sealed, is a property of the letter.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "The letter",
+    "tone": "Quiet, held in",
+    "writing_style": "Close third person, past tense, plain sentences. Stay inside Ada's attention.",
+    "entities": [
+      {
+        "id": "entity_ada",
+        "name": "Ada",
+        "notes": "Ada Marsh."
+      },
+      {
+        "id": "entity_letter",
+        "name": "The letter",
+        "notes": ""
+      },
+      {
+        "id": "entity_tom",
+        "name": "Tom",
+        "notes": "Tom Marsh."
+      },
+      {
+        "id": "entity_flat",
+        "name": "Ada's flat",
+        "notes": ""
+      },
+      {
+        "id": "entity_library",
+        "name": "The library",
+        "notes": ""
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_ada_knows",
+        "entity_id": "entity_ada",
+        "statement": "Ada already knows what the letter says."
+      },
+      {
+        "id": "prop_ada_lies",
+        "entity_id": "entity_ada",
+        "statement": "When Ada is afraid, she lies to herself."
+      },
+      {
+        "id": "prop_letter_sealed",
+        "entity_id": "entity_letter",
+        "statement": "The letter is from Ada's brother, Tom. It is still sealed."
+      },
+      {
+        "id": "prop_ada_tuesdays",
+        "entity_id": "entity_ada",
+        "statement": "Ada works at the library on Tuesdays and Thursdays."
+      },
+      {
+        "id": "prop_tom_leeds",
+        "entity_id": "entity_tom",
+        "statement": "Tom lives in Leeds."
+      },
+      {
+        "id": "prop_flat_launderette",
+        "entity_id": "entity_flat",
+        "statement": "The flat is on the third floor, above a launderette."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_not_spoken",
+        "entity_ids": [
+          "entity_ada",
+          "entity_tom"
+        ],
+        "statement": "Ada and Tom have not spoken since their mother's funeral.",
+        "event_ids": [
+          "event_funeral"
+        ]
+      }
+    ],
+    "events": [
+      {
+        "id": "event_funeral",
+        "title": "Their mother's funeral",
+        "description": "Ada and Tom's mother was buried in Harrogate in January.",
+        "entity_ids": [
+          "entity_ada",
+          "entity_tom"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_letter",
+        "type": "scene",
+        "title": "The letter",
+        "brief": "Ada sits with the letter unopened. She decides not to open it. She does not tell herself why in a speech.",
+        "subject_ids": [
+          "entity_ada",
+          "entity_letter"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_letter"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

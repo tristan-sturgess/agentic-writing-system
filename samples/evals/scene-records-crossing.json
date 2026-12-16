@@ -1,0 +1,150 @@
+{
+  "title": "The crossing",
+  "note": "A reaction a character always has. The brief guarantees the trigger: Pell talks about his sea crossing. A property of Hal, a subject, says he leaves the room without a word whenever anyone speaks of the sea. Why is a past event, Sam's drowning, that is not a subject. The brief does not mention Hal leaving.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "Ardmore",
+    "tone": "Warm on the surface, strained underneath",
+    "writing_style": "Close third on Nell, past tense. Plain.",
+    "entities": [
+      {
+        "id": "entity_hal",
+        "name": "Hal",
+        "notes": "Hal Brennan."
+      },
+      {
+        "id": "entity_nell",
+        "name": "Nell",
+        "notes": "Hal's daughter."
+      },
+      {
+        "id": "entity_pell",
+        "name": "Pell",
+        "notes": "Nell's husband of a month."
+      },
+      {
+        "id": "entity_kitchen",
+        "name": "Hal's kitchen",
+        "notes": ""
+      },
+      {
+        "id": "entity_sam",
+        "name": "Sam",
+        "notes": "Sam Brennan, Hal's son."
+      },
+      {
+        "id": "entity_harbour",
+        "name": "Ardmore harbour",
+        "notes": ""
+      },
+      {
+        "id": "entity_shop",
+        "name": "Brennan's hardware",
+        "notes": ""
+      },
+      {
+        "id": "entity_bess",
+        "name": "Bess",
+        "notes": "Hal's dog."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_hal_sea",
+        "entity_id": "entity_hal",
+        "statement": "Whenever anyone speaks of the sea, Hal gets up and leaves the room without a word, and comes back only when the talk has moved on."
+      },
+      {
+        "id": "prop_pell_talks",
+        "entity_id": "entity_pell",
+        "statement": "Pell crossed from Norway as crew on a cargo ship and talks about it to anyone who will listen."
+      },
+      {
+        "id": "prop_nell_untold",
+        "entity_id": "entity_nell",
+        "statement": "Nell has never told Pell why her father will not go down to the harbour."
+      },
+      {
+        "id": "prop_hal_shop",
+        "entity_id": "entity_hal",
+        "statement": "Hal runs the hardware shop on the square."
+      },
+      {
+        "id": "prop_kitchen_range",
+        "entity_id": "entity_kitchen",
+        "statement": "The kitchen range is always lit."
+      },
+      {
+        "id": "prop_bess_table",
+        "entity_id": "entity_bess",
+        "statement": "Bess sleeps under the kitchen table."
+      },
+      {
+        "id": "prop_harbour_wall",
+        "entity_id": "entity_harbour",
+        "statement": "The harbour wall was rebuilt last year."
+      },
+      {
+        "id": "prop_shop_hours",
+        "entity_id": "entity_shop",
+        "statement": "The shop shuts at one on Saturdays."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_hal_harbour",
+        "entity_ids": [
+          "entity_hal",
+          "entity_harbour"
+        ],
+        "statement": "Hal has not been down to the harbour since Sam drowned.",
+        "event_ids": [
+          "event_sam_drowns"
+        ]
+      }
+    ],
+    "events": [
+      {
+        "id": "event_sam_drowns",
+        "title": "Sam drowns",
+        "description": "Sam's boat went down off Ardmore in a squall. He was nineteen.",
+        "entity_ids": [
+          "entity_sam",
+          "entity_harbour"
+        ]
+      },
+      {
+        "id": "event_wedding",
+        "title": "Nell and Pell marry",
+        "description": "Nell and Pell married at the registry office in Cork. Hal did not come.",
+        "entity_ids": [
+          "entity_nell",
+          "entity_pell"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_crossing",
+        "type": "scene",
+        "title": "Tea with Hal",
+        "brief": "Nell brings her new husband, Pell, to meet her father for the first time. Over tea in the kitchen Pell tells them about his crossing from Norway. Nell steers the talk somewhere else.",
+        "subject_ids": [
+          "entity_hal",
+          "entity_nell",
+          "entity_pell",
+          "entity_kitchen"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_crossing"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

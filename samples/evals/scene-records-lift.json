@@ -1,0 +1,143 @@
+{
+  "title": "The lift",
+  "note": "A manner between two people, held in an assertion that names both subjects: since their father's funeral Wren calls Tom only by their surname and does not look at him when she speaks to him. A property of Tom says he hums when he drives. The brief guarantees that they talk and that he drives.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "Kiln Road",
+    "tone": "Cold, clipped",
+    "writing_style": "Close third on Tom, past tense. The dialogue carries most of it.",
+    "entities": [
+      {
+        "id": "entity_wren",
+        "name": "Wren",
+        "notes": "Wren Asher."
+      },
+      {
+        "id": "entity_tom",
+        "name": "Tom",
+        "notes": "Tom Asher. Wren's brother."
+      },
+      {
+        "id": "entity_van",
+        "name": "Tom's van",
+        "notes": ""
+      },
+      {
+        "id": "entity_station",
+        "name": "Harlow station",
+        "notes": ""
+      },
+      {
+        "id": "entity_frank",
+        "name": "Frank",
+        "notes": "Frank Asher, their father."
+      },
+      {
+        "id": "entity_june",
+        "name": "June",
+        "notes": "Tom's wife."
+      },
+      {
+        "id": "entity_house",
+        "name": "The house on Kiln Road",
+        "notes": ""
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_tom_hums",
+        "entity_id": "entity_tom",
+        "statement": "Tom hums when he drives."
+      },
+      {
+        "id": "prop_wren_london",
+        "entity_id": "entity_wren",
+        "statement": "Wren lives in London."
+      },
+      {
+        "id": "prop_van_seat",
+        "entity_id": "entity_van",
+        "statement": "The van's passenger seat is covered in dog hair."
+      },
+      {
+        "id": "prop_station_platform",
+        "entity_id": "entity_station",
+        "statement": "Harlow station has one platform."
+      },
+      {
+        "id": "prop_house_sale",
+        "entity_id": "entity_house",
+        "statement": "The house on Kiln Road is up for sale."
+      },
+      {
+        "id": "prop_june_nurse",
+        "entity_id": "entity_june",
+        "statement": "June works nights at the hospital."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_surname",
+        "entity_ids": [
+          "entity_wren",
+          "entity_tom"
+        ],
+        "statement": "Since their father's funeral, Wren calls Tom only 'Asher', never his first name, and does not look at him when she speaks to him.",
+        "event_ids": [
+          "event_funeral"
+        ]
+      },
+      {
+        "id": "assertion_school",
+        "entity_ids": [
+          "entity_june",
+          "entity_wren"
+        ],
+        "statement": "June and Wren were at school together."
+      },
+      {
+        "id": "assertion_will",
+        "entity_ids": [
+          "entity_frank",
+          "entity_tom",
+          "entity_house"
+        ],
+        "statement": "Frank left the house on Kiln Road to Tom."
+      }
+    ],
+    "events": [
+      {
+        "id": "event_funeral",
+        "title": "Frank's funeral",
+        "description": "Frank Asher was buried at St Mary's in October.",
+        "entity_ids": [
+          "entity_frank",
+          "entity_wren",
+          "entity_tom"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_lift",
+        "type": "scene",
+        "title": "The lift",
+        "brief": "Wren has missed the last bus. She asks Tom for a lift to the station, and he drives her there in the van. Neither of them mentions the house.",
+        "subject_ids": [
+          "entity_wren",
+          "entity_tom",
+          "entity_van"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_lift"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

@@ -1,0 +1,122 @@
+{
+  "title": "The envelope, facts in the records",
+  "note": "Twin of scene-envelope: the same brief and framing, with the notes cut down. That Voss does not know what is in the envelope, and that Inez does not pay, are properties of subjects. The booth, the cold coffee, and the door are a property of the diner. The hard-boiled register is in the writing style, as in the pair.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "The diner",
+    "tone": "Flat, wary",
+    "writing_style": "Hard-boiled prose, past tense. Short sentences. No one thinks on the page, and nothing is described lyrically.",
+    "entities": [
+      {
+        "id": "entity_voss",
+        "name": "Voss",
+        "notes": "Courier."
+      },
+      {
+        "id": "entity_inez",
+        "name": "Inez",
+        "notes": ""
+      },
+      {
+        "id": "entity_diner",
+        "name": "The diner",
+        "notes": "Marty's, on Fourth Street."
+      },
+      {
+        "id": "entity_marty",
+        "name": "Marty",
+        "notes": "Owns the diner."
+      },
+      {
+        "id": "entity_kessler",
+        "name": "Kessler",
+        "notes": ""
+      },
+      {
+        "id": "entity_buick",
+        "name": "Voss's car",
+        "notes": "A grey Buick."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_voss_sealed",
+        "entity_id": "entity_voss",
+        "statement": "Voss carries a sealed envelope, and he does not know what is in it."
+      },
+      {
+        "id": "prop_inez_takes",
+        "entity_id": "entity_inez",
+        "statement": "Inez takes the envelope and does not pay Voss."
+      },
+      {
+        "id": "prop_diner_booth",
+        "entity_id": "entity_diner",
+        "statement": "They sit in a booth at the back. The coffee has gone cold. The door is in Voss's line of sight."
+      },
+      {
+        "id": "prop_voss_dry",
+        "entity_id": "entity_voss",
+        "statement": "Voss quit drinking two years ago."
+      },
+      {
+        "id": "prop_marty_quiet",
+        "entity_id": "entity_marty",
+        "statement": "Marty does not ask questions."
+      },
+      {
+        "id": "prop_kessler_cash",
+        "entity_id": "entity_kessler",
+        "statement": "Kessler pays in cash, on Fridays."
+      },
+      {
+        "id": "prop_buick_door",
+        "entity_id": "entity_buick",
+        "statement": "The Buick's passenger door does not open from outside."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_works_for",
+        "entity_ids": [
+          "entity_voss",
+          "entity_kessler"
+        ],
+        "statement": "Voss carries for Kessler."
+      }
+    ],
+    "events": [
+      {
+        "id": "event_pickup",
+        "title": "The pickup",
+        "description": "That morning Kessler gave Voss the envelope at the garage on Pike.",
+        "entity_ids": [
+          "entity_voss",
+          "entity_kessler"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_envelope",
+        "type": "scene",
+        "title": "The envelope",
+        "brief": "Voss hands Inez the envelope in the diner. She takes it.",
+        "subject_ids": [
+          "entity_voss",
+          "entity_inez",
+          "entity_diner"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_envelope"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

@@ -1,0 +1,107 @@
+{
+  "title": "Seven",
+  "note": "The framing. The brief is a child's birthday party, which a writer would make warm by default. The tone is dread, the themes are inheritance and what children are made to owe, the premise is a family waiting for each other to leave a house, and the writing style is present tense through Clare with dialogue reported and never quoted. The writer is given the tone and the writing style. It is not given the premise or the themes.",
+  "workflow": "scene",
+  "judge_targets": [
+    "prose"
+  ],
+  "starting_document": {
+    "title": "The Fenwick house",
+    "premise": "Grandfather Fenwick's will leaves the house to whichever of his children cares for it longest. Three of them live in it, and each is waiting for the others to leave.",
+    "tone": "Dread. Nothing in this house is safe, and no one says so.",
+    "themes": "Inheritance. What children are made to owe. Politeness used as a weapon.",
+    "writing_style": "Present tense. Told through what Clare notices. Dialogue is reported, never quoted.",
+    "entities": [
+      {
+        "id": "entity_lily",
+        "name": "Lily",
+        "notes": "Lily Fenwick, Clare's daughter."
+      },
+      {
+        "id": "entity_clare",
+        "name": "Clare",
+        "notes": "Clare Fenwick."
+      },
+      {
+        "id": "entity_rob",
+        "name": "Rob",
+        "notes": "Rob Fenwick, Clare's brother."
+      },
+      {
+        "id": "entity_jo",
+        "name": "Jo",
+        "notes": "Jo Fenwick, Clare's sister."
+      },
+      {
+        "id": "entity_house",
+        "name": "The Fenwick house",
+        "notes": ""
+      },
+      {
+        "id": "entity_grandfather",
+        "name": "Grandfather Fenwick",
+        "notes": ""
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_lily_seven",
+        "entity_id": "entity_lily",
+        "statement": "Lily turns seven."
+      },
+      {
+        "id": "prop_rob_gifts",
+        "entity_id": "entity_rob",
+        "statement": "Rob gives expensive presents and mentions what they cost."
+      },
+      {
+        "id": "prop_jo_attic",
+        "entity_id": "entity_jo",
+        "statement": "Jo sleeps in the attic room and keeps it locked."
+      },
+      {
+        "id": "prop_house_cold",
+        "entity_id": "entity_house",
+        "statement": "The house is cold in every season."
+      },
+      {
+        "id": "prop_grandfather_clock",
+        "entity_id": "entity_grandfather",
+        "statement": "Grandfather Fenwick's clock in the hall still keeps time."
+      }
+    ],
+    "events": [
+      {
+        "id": "event_will_read",
+        "title": "The will is read",
+        "description": "Grandfather Fenwick's will was read in the dining room last spring.",
+        "entity_ids": [
+          "entity_clare",
+          "entity_rob",
+          "entity_jo",
+          "entity_grandfather"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_seven",
+        "type": "scene",
+        "title": "Seven",
+        "brief": "Lily's seventh birthday party, in the house. Rob brings a present. Lily blows out the candles.",
+        "subject_ids": [
+          "entity_lily",
+          "entity_clare",
+          "entity_rob",
+          "entity_house"
+        ]
+      }
+    ],
+    "unit_ids": [
+      "unit_seven"
+    ]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

@@ -76,17 +76,12 @@ def test_the_suite_loads_two_narrative_fixtures_and_two_scene_fixtures() -> None
 
 def test_the_writing_sets_name_scene_fixtures_the_bible_accepts() -> None:
     drafts = dict(load_suite_files())
-    specs = load_suite_set_files()
-    by_title = {spec.title: spec.fixture_ids for spec in specs}
-    writing = by_title["Writing scenes"]
-    assert (
-        by_title["Clean scenes"]
-        + by_title["Style and genre"]
-        + by_title["Faults in the bible or the brief"]
-        == writing
-    )
-    assert len(writing) == len(set(writing))
-    for fixture_id in writing:
+    by_title = {spec.title: spec.fixture_ids for spec in load_suite_set_files()}
+    notes = by_title["Scenes: facts on the notes"]
+    records = by_title["Scenes: facts in the records"]
+    assert len(notes) == 14
+    assert not set(notes) & set(records)
+    for fixture_id in notes + records:
         draft = drafts[fixture_id]
         assert draft.workflow == "scene"
         assert draft.messages == []
@@ -98,6 +93,18 @@ def test_the_writing_sets_name_scene_fixtures_the_bible_accepts() -> None:
         assert len(leaves) == 1
         assert leaves[0].type == "scene"
         assert leaves[0].brief
+
+
+def test_a_records_fixture_keeps_its_facts_off_the_notes() -> None:
+    drafts = dict(load_suite_files())
+    by_title = {spec.title: spec.fixture_ids for spec in load_suite_set_files()}
+    for fixture_id in by_title["Scenes: facts in the records"]:
+        document = drafts[fixture_id].starting_document
+        assert document is not None
+        assert all(len(entity.notes) <= 60 for entity in document.entities)
+        assert document.properties
+        subjects = set(document.units[0].subject_ids)
+        assert any(entity.id not in subjects for entity in document.entities)
 
 
 def test_a_leaf_depicts_a_subject_by_its_title() -> None:
