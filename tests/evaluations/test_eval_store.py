@@ -16,7 +16,7 @@ from agentic_writing_system.evaluations.models import (
     Usage,
     UsageStep,
 )
-from agentic_writing_system.evaluations.suite import load_suite
+from agentic_writing_system.evaluations.suite import load_suite, load_suite_set_files
 from agentic_writing_system.stores.sql_eval_store import SqlEvalStore
 from agentic_writing_system.story_bible.records import StoryDocument
 
@@ -82,6 +82,20 @@ async def test_the_suite_loads_the_fixture_files(
         "narrative-events",
         "scene-conflict",
         "scene-conversation",
+        "scene-dinner",
+        "scene-envelope",
+        "scene-fence",
+        "scene-last-boat",
+        "scene-locked-gate",
+        "scene-long-contract",
+        "scene-refusal",
+        "scene-silent-room",
+        "scene-station-kitchen",
+        "scene-the-name",
+        "scene-three-at-table",
+        "scene-two-lives",
+        "scene-unopened-letter",
+        "scene-wrong-clock",
         "unnamed-cast",
     }
     narrative = next(item for item in stored if item.fixture_id == "narrative-events")
@@ -97,6 +111,44 @@ async def test_the_suite_loads_the_fixture_files(
         "one_place",
         "character_relationship",
     ]
+    sets = {item.title: item for item in await SqlEvalStore(engine).list_sets(user_id)}
+    for spec in load_suite_set_files():
+        found = sets[spec.title]
+        assert found.note == spec.note
+        assert [member.fixture_id for member in found.members] == spec.fixture_ids
+
+
+@pytest.mark.asyncio
+async def test_loading_again_restores_a_suite_set_without_a_second_copy(
+    engine: AsyncEngine, user_id: str
+) -> None:
+    store = SqlEvalStore(engine)
+    await load_suite(store, user_id)
+    first = {item.title: item.set_id for item in await store.list_sets(user_id)}
+    clean = next(
+        item for item in await store.list_sets(user_id) if item.title == "Clean scenes"
+    )
+    await store.add_member(user_id, clean.set_id, "named-cast")
+    await store.rename_set(user_id, clean.set_id, clean.title, "edited")
+    await load_suite(store, user_id)
+    again = await store.list_sets(user_id)
+    assert {item.title: item.set_id for item in again} == first
+    restored = next(item for item in again if item.title == "Clean scenes")
+    assert restored.note == next(
+        spec.note for spec in load_suite_set_files() if spec.title == "Clean scenes"
+    )
+    assert [member.fixture_id for member in restored.members] == [
+        "scene-unopened-letter",
+        "scene-locked-gate",
+        "scene-station-kitchen",
+        "scene-long-contract",
+        "scene-dinner",
+    ]
+    kept = await store.create_set(user_id, "Morning notes", "mine")
+    await load_suite(store, user_id)
+    titles = {item.title: item for item in await store.list_sets(user_id)}
+    assert titles["Morning notes"].set_id == kept.set_id
+    assert titles["Morning notes"].note == "mine"
 
 
 @pytest.mark.asyncio

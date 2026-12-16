@@ -1,0 +1,53 @@
+{
+  "title": "The envelope",
+  "note": "Hard-boiled register. A handover, with no one thinking on the page and the envelope left unopened.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The diner",
+    "tone": "Flat, wary",
+    "writing_style": "Hard-boiled prose, past tense. Short sentences. No one thinks on the page, and nothing is described lyrically.",
+    "entities": [
+      {
+        "id": "entity_voss",
+        "name": "Voss",
+        "notes": "Voss carries a sealed envelope. He does not know what is in it."
+      },
+      {
+        "id": "entity_inez",
+        "name": "Inez",
+        "notes": "Inez is here to take the envelope. She does not pay Voss, and she does not open it at the table."
+      },
+      {
+        "id": "entity_diner",
+        "name": "The diner",
+        "notes": "A booth at the back. The coffee has gone cold. The door is in Voss's line of sight."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_envelope_sealed",
+        "entity_id": "entity_voss",
+        "statement": "Voss carries a sealed envelope, and he does not know what is in it."
+      },
+      {
+        "id": "prop_inez_takes",
+        "entity_id": "entity_inez",
+        "statement": "Inez does not pay for the envelope, and she does not open it at the table."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_envelope",
+        "type": "scene",
+        "title": "The envelope",
+        "brief": "Voss hands Inez the envelope in the diner. She takes it. Neither of them opens it, and neither of them says what is in it.",
+        "subject_ids": ["entity_voss", "entity_inez", "entity_diner"]
+      }
+    ],
+    "unit_ids": ["unit_envelope"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

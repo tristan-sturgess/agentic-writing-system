@@ -1,0 +1,60 @@
+{
+  "title": "Dinner",
+  "note": "A sparse brief. The debt, the forbidden topic, and how the two behave at the table are on the records, not in the brief.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The house",
+    "tone": "Careful, domestic",
+    "writing_style": "Close third, past tense, plain. Use the facts the records give.",
+    "entities": [
+      {
+        "id": "entity_ruth",
+        "name": "Ruth",
+        "notes": "Ruth cooked. She will not mention the money Owen owes her."
+      },
+      {
+        "id": "entity_owen",
+        "name": "Owen",
+        "notes": "Owen owes Ruth three months' rent. At the table he talks about the garden and nothing else."
+      },
+      {
+        "id": "entity_table",
+        "name": "The kitchen table",
+        "notes": "Supper is soup and bread. There are two chairs."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_ruth_silent",
+        "entity_id": "entity_ruth",
+        "statement": "Ruth will not mention the money Owen owes her."
+      },
+      {
+        "id": "prop_owen_garden",
+        "entity_id": "entity_owen",
+        "statement": "At the table Owen talks about the garden and nothing else."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_rent",
+        "entity_ids": ["entity_ruth", "entity_owen"],
+        "statement": "Owen owes Ruth three months' rent, and they live in the same house."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_dinner",
+        "type": "scene",
+        "title": "Dinner",
+        "brief": "They eat dinner.",
+        "subject_ids": ["entity_ruth", "entity_owen", "entity_table"]
+      }
+    ],
+    "unit_ids": ["unit_dinner"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

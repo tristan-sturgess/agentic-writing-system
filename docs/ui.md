@@ -284,7 +284,7 @@ The sets are at `/evaluations/sets`. The screen answers:
 
 - Which fixtures are in this set, and in what order?
 
-The page lists the user's sets. An empty list says there are no sets. The user can create a set, rename it, and delete it. Delete drops the set and its membership, and the fixture stays in the fixture list. The user can add a loaded fixture to a set and remove a member. A set is launched from the run screen.
+The page lists the user's sets. An empty list says there are no sets. `eval load` ensures the suite sets named in [architecture/evaluations.md](architecture/evaluations.md), and the next load restores their notes and membership. The user can create a set, rename it, and delete it. Delete drops the set and its membership, and the fixture stays in the fixture list. The user can add a loaded fixture to a set and remove a member. A set is launched from the run screen.
 
 ## Screens that are planned
 

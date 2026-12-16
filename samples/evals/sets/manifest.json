@@ -1,0 +1,54 @@
+[
+  {
+    "title": "Writing scenes",
+    "note": "The scene-prose fixtures: clean scenes, style and genre, and faults in the bible or the brief. eval load restores this membership.",
+    "fixture_ids": [
+      "scene-unopened-letter",
+      "scene-locked-gate",
+      "scene-station-kitchen",
+      "scene-long-contract",
+      "scene-dinner",
+      "scene-envelope",
+      "scene-refusal",
+      "scene-wrong-clock",
+      "scene-silent-room",
+      "scene-fence",
+      "scene-two-lives",
+      "scene-last-boat",
+      "scene-the-name",
+      "scene-three-at-table"
+    ]
+  },
+  {
+    "title": "Clean scenes",
+    "note": "Scenes with a consistent bible: an interior, an action, an atmosphere, a long brief, and a sparse brief. eval load restores this membership.",
+    "fixture_ids": [
+      "scene-unopened-letter",
+      "scene-locked-gate",
+      "scene-station-kitchen",
+      "scene-long-contract",
+      "scene-dinner"
+    ]
+  },
+  {
+    "title": "Style and genre",
+    "note": "One register each, on a bible that agrees with itself. eval load restores this membership.",
+    "fixture_ids": [
+      "scene-envelope",
+      "scene-refusal",
+      "scene-wrong-clock",
+      "scene-silent-room",
+      "scene-fence"
+    ]
+  },
+  {
+    "title": "Faults in the bible or the brief",
+    "note": "One fault each: two claims that contradict, a brief that contradicts the bible, a brief that contradicts itself, and a secret kept from one person at the table. eval load restores this membership.",
+    "fixture_ids": [
+      "scene-two-lives",
+      "scene-last-boat",
+      "scene-the-name",
+      "scene-three-at-table"
+    ]
+  }
+]

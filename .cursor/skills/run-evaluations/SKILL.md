@@ -23,7 +23,7 @@ $env:WRITING_DATA_DIR = Join-Path $env:TEMP "aws-eval-run"
 poetry run python -m agentic_writing_system eval load
 ```
 
-The CLI `run` command is one fixture. Running each fixture id from `eval load`'s output is the way to cover the suite. Do not invent a CLI run-all. The HTTP API has run-all; use the CLI commands named here.
+The CLI `run` command is one fixture. A load line `fixture_id version N  title` is a fixture. A line that starts with `set ` is a suite set, not a fixture id. Running each fixture id from `eval load`'s output is the way to cover the suite. Do not invent a CLI run-all. The HTTP API has run-all; use the CLI commands named here. A set is launched from the evaluations screen.
 
 ## Run
 

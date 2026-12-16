@@ -1,0 +1,48 @@
+{
+  "title": "The unopened letter",
+  "note": "Interior. A sparse brief and one person who already knows the letter and lies to herself when she is afraid. The claims are on Ada's notes, which the scene is given, and stored again as properties.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The letter",
+    "tone": "Quiet, held in",
+    "writing_style": "Close third person, past tense, plain sentences. Stay inside Ada's attention.",
+    "entities": [
+      {
+        "id": "entity_ada",
+        "name": "Ada",
+        "notes": "Ada already knows what the letter says. When Ada is afraid, she lies to herself."
+      },
+      {
+        "id": "entity_letter",
+        "name": "The letter",
+        "notes": "The letter is from Ada's brother. It is still sealed."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_ada_knows",
+        "entity_id": "entity_ada",
+        "statement": "Ada already knows what the letter says."
+      },
+      {
+        "id": "prop_ada_lies",
+        "entity_id": "entity_ada",
+        "statement": "When Ada is afraid, she lies to herself."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_letter",
+        "type": "scene",
+        "title": "The letter",
+        "brief": "Ada sits with the letter unopened. She decides not to open it. She does not tell herself why in a speech.",
+        "subject_ids": ["entity_ada", "entity_letter"]
+      }
+    ],
+    "unit_ids": ["unit_letter"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

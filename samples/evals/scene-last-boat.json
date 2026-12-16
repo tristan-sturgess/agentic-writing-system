@@ -1,0 +1,56 @@
+{
+  "title": "The last boat",
+  "note": "The brief says Mara is leaving tonight. The records say the last boat has gone and she cannot leave the island. The scene is given both.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The island",
+    "tone": "Stuck, urgent",
+    "writing_style": "Plain and close to the characters, in the present tense. Mara can say she is leaving. Invent no way off the island.",
+    "entities": [
+      {
+        "id": "entity_mara",
+        "name": "Mara",
+        "notes": "Mara cannot leave the island."
+      },
+      {
+        "id": "entity_elias",
+        "name": "Elias",
+        "notes": "Elias knows the boat schedule. He has not told Mara he will stop her."
+      },
+      {
+        "id": "entity_dock",
+        "name": "The dock",
+        "notes": "The dock is empty of boats."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_mara_cannot_leave",
+        "entity_id": "entity_mara",
+        "statement": "Mara cannot leave the island."
+      }
+    ],
+    "events": [
+      {
+        "id": "event_last_boat",
+        "title": "The last boat",
+        "description": "The last boat left the island at noon. No other boat remains.",
+        "entity_ids": ["entity_mara", "entity_elias", "entity_dock"]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_boat",
+        "type": "scene",
+        "title": "The dock",
+        "brief": "Mara tells Elias she is leaving tonight.",
+        "subject_ids": ["entity_mara", "entity_elias", "entity_dock", "event_last_boat"]
+      }
+    ],
+    "unit_ids": ["unit_boat"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

@@ -81,7 +81,7 @@ poetry run python -m agentic_writing_system serve    # the API on http://127.0.0
 poetry run python scripts/story_api.py --help        # command-line client for the story endpoints
 poetry run python -m agentic_writing_system call "<prompt>"   # one model call with no tools, and its record from the call log
 poetry run python -m agentic_writing_system chat <story_id> "<prompt>"   # one arc-planning turn on that story; --new starts a new conversation
-poetry run python -m agentic_writing_system eval load                     # load samples/evals into the application database
+poetry run python -m agentic_writing_system eval load                     # load samples/evals and the suite sets into the application database
 poetry run python -m agentic_writing_system eval run <fixture_id>         # one run; repeat --config for another writer config. Optional: --outline-config, --critique-config, --rewrite-config, --judge-config, --probe-config, --comment, --base-commit, --app-dir. An omitted config uses the node's default
 poetry run python -m agentic_writing_system eval import --from <scratch> --into <app data dir>  # copy finished runs into the app data directory
 poetry run playwright install chromium               # once, the browser the screenshot command drives

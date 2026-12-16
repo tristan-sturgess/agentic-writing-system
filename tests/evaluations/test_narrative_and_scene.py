@@ -21,7 +21,10 @@ from agentic_writing_system.evaluations.checks import no_prose_check, prose_only
 from agentic_writing_system.evaluations.expectations import evaluate_expectations
 from agentic_writing_system.evaluations.models import Expectation, FixtureDraft
 from agentic_writing_system.evaluations.runner import Runner, text_hash
-from agentic_writing_system.evaluations.suite import load_suite_files
+from agentic_writing_system.evaluations.suite import (
+    load_suite_files,
+    load_suite_set_files,
+)
 from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_conversation_store import SqlConversationStore
@@ -39,6 +42,7 @@ from agentic_writing_system.story_bible.records import (
     NarrativeUnitPatch,
     StoryDocument,
 )
+from agentic_writing_system.story_bible.rules import check_document
 from agentic_writing_system.story_bible.writes import UpdateUnit
 
 
@@ -63,11 +67,37 @@ def test_the_suite_loads_two_narrative_fixtures_and_two_scene_fixtures() -> None
     }
     scene = {name for name, draft in drafts.items() if draft.workflow == "scene"}
     assert narrative == {"narrative-events", "narrative-brief-change"}
-    assert scene == {"scene-conversation", "scene-conflict"}
+    assert {"scene-conversation", "scene-conflict"} <= scene
     assert drafts["narrative-events"].judge_targets == []
     assert drafts["scene-conversation"].judge_targets == ["prose"]
     assert drafts["scene-conversation"].messages == []
     assert drafts["narrative-brief-change"].expectations[0].after_message == 2
+
+
+def test_the_writing_sets_name_scene_fixtures_the_bible_accepts() -> None:
+    drafts = dict(load_suite_files())
+    specs = load_suite_set_files()
+    by_title = {spec.title: spec.fixture_ids for spec in specs}
+    writing = by_title["Writing scenes"]
+    assert (
+        by_title["Clean scenes"]
+        + by_title["Style and genre"]
+        + by_title["Faults in the bible or the brief"]
+        == writing
+    )
+    assert len(writing) == len(set(writing))
+    for fixture_id in writing:
+        draft = drafts[fixture_id]
+        assert draft.workflow == "scene"
+        assert draft.messages == []
+        assert draft.judge_targets == ["prose"]
+        document = draft.starting_document
+        assert document is not None
+        assert check_document(document) == []
+        leaves = [unit for unit in document.units if not unit.child_ids]
+        assert len(leaves) == 1
+        assert leaves[0].type == "scene"
+        assert leaves[0].brief
 
 
 def test_a_leaf_depicts_a_subject_by_its_title() -> None:

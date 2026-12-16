@@ -26,7 +26,7 @@ from agentic_writing_system.evaluations.report import (
     format_comparison,
 )
 from agentic_writing_system.evaluations.runner import Runner
-from agentic_writing_system.evaluations.suite import load_suite
+from agentic_writing_system.evaluations.suite import load_suite, load_suite_set_files
 from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.checkpointer import open_checkpointer
 from agentic_writing_system.stores.engine import (
@@ -51,18 +51,23 @@ from agentic_writing_system.turns.buffer import TurnBuffers
 
 
 async def load_fixtures(settings: Settings) -> str:
-    """Put the suite files and return the versions that were stored."""
+    """Put the suite files and return the versions and sets that were stored."""
     await asyncio.to_thread(run_migrations, settings)
     engine = create_app_engine(settings)
     try:
         await SqlUserStore(engine).ensure_user(LOCAL_USER_ID)
-        stored = await load_suite(SqlEvalStore(engine), LOCAL_USER_ID)
+        store = SqlEvalStore(engine)
+        stored = await load_suite(store, LOCAL_USER_ID)
+        sets = {item.title: item for item in await store.list_sets(LOCAL_USER_ID)}
     finally:
         await engine.dispose()
     lines = [
         f"{fixture.fixture_id} version {fixture.version}  {fixture.title}"
         for fixture in stored
     ]
+    for spec in load_suite_set_files():
+        found = sets[spec.title]
+        lines.append(f"set {found.title}  {len(found.members)} fixtures")
     return "\n".join(lines)
 
 

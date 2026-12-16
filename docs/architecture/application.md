@@ -337,7 +337,7 @@ These endpoints are the evaluations. The evaluations doc owns the fixture, the s
 
 `POST /runs/pairs`, the optional pairwise comparison, waits. The evaluations doc specifies it. This slice does not build it.
 
-The run task for `chat` and `narrative` is the turn task called once per fixture message with the run's `workflow_run_id` in the context, then the checks, the probes, and the judge, as [Background routines](#background-routines) says. A chat run is a sequence of turns on one conversation, each with its own turn row, so the run and the chat share one lifecycle and one stop. A `scene` run is one scene turn on the fixture's unit, with that `workflow_run_id`, and then the same checks and judge. It creates no conversation. The two scene fixtures each name one leaf.
+The run task for `chat` and `narrative` is the turn task called once per fixture message with the run's `workflow_run_id` in the context, then the checks, the probes, and the judge, as [Background routines](#background-routines) says. A chat run is a sequence of turns on one conversation, each with its own turn row, so the run and the chat share one lifecycle and one stop. A `scene` run is one scene turn on the fixture's unit, with that `workflow_run_id`, and then the same checks and judge. It creates no conversation. A scene fixture names one leaf.
 
 ## A turn
 

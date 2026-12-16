@@ -138,7 +138,10 @@ def main(
     )
     evaluate = sub.add_parser("eval", help="Load fixtures or run one and print it")
     eval_sub = evaluate.add_subparsers(dest="eval_command", required=True)
-    eval_sub.add_parser("load", help="Load samples/evals into the application database")
+    eval_sub.add_parser(
+        "load",
+        help="Load samples/evals and the suite sets into the application database",
+    )
     eval_run = eval_sub.add_parser("run", help="Run a fixture and print the comparison")
     eval_run.add_argument("fixture_id")
     eval_run.add_argument("--version", type=int, default=None)
