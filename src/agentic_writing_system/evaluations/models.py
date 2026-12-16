@@ -571,15 +571,42 @@ class Batch(BaseModel):
     )
     config_id: str = Field(
         default="",
-        description=("Writer config the launch named. Empty uses the saved selection."),
+        description=(
+            "Writer config the launch named. Empty uses the node's registry default."
+        ),
     )
     judge_config_ids: list[str] = Field(
         default_factory=list,
-        description="Judge configs the launch named. Empty uses the saved selection.",
+        description=(
+            "Judge configs the launch named. Empty uses the node's registry default."
+        ),
     )
     probe_config_ids: list[str] = Field(
         default_factory=list,
-        description="Probe configs the launch named. Empty uses the saved selection.",
+        description=(
+            "Probe configs the launch named. Empty uses the node's registry default."
+        ),
+    )
+    outline_config_id: str = Field(
+        default="",
+        description=(
+            "Outline config a scene launch named. Empty uses the node's registry "
+            "default. A chat or narrative launch that names one is refused."
+        ),
+    )
+    critique_config_id: str = Field(
+        default="",
+        description=(
+            "Critique config a scene launch named. Empty uses the node's registry "
+            "default. A chat or narrative launch that names one is refused."
+        ),
+    )
+    rewrite_config_id: str = Field(
+        default="",
+        description=(
+            "Rewrite config a scene launch named. Empty uses the node's registry "
+            "default. A chat or narrative launch that names one is refused."
+        ),
     )
     status: BatchStatus = Field(
         description="running, then finished or cancelled. A dead process stays running."

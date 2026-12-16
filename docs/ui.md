@@ -29,7 +29,10 @@ The layout in a view doc is the first attempt at answering the questions. It can
 | `/stories/{story_id}/history` | The history. |
 | `/stories/{story_id}/chat` | The chat. The writer selects the arc planner or the narrative planner. |
 | `/calls` | The call list: the model calls and tool calls the user's agents made. |
-| `/evaluations` | The fixtures, the sets, the comparison of their runs, and the history. |
+| `/evaluations` | The history of finished evaluation runs. |
+| `/evaluations/run` | Launch a fixture, a set, or every loaded fixture, and read that fixture's runs. |
+| `/evaluations/fixtures` | The loaded fixtures, read only. |
+| `/evaluations/sets` | The user's sets, and which fixtures each holds, in order. |
 | `/settings` | The model configs, the node selections, and the API key. |
 
 A story's page shows the story's title and a link to each view that is built, in a row under the title. The view on screen is marked. A view is linked once it has a screen, so the page does not offer a view that is not built yet. Each view has its own address, so a view can be added, replaced, or dropped without touching the others, and the view on screen survives a reload. The links keep the query string, so `?record=` carries from one view to the next. An **Export** action sits beside the story title and downloads the story's export document as JSON.
@@ -234,27 +237,54 @@ The export and the import of the config document are endpoints only. The screen 
 
 ## Evaluations
 
-Built. The screen is at `/evaluations`, behind an **Evaluations** link in the header of every screen, beside Calls. It belongs to the user and not to one story. [architecture/evaluations.md](architecture/evaluations.md) owns the fixture, the set, the batch, the run, the checks, the probe, the judge, the export, the history, and what a comparison lines up. [architecture/application.md](architecture/application.md) owns the endpoints. The screen answers:
+Built. The screens sit behind an **Evaluations** link in the header of every screen, beside Calls. The link opens `/evaluations`, the history. A row of links under the title switches among the history, a run, the fixtures, and the sets, and the screen on view is marked. They belong to the user and not to one story. [architecture/evaluations.md](architecture/evaluations.md) owns the fixture, the set, the batch, the run, the checks, the probe, the judge, the export, the history, and what a comparison lines up. [architecture/application.md](architecture/application.md) owns the endpoints.
+
+### History
+
+The history is at `/evaluations`. It answers:
+
+- How have the judge scores, the check pass rate, the duration, and the cost moved across finished runs?
+
+The user can limit it to one fixture. It charts the judge dimensions, the check pass rate, the duration, and the estimated cost against finish time. A judge chart uses a fixed axis from 0 to 5, so two runs are drawn on the same scale. A missing score is a gap. When there are no finished runs, the page says there is no history.
+
+### Run
+
+A run is at `/evaluations/run`. It answers:
 
 - Which fixture is this, and which writer model ran it?
 - Which checks failed, and which presence questions failed, and why?
 - What did each judge score, and why, and where did the judges spread?
 - What did the run cost, with the probe and the judge on their own lines?
-- Which fixtures are in this set, and in what order?
 - What comment and base commit did this launch send?
-- How have the judge scores, the check pass rate, the duration, and the cost moved across finished runs?
 
-The page lists the fixtures already loaded. An empty list says to load them with `python -m agentic_writing_system eval load`, because the screen does not import the suite files and it does not author a fixture. Choosing a fixture shows the runs of its latest version. **Run** launches that version on the saved selection for the fixture's writer node, or on a writer config chosen on the page. The writer node is the chat, the narrative planner, or the scene draft, as the evaluations doc says. Extra judge configs and extra probe configs can be named the same way. Naming one does not change the saved selection. A comment and a base commit can be sent with the launch. **Use current commit** fills the base commit from the service. If that lookup fails, the field stays empty. A launch that the API refuses is shown with its reason.
+Choosing a fixture shows the runs of its latest version. **Run** launches that version. **Run set** launches the set chosen on this screen as one batch. **Run all** launches every loaded fixture, including one that sits in no set. The same comment, base commit, and configs go on every run in the batch.
 
-The page also lists the user's sets. An empty list says there are no sets. The user can create a set, rename it, and delete it. Delete drops the set and its membership, and the fixture stays in the fixture list. The user can add a loaded fixture to a set and remove a member. **Run set** launches that set as one batch. **Run all** launches every loaded fixture, including one that sits in no set. The same comment, base commit, and configs go on every run in the batch.
+A comment and a base commit can be sent with the launch. **Use current commit** fills the base commit from the service. If that lookup fails, the field stays empty. A launch that the API refuses is shown with its reason.
+
+One config select is shown for each node the selected fixture's workflow calls, in registry order. A chat fixture offers the chat node, then the judge, then the probe. A narrative fixture offers the narrative node, then the judge, then the probe. A scene fixture offers the scene outline, the scene draft, the scene critique, the scene rewrite, then the judge, then the probe. Each select starts empty. It does not take the config saved for that node on the settings screen. The description names the node's default role, and an empty select leaves that node unnamed. The writer config is the chat node, the narrative node, or the scene draft. The outline, the critique, and the rewrite are named on their own. The judge and the probe each accept more than one config. The writer and the three scene nodes each accept one, and that choice can be cleared. Naming a config does not change the saved selection.
 
 A batch in progress shows which fixture is running and which are waiting. **Stop** cancels the run in progress and does not start the rest. One batch at a time. A second batch the API refuses is shown with its reason.
 
 Each run shows its writer model, its status, its comment, its base commit, the checks that failed, the presence questions that failed with the probe's reason, every judge score with its note, and the median and range when more than one judge model scored a dimension. A range wider than 1 is marked to read. The writer usage, the probe usage, and the judge usage are three lines. A cost the run could not price says so. **Export** downloads that run's result file. The file does not include the bible copies or the fixture messages. **Refresh** reads the comparison again. A run that is still going says so, and **Stop** asks it to stop. One the API reports as interrupted says that.
 
-History is on the same page. The user can limit it to one fixture. It charts the judge dimensions, the check pass rate, the duration, and the estimated cost against finish time. A judge chart uses a fixed axis from 0 to 5, so two runs are drawn on the same scale. A missing score is a gap. When there are no finished runs, the page says there is no history.
-
 The story list does not include a run's story. The run removes that story when it finishes. The comparison reads the copies the run stored.
+
+### Fixtures
+
+The fixtures are at `/evaluations/fixtures`. The screen is read-only. It answers:
+
+- Which fixture is this, and which version of it is on screen?
+- What are its title, id, workflow, and note, which judge targets does it name, what messages, expectations, and probes does it hold, and does it have a starting document?
+
+The page lists the fixtures already loaded. An empty list says to load them with `python -m agentic_writing_system eval load`, because the screen does not import the suite files and it does not author a fixture. Choosing a fixture shows one version of it. The versions can be chosen, and the version on screen stays read-only.
+
+### Sets
+
+The sets are at `/evaluations/sets`. The screen answers:
+
+- Which fixtures are in this set, and in what order?
+
+The page lists the user's sets. An empty list says there are no sets. The user can create a set, rename it, and delete it. Delete drops the set and its membership, and the fixture stays in the fixture list. The user can add a loaded fixture to a set and remove a member. A set is launched from the run screen.
 
 ## Screens that are planned
 

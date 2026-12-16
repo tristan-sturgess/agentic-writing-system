@@ -562,6 +562,8 @@ export function deleteCalls(): Promise<CallsDeleted> {
 }
 
 export type Fixture = Schemas['Fixture']
+export type Expectation = Schemas['Expectation']
+export type ProbeQuestion = Schemas['ProbeQuestion']
 export type Comparison = Schemas['Comparison']
 export type ComparedRun = Schemas['ComparedRun']
 export type RunView = Schemas['RunView']

@@ -8,6 +8,7 @@ import json
 import sys
 from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -60,6 +61,8 @@ from agentic_writing_system.call_log.records import (
 )
 from agentic_writing_system.call_log.store import CallLogStore
 from agentic_writing_system.evaluations.command import load_fixtures, run_fixture
+from agentic_writing_system.evaluations.transfer import format_import, import_runs
+from agentic_writing_system.model_configuration.configs import UnknownConfigError
 from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.checkpointer import open_checkpointer
 from agentic_writing_system.stores.engine import create_app_engine, create_sqlite_engine
@@ -145,11 +148,61 @@ def main(
         default=[],
         help=(
             "Writer config id. Repeat for one run per config. "
-            "Omitted uses the saved chat selection."
+            "Omitted uses the node's default."
         ),
+    )
+    eval_run.add_argument(
+        "--outline-config",
+        default=None,
+        help="Scene outline config. Omitted uses the node's default.",
+    )
+    eval_run.add_argument(
+        "--critique-config",
+        default=None,
+        help="Scene critique config. Omitted uses the node's default.",
+    )
+    eval_run.add_argument(
+        "--rewrite-config",
+        default=None,
+        help="Scene rewrite config. Omitted uses the node's default.",
     )
     eval_run.add_argument("--judge-config", action="append", default=[])
     eval_run.add_argument("--probe-config", action="append", default=[])
+    eval_run.add_argument(
+        "--comment",
+        default="",
+        help="Text stored on the run. The service does not read a diff.",
+    )
+    eval_run.add_argument(
+        "--base-commit",
+        default="",
+        help="Commit stored on the run. The string is stored as given.",
+    )
+    eval_run.add_argument(
+        "--app-dir",
+        default=None,
+        help=(
+            "Read the API key and the config document from this directory. "
+            "They are not written. Fixtures, stories, runs, the call log, and "
+            "checkpoints stay in the data directory."
+        ),
+    )
+    eval_import = eval_sub.add_parser(
+        "import",
+        help="Copy finished runs from a scratch directory into an app data directory",
+    )
+    eval_import.add_argument(
+        "--from",
+        dest="source",
+        required=True,
+        help="Scratch data directory the runs were written to.",
+    )
+    eval_import.add_argument(
+        "--into",
+        dest="destination",
+        required=True,
+        help="Application data directory that should show the runs.",
+    )
     args = parser.parse_args(argv)
     settings = replace(Settings.from_env(), install="local")
     if args.command == "serve":
@@ -234,7 +287,12 @@ def main(
         try:
             if args.eval_command == "load":
                 text = asyncio.run(load_fixtures(settings))
+            elif args.eval_command == "import":
+                text = asyncio.run(
+                    _import_runs(Path(args.source), Path(args.destination))
+                )
             else:
+                app_dir = Path(args.app_dir) if args.app_dir else None
                 text = asyncio.run(
                     run_fixture(
                         settings,
@@ -243,15 +301,35 @@ def main(
                         config_ids=args.config,
                         judge_config_ids=args.judge_config,
                         probe_config_ids=args.probe_config,
+                        outline_config_id=args.outline_config,
+                        critique_config_id=args.critique_config,
+                        rewrite_config_id=args.rewrite_config,
+                        comment=args.comment,
+                        base_commit=args.base_commit,
+                        app_dir=app_dir,
                         chat_model_factory=chat_model_factory,
                     )
                 )
         except MissingApiKeyError:
             _emit(_KEY_MESSAGE)
             raise SystemExit(1) from None
+        except (ValueError, UnknownConfigError) as exc:
+            _emit(str(exc))
+            raise SystemExit(1) from None
         _emit(text)
-        if text.startswith("No fixture"):
+        if text.startswith("No fixture") or text.startswith("No config"):
             raise SystemExit(1)
+
+
+def _data_settings(path: Path) -> Settings:
+    """Settings whose data directory is `path`. The rest comes from the environment."""
+    data_dir = path if path.is_absolute() else Path.cwd() / path
+    return replace(Settings.from_env(), data_dir=data_dir, install="local")
+
+
+async def _import_runs(source: Path, destination: Path) -> str:
+    counts = await import_runs(_data_settings(source), _data_settings(destination))
+    return format_import(counts)
 
 
 async def _run_call(

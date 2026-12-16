@@ -9,7 +9,11 @@ import { RecordsView } from './pages/RecordsView'
 import { StoryListPage } from './pages/StoryListPage'
 import { OpenRecords, StoryLayout } from './pages/StoryLayout'
 import { CallsPage } from './calls/CallsPage'
-import { EvaluationsPage } from './evaluations/EvaluationsPage'
+import { EvaluationsLayout } from './evaluations/EvaluationsLayout'
+import { FixturesPage } from './evaluations/FixturesPage'
+import { HistoryPage } from './evaluations/HistoryPage'
+import { RunPage } from './evaluations/RunPage'
+import { SetsPage } from './evaluations/SetsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TimelineView } from './timeline/TimelineView'
 
@@ -19,7 +23,16 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <StoryListPage /> },
       { path: 'calls', element: <CallsPage /> },
-      { path: 'evaluations', element: <EvaluationsPage /> },
+      {
+        path: 'evaluations',
+        element: <EvaluationsLayout />,
+        children: [
+          { index: true, element: <HistoryPage /> },
+          { path: 'run', element: <RunPage /> },
+          { path: 'fixtures', element: <FixturesPage /> },
+          { path: 'sets', element: <SetsPage /> },
+        ],
+      },
       { path: 'settings', element: <SettingsPage /> },
       {
         path: 'stories/:storyId',

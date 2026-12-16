@@ -54,6 +54,10 @@ class SceneTask(SceneHooks):
     workflow_run_id: str = ""
     key_user_id: str = ""
     draft_config_id: str | None = None
+    use_defaults: bool = False
+    outline_config_id: str | None = None
+    critique_config_id: str | None = None
+    rewrite_config_id: str | None = None
 
     async def on_step(
         self,
@@ -101,6 +105,10 @@ class SceneTask(SceneHooks):
                 hooks=self,
                 key_user_id=self.key_user_id,
                 draft_config_id=self.draft_config_id,
+                use_defaults=self.use_defaults,
+                outline_config_id=self.outline_config_id,
+                critique_config_id=self.critique_config_id,
+                rewrite_config_id=self.rewrite_config_id,
             )
         except asyncio.CancelledError:
             try:

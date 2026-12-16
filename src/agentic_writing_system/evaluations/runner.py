@@ -37,7 +37,6 @@ from agentic_writing_system.agents.scene.prompts import (
 )
 from agentic_writing_system.agents.scene.run import (
     CRITIQUE_NODE,
-    DRAFT_NODE,
     OUTLINE_NODE,
     REWRITE_NODE,
     SceneResult,
@@ -100,6 +99,37 @@ def text_hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def named_config(config_id: str | None) -> str | None:
+    """A config id the launch sent. Empty means the launch named nothing."""
+    if config_id is None or config_id == "":
+        return None
+    return config_id
+
+
+def scene_config_refusal(
+    workflow: str,
+    *,
+    outline_config_id: str | None,
+    critique_config_id: str | None,
+    rewrite_config_id: str | None,
+) -> str | None:
+    """Why a chat or narrative launch that names a scene node config is refused."""
+    named = [
+        label
+        for label, value in (
+            ("outline_config_id", outline_config_id),
+            ("critique_config_id", critique_config_id),
+            ("rewrite_config_id", rewrite_config_id),
+        )
+        if named_config(value)
+    ]
+    if not named or workflow == "scene":
+        return None
+    if len(named) == 1:
+        return f"{named[0]} applies only to a scene run."
+    return f"{', '.join(named)} apply only to a scene run."
+
+
 class Runner:
     """One workflow adapter, the stores, and the model bindings."""
 
@@ -145,6 +175,9 @@ class Runner:
         comment: str = "",
         base_commit: str = "",
         batch_id: str = "",
+        outline_config_id: str | None = None,
+        critique_config_id: str | None = None,
+        rewrite_config_id: str | None = None,
     ) -> Run:
         """Execute the fixture and return the stored run, scores included.
 
@@ -159,6 +192,9 @@ class Runner:
             comment=comment,
             base_commit=base_commit,
             batch_id=batch_id,
+            outline_config_id=outline_config_id,
+            critique_config_id=critique_config_id,
+            rewrite_config_id=rewrite_config_id,
         )
         try:
             return await self.complete(
@@ -167,6 +203,9 @@ class Runner:
                 config_id=config_id,
                 judge_config_ids=judge_config_ids,
                 probe_config_ids=probe_config_ids,
+                outline_config_id=outline_config_id,
+                critique_config_id=critique_config_id,
+                rewrite_config_id=rewrite_config_id,
             )
         except asyncio.CancelledError:
             await self.abandon(started, status="cancelled", error="")
@@ -187,19 +226,32 @@ class Runner:
         comment: str = "",
         base_commit: str = "",
         batch_id: str = "",
+        outline_config_id: str | None = None,
+        critique_config_id: str | None = None,
+        rewrite_config_id: str | None = None,
     ) -> Run:
         """Create the story and the run row at ``running``. No message is sent.
 
-        The named judge and probe configs are resolved here so a missing
-        config fails before a story exists. The saved selections are not
-        changed.
+        The named configs are resolved here so a missing config fails before
+        a story exists. An unnamed node uses the registry default. The saved
+        selections are not changed.
         """
         if fixture.workflow not in {"chat", "narrative", "scene"}:
             msg = f"No workflow adapter is registered for {fixture.workflow!r}."
             raise ValueError(msg)
+        refusal = scene_config_refusal(
+            fixture.workflow,
+            outline_config_id=outline_config_id,
+            critique_config_id=critique_config_id,
+            rewrite_config_id=rewrite_config_id,
+        )
+        if refusal is not None:
+            raise ValueError(refusal)
         writer = await self._writer_binding(fixture.workflow, config_id)
         if fixture.workflow == "scene":
-            await self._scene_bindings()
+            await self._scene_bindings(
+                outline_config_id, critique_config_id, rewrite_config_id
+            )
         if fixture.probes:
             await self._probe_bindings(probe_config_ids)
         if "bible" in fixture.judge_targets or "prose" in fixture.judge_targets:
@@ -283,9 +335,19 @@ class Runner:
         config_id: str | None = None,
         judge_config_ids: list[str] | None = None,
         probe_config_ids: list[str] | None = None,
+        outline_config_id: str | None = None,
+        critique_config_id: str | None = None,
+        rewrite_config_id: str | None = None,
     ) -> Run:
         """Send the messages, then the checks, the probes, and the judge."""
-        status, error, checks = await self._messages(run, fixture, config_id)
+        status, error, checks = await self._messages(
+            run,
+            fixture,
+            config_id,
+            outline_config_id=outline_config_id,
+            critique_config_id=critique_config_id,
+            rewrite_config_id=rewrite_config_id,
+        )
         bible_after = await self._load(run.story_id)
         model_calls, tool_calls = await self._logged(run.workflow_run_id)
         commits = await self._stories.history(EVAL_USER_ID, run.story_id)
@@ -390,6 +452,9 @@ class Runner:
         config_id = step.batch.config_id or None
         judge_config_ids = step.batch.judge_config_ids or None
         probe_config_ids = step.batch.probe_config_ids or None
+        outline_config_id = step.batch.outline_config_id or None
+        critique_config_id = step.batch.critique_config_id or None
+        rewrite_config_id = step.batch.rewrite_config_id or None
         try:
             started = await self.begin(
                 fixture,
@@ -399,6 +464,9 @@ class Runner:
                 comment=step.batch.comment,
                 base_commit=step.batch.base_commit,
                 batch_id=step.batch.batch_id,
+                outline_config_id=outline_config_id,
+                critique_config_id=critique_config_id,
+                rewrite_config_id=rewrite_config_id,
             )
         except Exception:
             logger.exception(
@@ -413,6 +481,9 @@ class Runner:
                 config_id=config_id,
                 judge_config_ids=judge_config_ids,
                 probe_config_ids=probe_config_ids,
+                outline_config_id=outline_config_id,
+                critique_config_id=critique_config_id,
+                rewrite_config_id=rewrite_config_id,
             )
         except asyncio.CancelledError:
             await self.abandon(started, status="cancelled", error="")
@@ -424,13 +495,27 @@ class Runner:
             await self.discard(started.story_id, started.thread_id)
 
     async def _messages(
-        self, run: Run, fixture: Fixture, config_id: str | None
+        self,
+        run: Run,
+        fixture: Fixture,
+        config_id: str | None,
+        *,
+        outline_config_id: str | None = None,
+        critique_config_id: str | None = None,
+        rewrite_config_id: str | None = None,
     ) -> tuple[RunStatus, str, list[Check]]:
         current = await self._store.get_run(self._user_id, run.eval_id)
         if current is not None and current.stop_requested:
             return "cancelled", "", []
         if fixture.workflow == "scene":
-            return await self._scene(run, fixture, config_id)
+            return await self._scene(
+                run,
+                fixture,
+                config_id,
+                outline_config_id=outline_config_id,
+                critique_config_id=critique_config_id,
+                rewrite_config_id=rewrite_config_id,
+            )
         send = self._send
         if fixture.workflow == "narrative":
             if self._send_narrative is None:
@@ -606,13 +691,24 @@ class Runner:
             )
 
     async def _scene(
-        self, run: Run, fixture: Fixture, config_id: str | None
+        self,
+        run: Run,
+        fixture: Fixture,
+        config_id: str | None,
+        *,
+        outline_config_id: str | None = None,
+        critique_config_id: str | None = None,
+        rewrite_config_id: str | None = None,
     ) -> tuple[RunStatus, str, list[Check]]:
         if self._scene_run is not None:
             result = await self._scene_run(
                 story_id=run.story_id,
                 workflow_run_id=run.workflow_run_id,
                 config_id=config_id,
+                use_defaults=True,
+                outline_config_id=named_config(outline_config_id),
+                critique_config_id=named_config(critique_config_id),
+                rewrite_config_id=named_config(rewrite_config_id),
             )
         else:
             result = await run_fixture_scene(
@@ -625,6 +721,10 @@ class Runner:
                 instance_id=self._instance_id,
                 draft_config_id=config_id,
                 secrets=self._secrets,
+                use_defaults=True,
+                outline_config_id=named_config(outline_config_id),
+                critique_config_id=named_config(critique_config_id),
+                rewrite_config_id=named_config(rewrite_config_id),
             )
         document = await self._load(run.story_id)
         checks = evaluate_expectations(
@@ -640,28 +740,36 @@ class Runner:
         self, workflow: str, config_id: str | None
     ) -> ModelBinding:
         node = "scene_draft" if workflow == "scene" else workflow
-        if config_id:
-            return await self._bindings.resolve_config(self._user_id, node, config_id)
-        return await self._bindings.resolve(self._user_id, node)
+        return await self._node_binding(node, config_id)
 
-    async def _scene_bindings(self) -> None:
-        for node in (OUTLINE_NODE, DRAFT_NODE, CRITIQUE_NODE, REWRITE_NODE):
-            await self._bindings.resolve(self._user_id, node)
+    async def _scene_bindings(
+        self,
+        outline_config_id: str | None,
+        critique_config_id: str | None,
+        rewrite_config_id: str | None,
+    ) -> None:
+        await self._node_binding(OUTLINE_NODE, outline_config_id)
+        await self._node_binding(CRITIQUE_NODE, critique_config_id)
+        await self._node_binding(REWRITE_NODE, rewrite_config_id)
+
+    async def _node_binding(self, node: str, config_id: str | None) -> ModelBinding:
+        named = named_config(config_id)
+        if named:
+            return await self._bindings.resolve_config(self._user_id, node, named)
+        return await self._bindings.resolve_default(self._user_id, node)
 
     async def _probe_bindings(self, config_ids: list[str] | None) -> list[ModelBinding]:
         if not config_ids:
-            return [await self._bindings.resolve(self._user_id, "probe")]
+            return [await self._node_binding("probe", None)]
         return [
-            await self._bindings.resolve_config(self._user_id, "probe", config_id)
-            for config_id in config_ids
+            await self._node_binding("probe", config_id) for config_id in config_ids
         ]
 
     async def _judge_bindings(self, config_ids: list[str] | None) -> list[ModelBinding]:
         if not config_ids:
-            return [await self._bindings.resolve(self._user_id, "judge")]
+            return [await self._node_binding("judge", None)]
         return [
-            await self._bindings.resolve_config(self._user_id, "judge", config_id)
-            for config_id in config_ids
+            await self._node_binding("judge", config_id) for config_id in config_ids
         ]
 
     async def discard(self, story_id: str, thread_id: str) -> None:

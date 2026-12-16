@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import quote
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Connection, Engine
@@ -77,6 +78,19 @@ def _configure_sqlite(engine: Engine, busy_timeout_ms: int) -> None:
     def _on_begin(conn: Connection) -> None:
         mode = conn.get_execution_options().get(_BEGIN_OPTION, "IMMEDIATE")
         conn.exec_driver_sql(f"BEGIN {mode}")
+
+
+def create_readonly_sqlite_engine(path: Path) -> AsyncEngine:
+    """Open a SQLite file for reading and do not write it.
+
+    The URI is read-only. This engine does not set the WAL pragma, which would
+    persist a journal mode on the file.
+    """
+    database = quote(path.resolve().as_posix(), safe="/:")
+    return create_async_engine(
+        f"sqlite+aiosqlite:///file:{database}?mode=ro&uri=true",
+        poolclass=NullPool,
+    )
 
 
 def create_app_engine(settings: Settings) -> AsyncEngine:

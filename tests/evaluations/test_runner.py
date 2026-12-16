@@ -42,6 +42,9 @@ class _Bindings:
         del user_id, node_id
         return _binding()
 
+    async def resolve_default(self, user_id: str, node_id: str) -> SimpleNamespace:
+        return await self.resolve(user_id, node_id)
+
     async def resolve_config(
         self, user_id: str, node_id: str, config_id: str
     ) -> SimpleNamespace:
@@ -138,6 +141,9 @@ async def test_two_writer_configs_print_side_by_side(
         async def resolve(self, user_id: str, node_id: str) -> SimpleNamespace:
             del user_id, node_id
             return _binding()
+
+        async def resolve_default(self, user_id: str, node_id: str) -> SimpleNamespace:
+            return await self.resolve(user_id, node_id)
 
         async def resolve_config(
             self, user_id: str, node_id: str, config_id: str
@@ -298,6 +304,9 @@ class _ByConfig:
     async def resolve(self, user_id: str, node_id: str) -> SimpleNamespace:
         del user_id, node_id
         return _binding()
+
+    async def resolve_default(self, user_id: str, node_id: str) -> SimpleNamespace:
+        return await self.resolve(user_id, node_id)
 
     async def resolve_config(
         self, user_id: str, node_id: str, config_id: str

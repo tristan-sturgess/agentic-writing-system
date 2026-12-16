@@ -332,6 +332,9 @@ class SqlEvalStore:
         probe_config_ids: list[str],
         instance_id: str,
         live_instance_ids: frozenset[str],
+        outline_config_id: str = "",
+        critique_config_id: str = "",
+        rewrite_config_id: str = "",
     ) -> Batch:
         """Insert a running batch. A live running batch for this user is refused."""
 
@@ -349,6 +352,9 @@ class SqlEvalStore:
             config_id=config_id,
             judge_config_ids=list(judge_config_ids),
             probe_config_ids=list(probe_config_ids),
+            outline_config_id=outline_config_id,
+            critique_config_id=critique_config_id,
+            rewrite_config_id=rewrite_config_id,
             status="running",
             next_index=0,
             instance_id=instance_id,
@@ -369,6 +375,57 @@ class SqlEvalStore:
                     raise BatchAlreadyRunningError
                 await conn.execute(insert(eval_batches).values(**_batch_row(batch)))
             return batch
+
+        return await self._run(op)
+
+    async def insert_fixture_version(self, fixture: Fixture) -> bool:
+        """Insert this exact version. False when that id and version exist.
+
+        `put_fixture` would assign the next version. Import uses this so a
+        copied run still finds the version it names.
+        """
+
+        async def op() -> bool:
+            async with self._engine.connect() as conn:
+                found = await conn.execute(
+                    select(fixtures.c.fixture_id).where(
+                        fixtures.c.fixture_id == fixture.fixture_id,
+                        fixtures.c.version == fixture.version,
+                    )
+                )
+                if found.first() is not None:
+                    return False
+            async with self._engine.begin() as conn:
+                await conn.execute(insert(fixtures).values(**_fixture_row(fixture)))
+            return True
+
+        return await self._run(op)
+
+    async def insert_run(self, run: Run) -> bool:
+        """Insert this run. False when `eval_id` is already stored."""
+
+        async def op() -> bool:
+            async with self._engine.connect() as conn:
+                found = await conn.execute(
+                    select(runs.c.eval_id).where(runs.c.eval_id == run.eval_id)
+                )
+                if found.first() is not None:
+                    return False
+            async with self._engine.begin() as conn:
+                await conn.execute(insert(runs).values(**_run_row(run)))
+            return True
+
+        return await self._run(op)
+
+    async def list_every_run(self) -> list[Run]:
+        """Every run in this database, any user. Import reads this."""
+
+        async def op() -> list[Run]:
+            async with self._engine.connect() as conn:
+                rows = (
+                    await conn.execute(select(runs).order_by(runs.c.started_at))
+                ).all()
+            return [_run_from_row(row) for row in rows]
 
         return await self._run(op)
 
@@ -925,6 +982,9 @@ def _batch_row(batch: Batch) -> dict[str, Any]:
         "config_id": batch.config_id,
         "judge_config_ids": list(batch.judge_config_ids),
         "probe_config_ids": list(batch.probe_config_ids),
+        "outline_config_id": batch.outline_config_id,
+        "critique_config_id": batch.critique_config_id,
+        "rewrite_config_id": batch.rewrite_config_id,
         "status": batch.status,
         "next_index": batch.next_index,
         "instance_id": batch.instance_id,
@@ -947,6 +1007,9 @@ def _batch_from_row(row: Any) -> Batch:
         config_id=row.config_id,
         judge_config_ids=_str_list(_json(row.judge_config_ids)),
         probe_config_ids=_str_list(_json(row.probe_config_ids)),
+        outline_config_id=row.outline_config_id,
+        critique_config_id=row.critique_config_id,
+        rewrite_config_id=row.rewrite_config_id,
         status=row.status,
         next_index=row.next_index,
         instance_id=row.instance_id,

@@ -59,19 +59,43 @@ class LaunchRun(BaseModel):
     config_id: str | None = Field(
         default=None,
         description=(
-            "Writer config. Empty uses the saved selection, which is not changed."
+            "Writer config. Empty uses the node's registry default. Naming one "
+            "does not change the saved selection."
         ),
     )
     judge_config_ids: list[str] = Field(
         default_factory=list,
         description=(
-            "Judge configs. Empty uses the saved selection. Each writes its own scores."
+            "Judge configs. Empty uses the node's registry default. Each writes "
+            "its own scores."
         ),
     )
     probe_config_ids: list[str] = Field(
         default_factory=list,
         description=(
-            "Probe configs. Empty uses the saved selection. Each answers on its own."
+            "Probe configs. Empty uses the node's registry default. Each answers "
+            "on its own."
+        ),
+    )
+    outline_config_id: str | None = Field(
+        default=None,
+        description=(
+            "Outline config for a scene run. Empty uses the node's registry "
+            "default. A chat or narrative launch that names one is refused."
+        ),
+    )
+    critique_config_id: str | None = Field(
+        default=None,
+        description=(
+            "Critique config for a scene run. Empty uses the node's registry "
+            "default. A chat or narrative launch that names one is refused."
+        ),
+    )
+    rewrite_config_id: str | None = Field(
+        default=None,
+        description=(
+            "Rewrite config for a scene run. Empty uses the node's registry "
+            "default. A chat or narrative launch that names one is refused."
         ),
     )
     comment: str = Field(
@@ -143,19 +167,43 @@ class LaunchBatch(BaseModel):
     config_id: str | None = Field(
         default=None,
         description=(
-            "Writer config. Empty uses the saved selection, which is not changed."
+            "Writer config. Empty uses the node's registry default. Naming one "
+            "does not change the saved selection."
         ),
     )
     judge_config_ids: list[str] = Field(
         default_factory=list,
         description=(
-            "Judge configs. Empty uses the saved selection. Each writes its own scores."
+            "Judge configs. Empty uses the node's registry default. Each writes "
+            "its own scores."
         ),
     )
     probe_config_ids: list[str] = Field(
         default_factory=list,
         description=(
-            "Probe configs. Empty uses the saved selection. Each answers on its own."
+            "Probe configs. Empty uses the node's registry default. Each answers "
+            "on its own."
+        ),
+    )
+    outline_config_id: str | None = Field(
+        default=None,
+        description=(
+            "Outline config for a scene run. Empty uses the node's registry "
+            "default. A chat or narrative launch that names one is refused."
+        ),
+    )
+    critique_config_id: str | None = Field(
+        default=None,
+        description=(
+            "Critique config for a scene run. Empty uses the node's registry "
+            "default. A chat or narrative launch that names one is refused."
+        ),
+    )
+    rewrite_config_id: str | None = Field(
+        default=None,
+        description=(
+            "Rewrite config for a scene run. Empty uses the node's registry "
+            "default. A chat or narrative launch that names one is refused."
         ),
     )
     comment: str = Field(
@@ -231,13 +279,34 @@ class BatchView(BaseModel):
         description="Shared by every run. The string the launch sent, or empty."
     )
     config_id: str = Field(
-        description="Writer config the launch named. Empty uses the saved selection."
+        description=(
+            "Writer config the launch named. Empty uses the node's registry default."
+        )
     )
     judge_config_ids: list[str] = Field(
-        description="Judge configs the launch named. Empty uses the saved selection."
+        description=(
+            "Judge configs the launch named. Empty uses the node's registry default."
+        )
     )
     probe_config_ids: list[str] = Field(
-        description="Probe configs the launch named. Empty uses the saved selection."
+        description=(
+            "Probe configs the launch named. Empty uses the node's registry default."
+        )
+    )
+    outline_config_id: str = Field(
+        description=(
+            "Outline config the launch named. Empty uses the node's registry default."
+        )
+    )
+    critique_config_id: str = Field(
+        description=(
+            "Critique config the launch named. Empty uses the node's registry default."
+        )
+    )
+    rewrite_config_id: str = Field(
+        description=(
+            "Rewrite config the launch named. Empty uses the node's registry default."
+        )
     )
     status: str = Field(description="running, then finished or cancelled.")
     next_index: int = Field(
@@ -271,6 +340,9 @@ def batch_view(batch: Batch) -> BatchView:
         config_id=batch.config_id,
         judge_config_ids=list(batch.judge_config_ids),
         probe_config_ids=list(batch.probe_config_ids),
+        outline_config_id=batch.outline_config_id,
+        critique_config_id=batch.critique_config_id,
+        rewrite_config_id=batch.rewrite_config_id,
         status=batch.status,
         next_index=batch.next_index,
         running_fixture_id=running,

@@ -39,6 +39,20 @@ def test_a_launch_without_a_key_is_refused_before_a_run_exists(
     assert created.status_code == 200
     assert created.json()["versions"][0]["version"] == 1
 
+    scene_only = client.post(
+        "/api/runs",
+        json={
+            "fixture_id": "named-cast",
+            "fixture_version": 1,
+            "workflow": "chat",
+            "outline_config_id": "writing",
+        },
+    )
+    assert scene_only.status_code == 422
+    assert scene_only.json()["detail"] == (
+        "outline_config_id applies only to a scene run."
+    )
+
     missing = client.post(
         "/api/runs",
         json={"fixture_id": "named-cast", "fixture_version": 1, "workflow": "chat"},

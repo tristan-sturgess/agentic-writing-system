@@ -231,6 +231,15 @@ class ModelBindings:
         config = await self._config_store.resolve(user_id, node_id)
         return await self._bind(user_id, node_id, config)
 
+    async def resolve_default(self, user_id: str, node_id: str) -> ModelBinding:
+        """The binding for the node's registry default.
+
+        The saved selection is not read. Raises `MissingApiKeyError` when the
+        user has no key, and does not build a chat model in that case.
+        """
+        config = await self._config_store.resolve_default(user_id, node_id)
+        return await self._bind(user_id, node_id, config)
+
     async def resolve_config(
         self, user_id: str, node_id: str, config_id: str
     ) -> ModelBinding:

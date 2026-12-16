@@ -1305,19 +1305,34 @@ export interface components {
             base_commit: string;
             /**
              * Config Id
-             * @description Writer config the launch named. Empty uses the saved selection.
+             * @description Writer config the launch named. Empty uses the node's registry default.
              */
             config_id: string;
             /**
              * Judge Config Ids
-             * @description Judge configs the launch named. Empty uses the saved selection.
+             * @description Judge configs the launch named. Empty uses the node's registry default.
              */
             judge_config_ids: string[];
             /**
              * Probe Config Ids
-             * @description Probe configs the launch named. Empty uses the saved selection.
+             * @description Probe configs the launch named. Empty uses the node's registry default.
              */
             probe_config_ids: string[];
+            /**
+             * Outline Config Id
+             * @description Outline config the launch named. Empty uses the node's registry default.
+             */
+            outline_config_id: string;
+            /**
+             * Critique Config Id
+             * @description Critique config the launch named. Empty uses the node's registry default.
+             */
+            critique_config_id: string;
+            /**
+             * Rewrite Config Id
+             * @description Rewrite config the launch named. Empty uses the node's registry default.
+             */
+            rewrite_config_id: string;
             /**
              * Status
              * @description running, then finished or cancelled.
@@ -3288,19 +3303,34 @@ export interface components {
             set_id?: string | null;
             /**
              * Config Id
-             * @description Writer config. Empty uses the saved selection, which is not changed.
+             * @description Writer config. Empty uses the node's registry default. Naming one does not change the saved selection.
              */
             config_id?: string | null;
             /**
              * Judge Config Ids
-             * @description Judge configs. Empty uses the saved selection. Each writes its own scores.
+             * @description Judge configs. Empty uses the node's registry default. Each writes its own scores.
              */
             judge_config_ids?: string[];
             /**
              * Probe Config Ids
-             * @description Probe configs. Empty uses the saved selection. Each answers on its own.
+             * @description Probe configs. Empty uses the node's registry default. Each answers on its own.
              */
             probe_config_ids?: string[];
+            /**
+             * Outline Config Id
+             * @description Outline config for a scene run. Empty uses the node's registry default. A chat or narrative launch that names one is refused.
+             */
+            outline_config_id?: string | null;
+            /**
+             * Critique Config Id
+             * @description Critique config for a scene run. Empty uses the node's registry default. A chat or narrative launch that names one is refused.
+             */
+            critique_config_id?: string | null;
+            /**
+             * Rewrite Config Id
+             * @description Rewrite config for a scene run. Empty uses the node's registry default. A chat or narrative launch that names one is refused.
+             */
+            rewrite_config_id?: string | null;
             /**
              * Comment
              * @description Stored on the batch and copied onto every run. Empty when omitted.
@@ -3337,19 +3367,34 @@ export interface components {
             workflow: string;
             /**
              * Config Id
-             * @description Writer config. Empty uses the saved selection, which is not changed.
+             * @description Writer config. Empty uses the node's registry default. Naming one does not change the saved selection.
              */
             config_id?: string | null;
             /**
              * Judge Config Ids
-             * @description Judge configs. Empty uses the saved selection. Each writes its own scores.
+             * @description Judge configs. Empty uses the node's registry default. Each writes its own scores.
              */
             judge_config_ids?: string[];
             /**
              * Probe Config Ids
-             * @description Probe configs. Empty uses the saved selection. Each answers on its own.
+             * @description Probe configs. Empty uses the node's registry default. Each answers on its own.
              */
             probe_config_ids?: string[];
+            /**
+             * Outline Config Id
+             * @description Outline config for a scene run. Empty uses the node's registry default. A chat or narrative launch that names one is refused.
+             */
+            outline_config_id?: string | null;
+            /**
+             * Critique Config Id
+             * @description Critique config for a scene run. Empty uses the node's registry default. A chat or narrative launch that names one is refused.
+             */
+            critique_config_id?: string | null;
+            /**
+             * Rewrite Config Id
+             * @description Rewrite config for a scene run. Empty uses the node's registry default. A chat or narrative launch that names one is refused.
+             */
+            rewrite_config_id?: string | null;
             /**
              * Comment
              * @description Text stored on the run. Empty when omitted. The service does not read a diff.

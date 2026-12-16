@@ -54,7 +54,7 @@ from agentic_writing_system.evaluations.chat_workflow import ChatWorkflow
 from agentic_writing_system.evaluations.history import history_points
 from agentic_writing_system.evaluations.models import Fixture, Run, RunFilters, Score
 from agentic_writing_system.evaluations.report import attach_side_usage, side_steps
-from agentic_writing_system.evaluations.runner import Runner
+from agentic_writing_system.evaluations.runner import Runner, scene_config_refusal
 from agentic_writing_system.model_configuration.configs import UnknownConfigError
 from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_eval_store import (
@@ -335,6 +335,14 @@ async def launch_run(
         return _refused(
             f"This fixture's workflow is {fixture.workflow}, not {body.workflow}."
         )
+    refusal = scene_config_refusal(
+        fixture.workflow,
+        outline_config_id=body.outline_config_id,
+        critique_config_id=body.critique_config_id,
+        rewrite_config_id=body.rewrite_config_id,
+    )
+    if refusal is not None:
+        return _refused(refusal)
     runner = _runner(request, user_id)
     try:
         run = await runner.begin(
@@ -344,6 +352,9 @@ async def launch_run(
             probe_config_ids=body.probe_config_ids or None,
             comment=body.comment,
             base_commit=body.base_commit,
+            outline_config_id=body.outline_config_id,
+            critique_config_id=body.critique_config_id,
+            rewrite_config_id=body.rewrite_config_id,
         )
     except MissingApiKeyError:
         return _refused(_NO_KEY)
@@ -359,6 +370,9 @@ async def launch_run(
             config_id=body.config_id,
             judge_config_ids=body.judge_config_ids or None,
             probe_config_ids=body.probe_config_ids or None,
+            outline_config_id=body.outline_config_id,
+            critique_config_id=body.critique_config_id,
+            rewrite_config_id=body.rewrite_config_id,
         ),
         name=f"eval-{run.eval_id}",
     )
@@ -441,6 +455,14 @@ async def launch_batch(
                 f"No workflow adapter is registered for {fixture.workflow}."
             )
         loaded.append(fixture)
+    scene_refusal = scene_config_refusal(
+        "scene" if all(item.workflow == "scene" for item in loaded) else "chat",
+        outline_config_id=body.outline_config_id,
+        critique_config_id=body.critique_config_id,
+        rewrite_config_id=body.rewrite_config_id,
+    )
+    if scene_refusal is not None:
+        return _refused(scene_refusal)
     try:
         batch = await store.start_batch(
             user_id,
@@ -451,6 +473,9 @@ async def launch_batch(
             config_id=body.config_id or "",
             judge_config_ids=list(body.judge_config_ids),
             probe_config_ids=list(body.probe_config_ids),
+            outline_config_id=body.outline_config_id or "",
+            critique_config_id=body.critique_config_id or "",
+            rewrite_config_id=body.rewrite_config_id or "",
             instance_id=request.app.state.instance_id,
             live_instance_ids=liveness.live,
         )
@@ -466,6 +491,9 @@ async def launch_batch(
             comment=body.comment,
             base_commit=body.base_commit,
             batch_id=batch.batch_id,
+            outline_config_id=body.outline_config_id,
+            critique_config_id=body.critique_config_id,
+            rewrite_config_id=body.rewrite_config_id,
         )
     except MissingApiKeyError:
         await store.cancel_batch(user_id, batch.batch_id)
@@ -484,6 +512,9 @@ async def launch_batch(
             config_id=body.config_id,
             judge_config_ids=body.judge_config_ids or None,
             probe_config_ids=body.probe_config_ids or None,
+            outline_config_id=body.outline_config_id,
+            critique_config_id=body.critique_config_id,
+            rewrite_config_id=body.rewrite_config_id,
         ),
         name=f"eval-{run.eval_id}",
     )
@@ -683,6 +714,9 @@ async def _complete(
     config_id: str | None,
     judge_config_ids: list[str] | None,
     probe_config_ids: list[str] | None,
+    outline_config_id: str | None = None,
+    critique_config_id: str | None = None,
+    rewrite_config_id: str | None = None,
 ) -> None:
     try:
         await runner.complete(
@@ -691,6 +725,9 @@ async def _complete(
             config_id=config_id,
             judge_config_ids=judge_config_ids,
             probe_config_ids=probe_config_ids,
+            outline_config_id=outline_config_id,
+            critique_config_id=critique_config_id,
+            rewrite_config_id=rewrite_config_id,
         )
     except asyncio.CancelledError:
         await runner.abandon(run, status="cancelled", error="")

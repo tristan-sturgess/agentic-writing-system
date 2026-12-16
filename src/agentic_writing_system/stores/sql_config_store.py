@@ -26,7 +26,10 @@ from agentic_writing_system.model_configuration.configs import (
     seeded_document,
     select_config,
 )
-from agentic_writing_system.model_configuration.resolution import resolve
+from agentic_writing_system.model_configuration.resolution import (
+    resolve,
+    resolve_default,
+)
 from agentic_writing_system.stores.engine import read_only
 from agentic_writing_system.stores.story_store import StoreBusyError
 from agentic_writing_system.stores.tables import config_documents
@@ -93,6 +96,11 @@ class SqlConfigStore:
     async def resolve(self, user_id: str, node_id: str) -> ModelConfig:
         document = await self._read(user_id)
         return resolve(document, node_id)
+
+    async def resolve_default(self, user_id: str, node_id: str) -> ModelConfig:
+        """The registry role. A read does not write the document."""
+        document = await self._read(user_id)
+        return resolve_default(document, node_id)
 
     async def export(self, user_id: str) -> ConfigDocument:
         return await self._read(user_id)
