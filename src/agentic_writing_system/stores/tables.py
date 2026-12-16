@@ -161,6 +161,52 @@ runs = Table(
     Column("error", Text, nullable=False),
     Column("judge_error", Text, nullable=False),
     Column("stop_requested", Integer, nullable=False),
+    Column("comment", Text, nullable=False, server_default=""),
+    Column("base_commit", Text, nullable=False, server_default=""),
+    Column("batch_id", Text, nullable=False, server_default=""),
+)
+
+eval_sets = Table(
+    "eval_sets",
+    metadata,
+    Column("set_id", Text, primary_key=True),
+    Column("user_id", Text, ForeignKey("users.user_id"), nullable=False),
+    Column("title", Text, nullable=False),
+    Column("note", Text, nullable=False),
+)
+
+eval_set_members = Table(
+    "eval_set_members",
+    metadata,
+    Column(
+        "set_id",
+        Text,
+        ForeignKey("eval_sets.set_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("fixture_id", Text, primary_key=True),
+    Column("position", Integer, nullable=False),
+)
+
+eval_batches = Table(
+    "eval_batches",
+    metadata,
+    Column("batch_id", Text, primary_key=True),
+    Column("user_id", Text, ForeignKey("users.user_id"), nullable=False),
+    Column("set_id", Text, nullable=False),
+    Column("fixture_ids", JSON, nullable=False),
+    Column("comment", Text, nullable=False),
+    Column("base_commit", Text, nullable=False),
+    Column("config_id", Text, nullable=False),
+    Column("judge_config_ids", JSON, nullable=False),
+    Column("probe_config_ids", JSON, nullable=False),
+    Column("outline_config_id", Text, nullable=False, server_default=""),
+    Column("critique_config_id", Text, nullable=False, server_default=""),
+    Column("rewrite_config_id", Text, nullable=False, server_default=""),
+    Column("status", Text, nullable=False),
+    Column("next_index", Integer, nullable=False),
+    Column("instance_id", Text, nullable=False),
+    Column("started_at", DateTime(timezone=True), nullable=False),
 )
 
 commits = Table(
@@ -188,6 +234,9 @@ __all__ = [
     "commits",
     "config_documents",
     "conversations",
+    "eval_batches",
+    "eval_set_members",
+    "eval_sets",
     "fixtures",
     "metadata",
     "records",

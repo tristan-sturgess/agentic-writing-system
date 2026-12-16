@@ -74,6 +74,12 @@ class ComparedRun(BaseModel):
         description="The writer reasoning effort. Empty means none was sent."
     )
     prefix_hash: str = Field(description="SHA-256 of the prefix.")
+    comment: str = Field(
+        description="Text the launch sent. Empty when the launch sent none."
+    )
+    base_commit: str = Field(
+        description="The commit the launch sent. Empty when the launch sent none."
+    )
     checks: list[Check] = Field(description="Deterministic checks.")
     probes: list[ProbeResult] = Field(description="Presence answers.")
     tool_summary: ToolSummary | None = Field(description="Tool counts. Not a score.")
@@ -144,6 +150,8 @@ def _one(run: Run) -> ComparedRun:
         max_tokens=run.max_tokens,
         reasoning_effort=run.reasoning_effort,
         prefix_hash=run.prefix_hash,
+        comment=run.comment,
+        base_commit=run.base_commit,
         checks=list(run.checks),
         probes=list(run.probes),
         tool_summary=run.tool_summary,
@@ -157,6 +165,60 @@ def _one(run: Run) -> ComparedRun:
             None if run.bible_after is None else run.bible_after.model_dump(mode="json")
         ),
     )
+
+
+class DimensionMedian(BaseModel):
+    """The median of one dimension across the judge models of one run.
+
+    One judge's score is that median. A dimension no judge scored is absent.
+    """
+
+    model_config = _FORBID
+
+    target: str = Field(description="bible, arc, or prose.")
+    subject: str = Field(
+        description="The record the scores are about. Empty for the whole artifact."
+    )
+    dimension: str = Field(description="The dimension the models scored.")
+    rubric_version: str = Field(description="The rubric version the scores share.")
+    median: float = Field(
+        description="The median of the judge scores. Not stored on the run."
+    )
+
+
+def dimension_medians(scores: list[Score]) -> list[DimensionMedian]:
+    """Median per dimension. The same grouping and median the comparison uses.
+
+    A single judge's score is the median. A dimension with no judge score is
+    left out. A declined score is not a zero.
+    """
+    grouped: dict[tuple[JudgeTarget, str, str, str], list[int]] = defaultdict(list)
+    for score in scores:
+        if score.source != "judge" or score.value is None:
+            continue
+        key = (score.target, score.subject, score.dimension, score.rubric_version)
+        grouped[key].append(score.value)
+    result: list[DimensionMedian] = []
+    for key, values in grouped.items():
+        target, subject, dimension, rubric_version = key
+        result.append(
+            DimensionMedian(
+                target=target,
+                subject=subject,
+                dimension=dimension,
+                rubric_version=rubric_version,
+                median=float(statistics.median(values)),
+            )
+        )
+    result.sort(
+        key=lambda item: (
+            item.target,
+            item.subject,
+            item.dimension,
+            item.rubric_version,
+        )
+    )
+    return result
 
 
 def spreads(scores: list[Score]) -> list[DimensionSpread]:

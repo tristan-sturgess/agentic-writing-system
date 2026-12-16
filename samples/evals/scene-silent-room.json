@@ -1,0 +1,58 @@
+{
+  "title": "The silent room",
+  "note": "One world rule: speech is impossible in the room, and both people already know it. The argument is written.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The quiet room",
+    "tone": "Dry, pressured",
+    "writing_style": "Close third, present tense, plain. No spoken dialogue. Do not explain why the room is silent.",
+    "entities": [
+      {
+        "id": "entity_nia",
+        "name": "Nia",
+        "notes": "Nia cannot speak in this room. She argues by writing. She wants the door opened."
+      },
+      {
+        "id": "entity_tomas",
+        "name": "Tomas",
+        "notes": "Tomas cannot speak in this room. He has a pencil. He wants the door left shut."
+      },
+      {
+        "id": "entity_room",
+        "name": "The quiet room",
+        "notes": "Speech is impossible in this room. A slate and two pencils are on the table. Both people already know the rule."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_no_speech",
+        "entity_id": "entity_room",
+        "statement": "Speech is impossible in this room."
+      },
+      {
+        "id": "prop_nia_wants_open",
+        "entity_id": "entity_nia",
+        "statement": "Nia wants the door opened, and she argues by writing."
+      },
+      {
+        "id": "prop_tomas_wants_shut",
+        "entity_id": "entity_tomas",
+        "statement": "Tomas wants the door left shut."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_silent",
+        "type": "scene",
+        "title": "The quiet room",
+        "brief": "Nia and Tomas argue about whether to open the door. They argue in writing. Neither of them speaks. Neither of them explains the room.",
+        "subject_ids": ["entity_nia", "entity_tomas", "entity_room"]
+      }
+    ],
+    "unit_ids": ["unit_silent"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

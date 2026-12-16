@@ -16,7 +16,7 @@ from agentic_writing_system.model_configuration.configs import (
 
 
 class ConfigStore(Protocol):
-    """Eight operations. Every one takes the acting user's id.
+    """Every operation takes the acting user's id.
 
     A user with no stored row reads as the seeded document. A read does not
     insert that row. `get` and `delete` raise `UnknownConfigError` for an id
@@ -49,6 +49,10 @@ class ConfigStore(Protocol):
 
     async def resolve(self, user_id: str, node_id: str) -> ModelConfig:
         """The config a node resolves to. An unknown node id still resolves."""
+        ...
+
+    async def resolve_default(self, user_id: str, node_id: str) -> ModelConfig:
+        """The registry role for a node. The saved selection is not read."""
         ...
 
     async def export(self, user_id: str) -> ConfigDocument:

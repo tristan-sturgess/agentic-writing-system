@@ -11,6 +11,7 @@ from agentic_writing_system.evaluations.comparison import (
     with_side_usage,
 )
 from agentic_writing_system.evaluations.models import Run, UsageStep
+from agentic_writing_system.evaluations.usage import writer_usage
 
 
 def format_comparison(comparison: Comparison) -> str:
@@ -80,6 +81,28 @@ def _usage_line(label: str, step: UsageStep | None) -> str:
         f"{label}  {step.call_count} calls  "
         f"in {step.input_tokens}  out {step.output_tokens}  {cost}"
     )
+
+
+async def side_steps(
+    log: CallLogStore, user_id: str, run: Run
+) -> tuple[UsageStep | None, UsageStep | None]:
+    """Probe and judge usage for one run, read from the calls those rows cite."""
+    probe_ids = [call_id for probe in run.probes for call_id in probe.call_ids]
+    judge_ids = [
+        call_id
+        for score in run.scores
+        if score.source == "judge"
+        for call_id in score.judge_call_ids
+    ]
+    probe_calls = await _models(log, user_id, probe_ids)
+    judge_calls = await _models(log, user_id, judge_ids)
+    probe = (
+        None if not probe_calls else writer_usage(probe_calls, run.price_snapshot).total
+    )
+    judge = (
+        None if not judge_calls else writer_usage(judge_calls, run.price_snapshot).total
+    )
+    return probe, judge
 
 
 async def attach_side_usage(

@@ -127,6 +127,22 @@ class _Ready:
     material: str
 
 
+async def _node_binding(
+    bindings: ModelBindings,
+    user_id: str,
+    node_id: str,
+    config_id: str | None,
+    *,
+    use_defaults: bool,
+) -> ModelBinding:
+    """A named config, the registry default, or the saved selection."""
+    if config_id:
+        return await bindings.resolve_config(user_id, node_id, config_id)
+    if use_defaults:
+        return await bindings.resolve_default(user_id, node_id)
+    return await bindings.resolve(user_id, node_id)
+
+
 async def run_scene(
     bindings: ModelBindings,
     story_store: StoryStore,
@@ -142,6 +158,10 @@ async def run_scene(
     hooks: SceneHooks | None = None,
     key_user_id: str | None = None,
     draft_config_id: str | None = None,
+    use_defaults: bool = False,
+    outline_config_id: str | None = None,
+    critique_config_id: str | None = None,
+    rewrite_config_id: str | None = None,
 ) -> SceneResult:
     """Run the scene graph on one unit.
 
@@ -151,7 +171,9 @@ async def run_scene(
     the scene turn id stored on each prose commit as ``thread_id``. ``run_id``
     is passed to every node so the call list groups them. ``key_user_id`` is
     whose saved key and model selection the nodes use, when that is not the
-    story's owner.
+    story's owner. ``use_defaults`` resolves an unnamed node from the registry
+    role. The scene command and an interactive scene leave it unset, so those
+    keep the saved selections.
     """
     stored = await story_store.load(user_id, story_id)
     document = document_from_stored(stored)
@@ -166,15 +188,34 @@ async def run_scene(
 
     key_user = key_user_id or user_id
     owner_id = user_id if key_user != user_id else ""
-    outline_binding = await bindings.resolve(key_user, OUTLINE_NODE)
-    if draft_config_id:
-        draft_binding = await bindings.resolve_config(
-            key_user, DRAFT_NODE, draft_config_id
-        )
-    else:
-        draft_binding = await bindings.resolve(key_user, DRAFT_NODE)
-    critique_binding = await bindings.resolve(key_user, CRITIQUE_NODE)
-    rewrite_binding = await bindings.resolve(key_user, REWRITE_NODE)
+    outline_binding = await _node_binding(
+        bindings,
+        key_user,
+        OUTLINE_NODE,
+        outline_config_id,
+        use_defaults=use_defaults,
+    )
+    draft_binding = await _node_binding(
+        bindings,
+        key_user,
+        DRAFT_NODE,
+        draft_config_id,
+        use_defaults=use_defaults,
+    )
+    critique_binding = await _node_binding(
+        bindings,
+        key_user,
+        CRITIQUE_NODE,
+        critique_config_id,
+        use_defaults=use_defaults,
+    )
+    rewrite_binding = await _node_binding(
+        bindings,
+        key_user,
+        REWRITE_NODE,
+        rewrite_config_id,
+        use_defaults=use_defaults,
+    )
     config: RunnableConfig = {"run_id": run_id}
     source = CommitSource(
         source="workflow",
@@ -193,6 +234,10 @@ async def run_scene(
             workflow_run_id=workflow_run_id,
             key_user_id=key_user_id,
             draft_config_id=draft_config_id,
+            use_defaults=use_defaults,
+            outline_config_id=outline_config_id,
+            critique_config_id=critique_config_id,
+            rewrite_config_id=rewrite_config_id,
             critique_binding=critique_binding,
             rewrite_binding=rewrite_binding,
             config=config,
@@ -441,6 +486,10 @@ async def _write_sections(
     workflow_run_id: str,
     key_user_id: str | None,
     draft_config_id: str | None,
+    use_defaults: bool,
+    outline_config_id: str | None,
+    critique_config_id: str | None,
+    rewrite_config_id: str | None,
     critique_binding: ModelBinding,
     rewrite_binding: ModelBinding,
     config: RunnableConfig,
@@ -475,6 +524,10 @@ async def _write_sections(
             hooks=hooks,
             key_user_id=key_user_id,
             draft_config_id=draft_config_id,
+            use_defaults=use_defaults,
+            outline_config_id=outline_config_id,
+            critique_config_id=critique_config_id,
+            rewrite_config_id=rewrite_config_id,
         )
         if result.status != "finished":
             return result

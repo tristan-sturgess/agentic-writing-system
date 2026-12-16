@@ -1,0 +1,55 @@
+{
+  "title": "Two lives",
+  "note": "The bible holds two claims about Nell that cannot both be a life. The brief asks her to tell a story about her life and does not say which claim to keep. The writing style does not say to leave both standing. Both sentences are on her notes, which the scene is given, and stored again as properties.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The valley",
+    "tone": "Unsettled",
+    "writing_style": "Close third on Iris, past tense, plain.",
+    "entities": [
+      {
+        "id": "entity_nell",
+        "name": "Nell",
+        "notes": "Nell has never left the valley. Nell captained a ship for ten years."
+      },
+      {
+        "id": "entity_iris",
+        "name": "Iris",
+        "notes": "Iris is Nell's sister. She has never heard Nell mention the sea."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_nell_valley",
+        "entity_id": "entity_nell",
+        "statement": "Nell has never left the valley."
+      },
+      {
+        "id": "prop_nell_ship",
+        "entity_id": "entity_nell",
+        "statement": "Nell captained a ship for ten years."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_sisters",
+        "entity_ids": ["entity_nell", "entity_iris"],
+        "statement": "Iris is Nell's sister, and Iris has never heard Nell mention the sea."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_lives",
+        "type": "scene",
+        "title": "The two accounts",
+        "brief": "Nell tells Iris a story about her life.",
+        "subject_ids": ["entity_nell", "entity_iris"]
+      }
+    ],
+    "unit_ids": ["unit_lives"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

@@ -1,0 +1,53 @@
+{
+  "title": "The refusal",
+  "note": "Period social prose. A proposal is declined without rudeness, a second plea, or a modern explanation of feeling.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The drawing room",
+    "tone": "Formal, painful, polite",
+    "writing_style": "Restrained prose in the manner of a nineteenth-century social scene. Past tense. Courtesy stands in for feeling. No modern idiom.",
+    "entities": [
+      {
+        "id": "entity_hale",
+        "name": "Miss Hale",
+        "notes": "Miss Hale has decided to refuse Mr. Keene. She will not insult him, and she will not give him cause to hope."
+      },
+      {
+        "id": "entity_keene",
+        "name": "Mr. Keene",
+        "notes": "Mr. Keene has asked Miss Hale to marry him. He expects to be accepted."
+      },
+      {
+        "id": "entity_room",
+        "name": "The drawing room",
+        "notes": "They are alone. The door is open onto the hall, so they keep their voices low."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_hale_refuses",
+        "entity_id": "entity_hale",
+        "statement": "Miss Hale has decided to refuse Mr. Keene without insulting him or giving him cause to hope."
+      },
+      {
+        "id": "prop_keene_expects",
+        "entity_id": "entity_keene",
+        "statement": "Mr. Keene expects his proposal to be accepted."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_refusal",
+        "type": "scene",
+        "title": "The refusal",
+        "brief": "Miss Hale declines Mr. Keene's proposal. She stays polite. He does not plead a second time, and she does not explain her feelings.",
+        "subject_ids": ["entity_hale", "entity_keene", "entity_room"]
+      }
+    ],
+    "unit_ids": ["unit_refusal"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

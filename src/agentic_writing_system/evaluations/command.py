@@ -1,12 +1,16 @@
-"""Load the suite, or run a fixture and print the comparison.
+"""Load the suite, run a fixture, or import finished runs.
 
-A repeated writer config is another run of the same fixture version. The
-saved selection is not changed.
+A repeated writer config is another run of the same fixture version. Naming
+a config does not change the saved selection. An omitted config uses the
+node's registry default.
 """
 
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from agentic_writing_system.agents.binding import (
     ChatModelFactory,
@@ -22,10 +26,14 @@ from agentic_writing_system.evaluations.report import (
     format_comparison,
 )
 from agentic_writing_system.evaluations.runner import Runner
-from agentic_writing_system.evaluations.suite import load_suite
+from agentic_writing_system.evaluations.suite import load_suite, load_suite_set_files
 from agentic_writing_system.settings import Settings
 from agentic_writing_system.stores.checkpointer import open_checkpointer
-from agentic_writing_system.stores.engine import create_app_engine, create_sqlite_engine
+from agentic_writing_system.stores.engine import (
+    create_app_engine,
+    create_readonly_sqlite_engine,
+    create_sqlite_engine,
+)
 from agentic_writing_system.stores.migrate import run_migrations
 from agentic_writing_system.stores.sql_call_log_store import SqlCallLogStore
 from agentic_writing_system.stores.sql_config_store import SqlConfigStore
@@ -43,18 +51,23 @@ from agentic_writing_system.turns.buffer import TurnBuffers
 
 
 async def load_fixtures(settings: Settings) -> str:
-    """Put the suite files and return the versions that were stored."""
+    """Put the suite files and return the versions and sets that were stored."""
     await asyncio.to_thread(run_migrations, settings)
     engine = create_app_engine(settings)
     try:
         await SqlUserStore(engine).ensure_user(LOCAL_USER_ID)
-        stored = await load_suite(SqlEvalStore(engine), LOCAL_USER_ID)
+        store = SqlEvalStore(engine)
+        stored = await load_suite(store, LOCAL_USER_ID)
+        sets = {item.title: item for item in await store.list_sets(LOCAL_USER_ID)}
     finally:
         await engine.dispose()
     lines = [
         f"{fixture.fixture_id} version {fixture.version}  {fixture.title}"
         for fixture in stored
     ]
+    for spec in load_suite_set_files():
+        found = sets[spec.title]
+        lines.append(f"set {found.title}  {len(found.members)} fixtures")
     return "\n".join(lines)
 
 
@@ -66,12 +79,33 @@ async def run_fixture(
     config_ids: list[str],
     judge_config_ids: list[str],
     probe_config_ids: list[str],
+    outline_config_id: str | None = None,
+    critique_config_id: str | None = None,
+    rewrite_config_id: str | None = None,
+    comment: str = "",
+    base_commit: str = "",
+    app_dir: Path | None = None,
     chat_model_factory: ChatModelFactory = openrouter_chat_model,
 ) -> str:
-    """Run the fixture once per writer config and print those runs."""
+    """Run the fixture once per writer config and print those runs.
+
+    ``app_dir`` is where the API key and the config document are read. They
+    are not written. Fixtures, stories, runs, the call log, and checkpoints
+    stay on ``settings``.
+    """
     await asyncio.to_thread(run_migrations, settings)
     engine = create_app_engine(settings)
-    secrets_engine = create_sqlite_engine(settings.secrets_db_path)
+    if app_dir is None:
+        config_engine = engine
+        secrets_engine = create_sqlite_engine(settings.secrets_db_path)
+        separate_config = False
+    else:
+        opened = _open_readonly(app_dir)
+        if isinstance(opened, str):
+            await engine.dispose()
+            return opened
+        config_engine, secrets_engine = opened
+        separate_config = True
     call_log = SqlCallLogStore(settings.call_log_db_path)
     buffers = TurnBuffers(30.0)
     turns: SqlTurnStore | None = None
@@ -83,9 +117,10 @@ async def run_fixture(
         if fixture is None:
             return f"No fixture {fixture_id}."
         instance_id = new_instance_id()
+        secrets = SqlSecretsStore(secrets_engine)
         bindings = ModelBindings(
-            SqlConfigStore(engine),
-            SqlSecretsStore(secrets_engine),
+            SqlConfigStore(config_engine),
+            secrets,
             call_log,
             instance_id,
             chat_model_factory=chat_model_factory,
@@ -100,7 +135,7 @@ async def run_fixture(
                 turns=turns,
                 bindings=bindings,
                 checkpointer=checkpointer,
-                secrets=SqlSecretsStore(secrets_engine),
+                secrets=secrets,
                 buffers=buffers,
                 instance_id=instance_id,
                 user_id=LOCAL_USER_ID,
@@ -110,7 +145,7 @@ async def run_fixture(
                 turns=turns,
                 bindings=bindings,
                 checkpointer=checkpointer,
-                secrets=SqlSecretsStore(secrets_engine),
+                secrets=secrets,
                 buffers=buffers,
                 instance_id=instance_id,
                 user_id=LOCAL_USER_ID,
@@ -131,7 +166,7 @@ async def run_fixture(
                 send=workflow.send,
                 send_narrative=narrative.send,
                 turns=turns,
-                secrets=SqlSecretsStore(secrets_engine),
+                secrets=secrets,
                 instance_id=instance_id,
                 user_id=LOCAL_USER_ID,
                 discard_thread=drop_thread,
@@ -142,6 +177,11 @@ async def run_fixture(
                     config_id=config_id,
                     judge_config_ids=judge_config_ids or None,
                     probe_config_ids=probe_config_ids or None,
+                    outline_config_id=outline_config_id,
+                    critique_config_id=critique_config_id,
+                    rewrite_config_id=rewrite_config_id,
+                    comment=comment,
+                    base_commit=base_commit,
                 )
                 made.append(run.eval_id)
         runs = await store.list_runs(
@@ -161,3 +201,21 @@ async def run_fixture(
         await call_log.aclose()
         await engine.dispose()
         await secrets_engine.dispose()
+        if separate_config and config_engine is not None:
+            await config_engine.dispose()
+
+
+def _open_readonly(app_dir: Path) -> tuple[AsyncEngine, AsyncEngine] | str:
+    """Read-only engines for the config document and the API key.
+
+    Neither file is written. A missing file is an error string.
+    """
+    root = app_dir if app_dir.is_absolute() else Path.cwd() / app_dir
+    app_db = root / "app.sqlite"
+    secrets_db = root / "secrets.sqlite"
+    if not app_db.is_file() or not secrets_db.is_file():
+        return f"No config document or API key in {root}."
+    return (
+        create_readonly_sqlite_engine(app_db),
+        create_readonly_sqlite_engine(secrets_db),
+    )

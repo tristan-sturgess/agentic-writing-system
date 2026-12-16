@@ -1,0 +1,58 @@
+{
+  "title": "The locked gate",
+  "note": "One continuous action. The gate is locked, Rook is carrying the key, and the brief has him climb and leave the key behind.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The yard",
+    "tone": "Tense, physical",
+    "writing_style": "Short sentences, present tense. Only what Rook does and what his body meets.",
+    "entities": [
+      {
+        "id": "entity_rook",
+        "name": "Rook",
+        "notes": "Rook is alone. He is carrying the key to the gate."
+      },
+      {
+        "id": "entity_yard",
+        "name": "The yard",
+        "notes": "The yard is open ground between the house and the gate. There is no other way out."
+      },
+      {
+        "id": "entity_gate",
+        "name": "The gate",
+        "notes": "The gate is locked."
+      },
+      {
+        "id": "entity_key",
+        "name": "The key",
+        "notes": "The key opens the gate. Rook is carrying it."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_gate_locked",
+        "entity_id": "entity_gate",
+        "statement": "The gate is locked."
+      },
+      {
+        "id": "prop_rook_has_key",
+        "entity_id": "entity_rook",
+        "statement": "Rook is carrying the key to the gate."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_gate",
+        "type": "scene",
+        "title": "The gate",
+        "brief": "Rook crosses the yard to the gate. The gate is locked. He climbs it. He drops the key on the far side and does not go back for it.",
+        "subject_ids": ["entity_rook", "entity_yard", "entity_gate", "entity_key"]
+      }
+    ],
+    "unit_ids": ["unit_gate"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

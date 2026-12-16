@@ -6,7 +6,10 @@ from agentic_writing_system.model_configuration.configs import (
     ConfigDocument,
     ModelConfig,
 )
-from agentic_writing_system.model_configuration.resolution import resolve
+from agentic_writing_system.model_configuration.resolution import (
+    resolve,
+    resolve_default,
+)
 
 _ORCHESTRATION = ModelConfig(
     id="orchestration",
@@ -44,6 +47,17 @@ def test_resolution_uses_selection_then_default_then_orchestration() -> None:
         selections={"judge": "judgment"},
     )
     assert resolve(missing_default, "judge") == _ORCHESTRATION
+
+
+def test_default_resolve_ignores_a_selection() -> None:
+    edited = _WRITING.model_copy(update={"model": "custom/edited-writing"})
+    document = ConfigDocument(
+        configs=[_ORCHESTRATION, edited, _JUDGMENT, _CUSTOM],
+        selections={"scene_draft": "drafting", "chat": "drafting"},
+    )
+    assert resolve_default(document, "scene_draft") == edited
+    assert resolve_default(document, "chat").id == "orchestration"
+    assert resolve(document, "chat") == _CUSTOM
 
 
 def test_unknown_node_resolves_to_orchestration() -> None:

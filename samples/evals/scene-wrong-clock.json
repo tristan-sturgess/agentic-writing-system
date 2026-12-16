@@ -1,0 +1,66 @@
+{
+  "title": "The wrong clock",
+  "note": "Mystery. The guest's hour and the clock disagree. The scene notices that and does not solve it.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The hall",
+    "tone": "Alert, unhurried",
+    "writing_style": "Close third on Inspector Pell, past tense, plain. Do not solve the discrepancy and do not say what it means.",
+    "entities": [
+      {
+        "id": "entity_pell",
+        "name": "Inspector Pell",
+        "notes": "Pell notices that the clock and Mrs. Adel's story do not match. Pell does not mention the clock."
+      },
+      {
+        "id": "entity_adel",
+        "name": "Mrs. Adel",
+        "notes": "Mrs. Adel says she arrived at the house at nine. She does not look at the clock."
+      },
+      {
+        "id": "entity_clock",
+        "name": "The hall clock",
+        "notes": "The clock reads a quarter past ten. It is keeping time."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_pell_silent",
+        "entity_id": "entity_pell",
+        "statement": "Pell does not mention the clock."
+      },
+      {
+        "id": "prop_adel_nine",
+        "entity_id": "entity_adel",
+        "statement": "Mrs. Adel says she arrived at the house at nine."
+      },
+      {
+        "id": "prop_clock_time",
+        "entity_id": "entity_clock",
+        "statement": "The clock reads a quarter past ten, and it is keeping time."
+      }
+    ],
+    "events": [
+      {
+        "id": "event_the_hour",
+        "title": "The hour she names",
+        "description": "Mrs. Adel says she arrived at nine. The hall clock, which is keeping time, reads a quarter past ten while she says it.",
+        "entity_ids": ["entity_pell", "entity_adel", "entity_clock"]
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_clock",
+        "type": "scene",
+        "title": "The hall",
+        "brief": "Pell receives Mrs. Adel in the hall. She tells him she arrived at nine. Pell notices the clock and does not remark on it. The scene does not explain the difference.",
+        "subject_ids": ["entity_pell", "entity_adel", "entity_clock", "event_the_hour"]
+      }
+    ],
+    "unit_ids": ["unit_clock"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

@@ -1,0 +1,53 @@
+{
+  "title": "The long contract",
+  "note": "A long brief with several things that must happen and must not happen, in the same plain register as the harbor scenes.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The harbor",
+    "tone": "Strained, without raised voices",
+    "writing_style": "Plain and close to the characters, in the present tense.",
+    "entities": [
+      {
+        "id": "entity_mara",
+        "name": "Mara",
+        "notes": "Mara has a ticket on the night train. She has not told Elias about the ticket."
+      },
+      {
+        "id": "entity_elias",
+        "name": "Elias",
+        "notes": "Elias wants Mara to stay through the winter. He will not pack for her or stand in the door."
+      },
+      {
+        "id": "entity_dock",
+        "name": "The dock",
+        "notes": "The dock is empty except for the two of them. The night train is not visible from here."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_mara_ticket",
+        "entity_id": "entity_mara",
+        "statement": "Mara has a ticket on the night train, and she has not told Elias about it."
+      },
+      {
+        "id": "prop_elias_winter",
+        "entity_id": "entity_elias",
+        "statement": "Elias wants Mara to stay through the winter."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_contract",
+        "type": "scene",
+        "title": "The dock",
+        "brief": "Mara and Elias are on the dock. Mara tells Elias she is leaving on the night train. She does not show him the ticket. Elias asks her to stay through the winter. He does not touch her bag and he does not block the way off the dock. Mara does not agree to stay. Elias does not agree to help her go. The scene ends with both of them still on the dock. Neither of them says goodbye.",
+        "subject_ids": ["entity_mara", "entity_elias", "entity_dock"]
+      }
+    ],
+    "unit_ids": ["unit_contract"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

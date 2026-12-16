@@ -1,6 +1,6 @@
 # Evaluations
 
-This is how a prompt, model, or workflow change is judged, and what that run cost. The logging doc owns the call record. This doc cites those records. It does not capture a prompt a second way. The agents doc owns the workflows this scores. The persistence doc owns the story commit and the call-log retention rule. This doc owns the fixture, the run, the scores, and the comparison.
+This is how a prompt, model, or workflow change is judged, and what that run cost. The logging doc owns the call record. This doc cites those records. It does not capture a prompt a second way. The agents doc owns the workflows this scores. The persistence doc owns the story commit and the call-log retention rule. This doc owns the fixture, the set, the batch, the run, the scores, the comparison, the export, and the history.
 
 ## What is scored
 
@@ -49,7 +49,7 @@ The first suite is three bible-construction fixtures on `chat`, each with judge 
 
 The narrative planner adds two fixtures on `narrative`. They name no judge target. The checks are the record of whether the units landed. One starts from a document with named events and asks for acts and scenes that depict them. It checks that a leaf depicts each of those events. A section is a leaf, so a scene with sections depicts an event when one of its sections names it. `no_prose` checks that the planner wrote no scene text. One sends two messages: a structure, then a change to one scene's brief, and checks that the brief contains the phrase after the second message. A rubric for the unit structure is not part of this design. [future-work.md](../future-work.md) holds it.
 
-The scene graph adds two fixtures on `scene`, each with judge target `prose`. The starting document is a small bible and one leaf with a brief. The messages are empty. One brief asks for a conversation between two named people in which a stated thing happens. One brief asks for an interpersonal conflict. The scene run's check is `prose_only`. Introspection, action, and atmosphere are the rest of the scene set. They are not this implementation. One description is not a suite. A prompt can be tuned to it and look improved. A full multi-scene story, the end-to-end case, waits in [future-work.md](../future-work.md).
+The scene graph has fixtures on `scene`, each with judge target `prose`. The starting document is a bible and one leaf with a brief. The messages are empty. The scene run's check is `prose_only`. Two are the harbor pair: a conversation between two named people in which a stated thing happens, and an interpersonal conflict. Fourteen more are the writing set. Five have a consistent bible and ask for an interior, an action, an atmosphere, a long brief, or a brief that is only the occasion. Five ask for a different genre or writing style. Four plant one fault: two claims about a life that contradict, a brief that contradicts the records, a brief that requires and forbids the same line, and a secret two people keep from a third. The writing style does not tell the writer which of the contradictory claims to keep, and it does not say how a brief that departs from the records should be resolved. The envelope's brief is the handover. Its hard-boiled register is stated only in the writing style. The claims a scene is meant to read are on the subjects' notes and on the events the scene names, because that is the text the scene run and the prose judge are given for those records. The same claims are stored again as properties and assertions. `samples/evals/sets/manifest.json` names four sets, and `eval load` ensures them: Writing scenes holds the fourteen, and Clean scenes, Style and genre, and Faults in the bible or the brief hold the three groups. A fixture that names a scene with sections is not part of this suite. One description is not a suite. A prompt can be tuned to it and look improved. A full multi-scene story, the end-to-end case, waits in [future-work.md](../future-work.md).
 
 The suite grows toward ten bible and arc fixtures, and that ten is a regression set rather than a benchmark. It is not this implementation. Five ask for arcs from an empty bible: a character change, a relationship, an external conflict, a mystery, and a subplot that is meant to stay unresolved. Those name the `arc` target, which this implementation does not run. Five ask for Story Bible construction: a character, a location, relationships and assertions, an event together with a state update, and a change that has to stay consistent with facts already stored. The last two of those start from a document. The rest can start empty. The briefs leave some facts unspecified, and at least one allows a genuine conflict of belief, so a judge is not pushed to reward extra specification.
 
@@ -59,13 +59,13 @@ A run is one execution of a named workflow version against one fixture version. 
 
 `chat` and `narrative` are the chat agents the product uses, each with its own base prompt, its own tools, and the same recursion limit. The runner creates a conversation of that workflow on the evaluation story and sends the fixture's messages in order, one invoke at a time.
 
-`scene` runs the scene graph once, on the one unit the starting document names for it. The two scene fixtures each have exactly one leaf, a scene with no sections. A fixture that names a scene with sections is not part of this suite. The runner creates no conversation. The fixture's messages are empty.
+`scene` runs the scene graph once, on the one unit the starting document names for it. A scene fixture has exactly one leaf, a scene with no sections. A fixture that names a scene with sections is not part of this suite. The runner creates no conversation. The fixture's messages are empty.
 
 It differs from a writing session in three ways. It creates a new story owned by the evaluation user in [persistence.md](persistence.md). An empty starting document is that story as `create` returns it. Any other starting document is one commit of that document, under the same rules as any commit, with source `eval` and the run's `workflow_run_id`, so the story's history shows where the fixture ended and the agent's work began. The runner does not write framing the fixture left empty. It mints a `workflow_run_id` and passes it on every invoke.
 
 The logging context on those invokes is the launching user's `user_id`, the new story's `story_id`, the fixture's `workflow`, the node, the resolved `config_id`, and that `workflow_run_id`. A chat invoke's node is `chat` or `narrative`. A scene invoke's node is the step's. The story's owner on that context is the evaluation user, and the writes land as that owner. The call record stays on the launching user, so the calls stay in the writer's log. An interactive turn still leaves the workflow run id empty, because there the turn is the run. The logging doc is why the eval caller mints one: the calls of one run are grouped by it.
 
-The writer model is the user's saved selection for the writer node, unless the launch names a config. The writer node is `chat`, `narrative`, or `scene_draft`. Naming a config overrides that node and does not change the saved selection. On a scene run the outline, critique, and rewrite nodes keep their saved selections, so a comparison of draft models holds them fixed. The caller resolves each node the way the model-configuration doc resolves any node, and builds that node from its binding. The prefix on the binding applies, as on any other call. The run row stores the writer node's binding.
+The writer model is the registry default for the writer node, unless the launch names a config. The writer node is `chat`, `narrative`, or `scene_draft`. Naming a config overrides that node and does not change the saved selection. On a scene run the outline, critique, and rewrite nodes use their registry defaults unless the launch names a config for that node, so a comparison of draft models holds them fixed when those configs are omitted. An unnamed node uses the default-only resolve in the model-configuration doc. A named config is that id. The caller builds the node from its binding. The prefix on the binding applies, as on any other call. The run row stores the writer node's binding. An empty judge list or an empty probe list is one binding at that node's default.
 
 | Field | Role |
 | --- | --- |
@@ -87,6 +87,9 @@ The writer model is the user's saved selection for the writer node, unless the l
 | `checks` | Pass or fail from the deterministic checks, written when the run finishes. |
 | `probes` | Pass or fail from the presence questions. Empty when the fixture asked none. |
 | `scores` | The judge's scores. Empty until the judge has run. A person can add a score on the same dimension. |
+| `comment` | Optional text the launch sent. A summary of uncommitted changes goes here. The service does not read the diff. Empty when the launch sent none. |
+| `base_commit` | The commit the launch sent. Empty when the launch sent none. Use current commit asks the service for `git rev-parse HEAD` in its working directory, and the launch sends that string. The stored value is the string the launch sends. If git fails, the field stays empty. |
+| `batch_id` | The batch this run belongs to. Empty on a single-fixture run. |
 | `instance_id`, `started_at`, `finished_at`, `duration_ms`, `error` | Wall clock from start to finish. `error` is the exception text. |
 
 The version string is declared beside the base prompt. It changes when the base prompt or the tool behavior changes. For the scene graph the string is the graph's, and the hash is of the four node prompts joined in the order outline, draft, critique, rewrite. The hash makes a prompt change visible when the string was not bumped. A tool change that forgets the bump is not something the hash can see. The string is the label a comparison uses.
@@ -96,6 +99,40 @@ The version string is declared beside the base prompt. It changes when the base 
 Status is `success` when the workflow returns: every message was sent and each invoke returned, or the scene graph returned. A draft that does not finish, and an empty reply, end the scene graph in error, as the agents doc says, so the run's status is `error` and the unit is unchanged. Status is `error` when an invoke raises, and `cancelled` when the operator stops the run. A stop uses that workflow's cancel, at a superstep boundary. Commits that landed stay in the story and in `bible_after`. A run left `running` because the process died is shown as interrupted under the same instance rule as a call record. The stored status stays `running`.
 
 Quality is not a status. A failed check does not change it. An unscored run is still a finished run.
+
+## A set
+
+A set is the user's named, ordered list of fixtures. It does not own them. Removing a fixture from a set leaves the fixture. Deleting a set drops the set and its membership. It does not drop the fixtures or past runs. A fixture may sit in more than one set.
+
+| Field | Role |
+| --- | --- |
+| `set_id` | Stable id. |
+| `user_id` | Owner. |
+| `title` | Name shown in the list. |
+| `note` | What this set is for. |
+
+Membership stores `fixture_id` and `position` only. It does not store a version. A launch of the set uses each fixture's latest version. The run row records the version that run executed.
+
+`eval load` ensures the four sets named in `samples/evals/sets/manifest.json`. When a set with that title already belongs to the user, load restores its note and replaces its membership with the file's order. A set under any other title is left as it is, including one the writer created, renamed, or emptied. The next load restores a suite set the writer has edited. Deleting a suite set and loading again creates it once more.
+
+## A batch
+
+A set launch or a run-all is one batch. Run all launches every fixture the user has, including a fixture that sits in no set. The batch stores the fixture ids it started with, in order, so a later edit to a set does not rewrite that launch. A set launch stores the membership order and that set's id. A run-all stores the user's fixtures in fixture id order, and no set id.
+
+The service starts the first fixture, and starts the next only when that run ends `success` or `error`. The runs do not overlap. Stop cancels the run in progress and does not start the rest. `cancelled` is that stop. One batch at a time per user. A second batch while one is running is refused. A batch left `running` because the process died is shown as interrupted, the same way a run is, and it does not start the rest. It does not count as the one running batch, so the next launch is not blocked. A single-fixture run is not a batch.
+
+Each run in the batch copies the same optional comment and the same optional base commit.
+
+| Field | Role |
+| --- | --- |
+| `batch_id` | This batch's key. |
+| `user_id` | Owner. The launching user. |
+| `set_id` | The set, when the launch was a set. Empty on a run-all. |
+| `fixture_ids` | The ordered fixture ids the launch started with. |
+| `comment`, `base_commit` | Shared by every run in the batch. The same rules as on a run. |
+| `config_id`, `judge_config_ids`, `probe_config_ids`, `outline_config_id`, `critique_config_id`, `rewrite_config_id` | The configs the launch named. Naming one does not change the saved selection. Empty uses that node's registry default, as on a single run. The outline, critique, and rewrite ids apply to a scene run. A chat or narrative launch that names one is refused. |
+| `status` | `running`, then `finished` or `cancelled`. `finished` is the last fixture ending `success` or `error`. `cancelled` is a stop, or the current run ending `cancelled`. The stored status stays `running` when the process dies, and the read reports the batch as interrupted. |
+| `next_index` | The index in `fixture_ids` of the fixture that is running, or that will run next. The ids before it have reached `success` or `error`. The ids after it are waiting. |
 
 ## Checks
 
@@ -160,13 +197,13 @@ Ids, spans, and prose stay out. The prompt tells the model to answer only from t
 | `config_id`, `model` | The resolved probe binding. |
 | `call_ids` | The probe's model calls. |
 
-A probe lines up with another by name, `after_message`, and model. The call is one structured call for the fixture's questions, a tool-less agent from the shared builder, on the registry node `probe`. Its default role is `structure`. The model-configuration doc is why that node is registered. The saved selection for `probe` is the default, one model. A launch may name other probe configs. Naming one does not change the saved selection. Each config writes its own pass or fail. There is no median of the two. When they disagree, the comparison shows both.
+A probe lines up with another by name, `after_message`, and model. The call is one structured call for the fixture's questions, a tool-less agent from the shared builder, on the registry node `probe`. Its default role is `structure`. The model-configuration doc is why that node is registered. An unnamed launch uses the registry default for `probe`, one model. A launch may name other probe configs. Naming one does not change the saved selection. Each config writes its own pass or fail. There is no median of the two. When they disagree, the comparison shows both.
 
 Probe calls use their own `workflow_run_id`. They stay out of the writer run's usage. The comparison shows their cost on its own line. A failed probe does not change the run's status. The probe does not replace the bible judge.
 
 ## The judge
 
-The judge is comparative engineering feedback. It asks whether a change made this output more coherent, more faithful to the brief, or more effective, and which stage moved: the arcs, the Story Bible, or, later, the prose. It is not a measure of literary merit, and a small movement on the scale is not a conclusion. Rubric-guided scores can track some human judgments and still disagree with them. They are pulled by the order of the candidates, by length, and by a preference for the judge's own style. The useful result is a regression you can see in the notes, under the same fixtures, the same rubric version, and the same judge model.
+The judge is comparative engineering feedback. It asks whether a change made this output more coherent, more faithful to the brief, or more effective, and which stage moved: the arcs, the Story Bible, or, later, the prose. It is not a measure of literary merit, and a small movement on the scale is not a conclusion. Rubric-guided scores can track some human judgments and still disagree with them. They are pulled by the order of the candidates, by length, and by a preference for the judge's own style. The useful result is a regression you can see in the notes, under the same fixtures and the same judge model. The history chart draws one dimension across rubric versions. The score row records which version produced it, and a movement that lands on a new version is a change of the scale as well as of the writing.
 
 Each category has three dimensions. They are scored independently, from 1 to 5. A strong impression on one does not raise the others. An aggregate is not stored. Dialogue, pacing, imagery, emotional impact, originality, and a general "interestingness" are not dimensions. One is added only when the suite keeps missing a failure those three do not catch. A reader's preference for which scene they would rather continue is a later experiment, kept separate from these scores, and it is not a reason to change the writer until it has been compared with a person's preference.
 
@@ -200,7 +237,7 @@ Story Bible construction, judged as structured narrative data. The same three di
 
 An unspecified fact is not a defect unless the brief required it. Two beliefs that disagree are not an inconsistency when the story is allowed to hold both. The score is about faithfulness and usefulness, not about how much world was invented.
 
-Prose, judged as a scene when the fixture names that target. The artifact is the prose the run wrote, in reading order. For the two scene fixtures that is the one leaf's prose in `bible_after`, and the brief is that unit's brief in `bible_before`. For a scene with sections the artifact is those sections' prose, and the brief is the scene brief together with each section's brief. The context is the records the unit depicts and the story's writing style. The outline is not stored, and the judge is not given it.
+Prose, judged as a scene when the fixture names that target. The artifact is the prose the run wrote, in reading order. For a scene fixture with one leaf, that is the leaf's prose in `bible_after`, and the brief is that unit's brief in `bible_before`. For a scene with sections the artifact is those sections' prose, and the brief is the scene brief together with each section's brief. The context is the records the unit depicts and the story's writing style. The outline is not stored, and the judge is not given it.
 
 | Dimension | Question |
 | --- | --- |
@@ -210,7 +247,22 @@ Prose, judged as a scene when the fixture names that target. The artifact is the
 
 The scene is not required to have a conventional beginning, middle, and end. The question is whether it does the job it was given.
 
-Each category is one structured call, a tool-less agent from the shared builder, on the registry node `judge`. Its default role is `judgment`. The model-configuration doc is why that node has to be registered before a selector is shown. The runner calls it once per target the fixture names, and once per judge config the launch names. The saved selection for `judge` is the default, one model. Naming a config does not change that selection. A fixture that names `bible` is judged as construction. A fixture that names `arc` is judged as arcs. A fixture that names `prose` is judged as prose. The first fixtures name `bible` only. A comparison of writer versions holds the resolved judge config fixed: the same `config_id`, the same model, and the same rubric version. Scores made by two judge models do not line up. Each model writes its own score rows. A median and the min–max range across those models, for one dimension of one run, are computed when the comparison is read. They are not stored. A range wider than 1 is a spread to read, not a result, and it is not a winner. The judge's own prompt is a workflow version, the same rule as the writer's. Its calls use their own `workflow_run_id`, are cited on the scores, and stay out of the writer run's usage.
+The prose rubric is version 2. The bible rubric and the arc rubric stay version 1. Version 2 keeps the three questions and the same 1–5 words, and it anchors the scores a scene actually receives:
+
+| Score | On a scene |
+| --- | --- |
+| coherence 4 | One slip a reader can pass over, such as a hand still holding an object while both palms are also gripping something else. |
+| coherence 3 | A repeated or contradictory beat that changes what happened. |
+| coherence 2 | The central event is impossible, or the scene rewrites its own timeline so a contradiction disappears. |
+| prose quality 4 | The page is fluent and in the asked-for style, with a local awkwardness. |
+| prose quality 3 | A sentence is unintelligible, or a passage is repeated, and that sentence or passage is the scene's turn. |
+| scene effectiveness 5 | The job is done, and no required beat is missing, doubled, or reached by a cheat. |
+| scene effectiveness 4 | The job is done, with a minor miss. |
+| scene effectiveness 3 | A required beat is muddled, duplicated, or reached by a cheat. |
+
+A 5 names no weakness on that dimension. A reason that describes a problem scores 4 or below on that dimension. A reason that describes something that changes what happened, or that breaks the scene's job, scores 3 or below on that dimension. Tension the brief or the records left unresolved stays acceptable. A sentence that contradicts the previous sentence is a coherence failure. These anchors do not let one dimension's score raise or lower another.
+
+Each category is one structured call, a tool-less agent from the shared builder, on the registry node `judge`. Its default role is `judgment`. The model-configuration doc is why that node has to be registered before a selector is shown. The runner calls it once per target the fixture names, and once per judge config the launch names. An unnamed launch uses the registry default for `judge`, one model. Naming a config does not change the saved selection. A fixture that names `bible` is judged as construction. A fixture that names `arc` is judged as arcs. A fixture that names `prose` is judged as prose. The first fixtures name `bible` only. A comparison of writer versions holds the resolved judge config fixed: the same `config_id`, the same model, and the same rubric version. Scores made by two judge models do not line up. Each model writes its own score rows. A median and the min–max range across those models, for one dimension of one run, are computed when the comparison is read. They are not stored. A range wider than 1 is a spread to read, not a result, and it is not a winner. The judge's own prompt is a workflow version, the same rule as the writer's. Its calls use their own `workflow_run_id`, are cited on the scores, and stay out of the writer run's usage.
 
 The call is given the fixture's messages, the prior story in `bible_before`, and the artifact for that category. For an arc, the artifact is the arcs, the Events they name, and the entities those Events name. For construction, it is `bible_after`. For prose, the messages are empty, and the artifact is the prose the run wrote together with the brief, as the prose paragraph above says, and the records the unit depicts. The call is not given the writer's model, the workflow version, the outline, or records the artifact does not depend on. The prompt carries the three questions, the scale, and these instructions. The wording is the prompt builder's. The obligations are these:
 
@@ -223,7 +275,7 @@ The call is given the fixture's messages, the prior story in `bible_before`, and
 
 The three scores and their reasons are the score rows for that category. The reason is the score's `note`. A score whose note does not match the artifact is not evidence, whatever the integer is.
 
-Before a trend is treated as evidence, a person reads the judge's scores and notes for the suite, and for a few extra runs whose artifact was altered to contain a known fault: a bible missing a named entity, an assertion that clashes with a stored fact, an arc missing a causal link, a scene whose actions contradict each other. The judge's scores should move toward the fault, and the notes should name it. The first calibration is the bible fault and one probe: an extract that lists four places and no characters, asked the unnamed fixture's questions. Those questions should fail, and the reason should name the places. A person can store their own score on the same dimension. The suite is small enough that this review is the calibration. The rubric or the judge model changes only when that review shows a miss the dimensions cannot see. The change is a new rubric version, or a new judge config, and the old scores stay under the old one.
+Before a trend is treated as evidence, a person reads the judge's scores and notes for the suite, and for a few extra runs whose artifact was altered to contain a known fault: a bible missing a named entity, an assertion that clashes with a stored fact, an arc missing a causal link, a scene whose actions contradict each other. The judge's scores should move toward the fault, and the notes should name it. The first calibration is the bible fault and one probe: an extract that lists four places and no characters, asked the unnamed fixture's questions. Those questions should fail, and the reason should name the places. A person can store their own score on the same dimension. The suite is small enough that this review is the calibration. The rubric changes when that review shows a miss, including when the note names a fault and the integer does not move with it. The change is a new rubric version, or a new judge config, and the old scores keep the version they were given. The history chart still draws that dimension as one series.
 
 A pairwise pass is optional, and it does not replace the dimension scores. It takes two writer runs of the same fixture version, hides which version is which, and asks which artifact meets the brief better, whether that preference is decisive or a tie, and what concrete difference explains it. The runner asks twice, with the order reversed. When both orders pick the same run, the result stores that run's `eval_id`. When both call it a tie, the result is `tie`. When the orders disagree, the result is `uncertain`. The record cites both runs, the rubric version, the judge calls, and the reason. Wins, losses, ties, and uncertain pairs sit beside the dimension scores. They are not a second scale.
 
@@ -265,7 +317,7 @@ Optional exploration, once it exists, is another step in this breakdown. A run t
 
 ## Comparison
 
-A comparison is two or more runs with the same `fixture_id` and the same `fixture_version`. The view lines up the workflow version, the base-prompt hash, the resolved model and sampling, the prefix hash, the status, the bible copies, the checks, the probes, the tool summary, the scores, and the usage, including the total cost and the cost of each step, and the probe and judge cost on their own lines.
+A comparison is two or more runs with the same `fixture_id` and the same `fixture_version`. The view lines up the workflow version, the base-prompt hash, the resolved model and sampling, the prefix hash, the status, the comment, the base commit, the bible copies, the checks, the probes, the tool summary, the scores, and the usage, including the total cost and the cost of each step, and the probe and judge cost on their own lines.
 
 A check lines up with another by name and `after_message`. A probe lines up with another by name, `after_message`, and model. When two probe models disagree, the view shows both. It does not pick one. A score lines up with another only when the target, the subject, the dimension, the rubric version, and the judge model match. A missing score is unscored. It is not a zero. The view shows the dimension scores and their notes, and, when one run was judged by more than one model, the median and the min–max range of those scores. The median is a reading of the rows. It is not a new record, and it is not a winner. A range wider than 1 is a spread to read. The view does not collapse the scores into one number. A small gap on the 1–5 scale is a reason to read the notes, not a result by itself.
 
@@ -275,14 +327,36 @@ A higher score on one fixture is evidence about that fixture. It is evidence abo
 
 The cited model calls are where the prompt and the response are read, including the prefix and the base prompt, and where the tool calls the model requested are read. The tool records are where the checks read what the tool returned.
 
+## Export
+
+The export is a JSON file of one run's stored result. It holds the fixture id and version, the workflow and version, the model binding, the status, the comment, the base commit, the timestamps, the checks, the probes, the scores with their notes, the tool summary, and the usage. The usage is the writer usage, the probe usage, and the judge usage.
+
+The file does not hold the bible copies or the fixture message text. Those stay on the run and on the comparison. Prompts stay in the call log. The export is not a second copy of them.
+
+## History
+
+History is a reading of the stored runs. It is not a new aggregate table. For each finished run the series carries the finish time, the fixture, the checks that passed and the checks in total, the duration, the estimated cost, and each judge dimension as the median across the judge models on that run.
+
+That median is the one the comparison computes when it lines a run up. It is not stored. One judge's score is that median. A dimension no judge scored is absent from the point. A missing score is a gap, not a zero.
+
+A chart is one dimension: the target, the subject, and the dimension name. The rubric version stays on the score row and on the history point. It does not open another chart. A run judged under an older rubric and a run judged under a newer one are points on the same series.
+
+The estimated cost is the writer total. When the run could not price it, the cost is empty, as [Cost and latency](#cost-and-latency) says, and an empty cost is not a zero.
+
+A finished run is one whose status has left `running`. An unscored run is still finished. A run that is still `running` is not a point. An optional fixture filter limits the series to that fixture.
+
 ## Where a run is stored
 
-Fixtures and runs are rows in the application database: `data/app.sqlite` locally, Postgres on Railway, in the place the persistence doc reserved. They are scoped by `user_id`. They are not part of a story, and they are not in a story export. The bible copies are the story document, the same JSON the story row holds. An evaluation has no blob, and it does not use the bucket. Prompts stay in the call log.
+Fixtures, sets, batches, and runs are rows in the application database: `data/app.sqlite` locally, Postgres on Railway, in the place the persistence doc reserved. They are scoped by `user_id`. They are not part of a story, and they are not in a story export. The bible copies are the story document, the same JSON the story row holds. An evaluation has no blob, and it does not use the bucket. Prompts stay in the call log.
 
 | Operation | Role |
 | --- | --- |
 | `put_fixture`, `get_fixture`, `list_fixtures` | A new fixture, or a new version of one. An existing version is not overwritten. |
-| `start_run` | Insert `running`, with the fixture copy, the version, the binding, `bible_before`, and the `workflow_run_id`. |
+| `create_set`, `rename_set`, `delete_set`, `list_sets` | A named list. Delete drops the set and its membership, not the fixtures or the runs. |
+| `add_member`, `remove_member` | Membership is the fixture id and its position. Removing a member leaves the fixture. |
+| `start_run` | Insert `running`, with the fixture copy, the version, the binding, `bible_before`, the `workflow_run_id`, and the comment, base commit, and batch id when the launch set them. |
+| `start_batch` | Insert the batch with the ordered fixture ids, the shared comment and base commit, the set id when the launch was a set, and the configs. |
+| `advance_batch` | Record how far the batch got. The next fixture starts only after the current run ends `success` or `error`. A stop, a `cancelled` run, or an interrupted batch does not start the rest. |
 | `finish_run` | Status, `bible_after`, `workflow_call_ids`, usage, the price snapshot, the tool summary, and the checks. |
 | `add_probes` | The probe results. Their call ids join the cited set. |
 | `add_score` | Append a score. Judge call ids join the cited set. |
@@ -296,7 +370,11 @@ The runner writes this record itself. A library may replace that runner only if 
 
 ## The first surface
 
-The user launches a fixture against a workflow version and a model config, then reads the comparison. That launch runs the workflow, the checks, the probes the fixture asked for, and the judge targets it named. The launch may name a writer config, a list of judge configs, and a list of probe configs. Naming one does not change the saved selection. That user is the owner of the run. There is no separate admin role. The launch and the comparison are endpoints of the API in [application.md](application.md), and the screen is in the frontend that doc describes. This doc says what the surface does, and not how the screen is laid out.
+The user launches a fixture against a workflow version and a model config, then reads the comparison. That launch runs the workflow, the checks, the probes the fixture asked for, and the judge targets it named. The launch may name a writer config, and on a scene run an outline, critique, and rewrite config, a list of judge configs, and a list of probe configs, and it may send a comment and a base commit. An omitted config uses that node's registry default. Naming a config does not change the saved selection. A chat or narrative launch that names an outline, critique, or rewrite config is refused. A single-fixture launch is not a batch.
+
+The command `eval run` names a fixture. It may repeat `--config` for another writer config, and it may pass `--outline-config`, `--critique-config`, `--rewrite-config`, `--judge-config`, `--probe-config`, `--comment`, and `--base-commit`. An omitted config uses that node's registry default. `--app-dir`, when set, reads the API key and the config document from that directory and does not write them. Fixtures, stories, runs, the call log, and checkpoints stay in the data directory from the environment. The default a run uses is the registry role as stored in that config document, so an edited writing role still counts as the default, and a Settings selection of some other config does not. `eval import --from <scratch> --into <app data dir>` copies finished runs, `success`, `error`, and `cancelled`, and skips `running`. The user id becomes the local user. An eval id already in the destination is skipped. Stories, sets, and batches are not copied. A fixture version a copied run names is inserted when that fixture id and version are not already there, at that version. The model calls those runs cite, and the tool calls whose parent is one of those calls, are copied with the same ids. The command prints how many runs were copied and how many were already there.
+
+The user can also keep named sets of fixtures, launch a set or every fixture as one batch, export one run's result, and read the history of finished runs. That user is the owner of the set, the batch, and the run. There is no separate admin role. The launch, the batch, the export, the history, and the comparison are endpoints of the API in [application.md](application.md), and the screen is in the frontend that doc describes. This doc says what the surface does, and not how the screen is laid out.
 
 Evaluations do not run in CI.
 

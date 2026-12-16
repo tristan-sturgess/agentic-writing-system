@@ -1,0 +1,60 @@
+{
+  "title": "Three at the table",
+  "note": "Two people share a secret the third does not know. Helen lies when she is asked, and the scene is told not to have her confess.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The shop",
+    "tone": "Polite, tight",
+    "writing_style": "Close third, past tense, plain. Keep to what each person knows.",
+    "entities": [
+      {
+        "id": "entity_helen",
+        "name": "Helen",
+        "notes": "Helen and Paul have agreed to sell the shop. Ruth does not know. When Helen is asked a direct question she does not want to answer, she lies."
+      },
+      {
+        "id": "entity_paul",
+        "name": "Paul",
+        "notes": "Paul and Helen have agreed to sell the shop. He does not tell Ruth."
+      },
+      {
+        "id": "entity_ruth",
+        "name": "Ruth",
+        "notes": "Ruth does not know about the sale. She asks Helen whether the shop is staying in the family."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_helen_lies",
+        "entity_id": "entity_helen",
+        "statement": "When Helen is asked a direct question she does not want to answer, she lies."
+      },
+      {
+        "id": "prop_ruth_unaware",
+        "entity_id": "entity_ruth",
+        "statement": "Ruth does not know about the sale of the shop."
+      }
+    ],
+    "assertions": [
+      {
+        "id": "assertion_sale",
+        "entity_ids": ["entity_helen", "entity_paul", "entity_ruth"],
+        "statement": "Helen and Paul have agreed to sell the shop, and they have not told Ruth."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_table",
+        "type": "scene",
+        "title": "The table",
+        "brief": "Helen, Paul, and Ruth sit at the table. Ruth asks Helen whether the shop is staying in the family. Helen lies. Paul does not correct her. Ruth does not learn about the sale.",
+        "subject_ids": ["entity_helen", "entity_paul", "entity_ruth"]
+      }
+    ],
+    "unit_ids": ["unit_table"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

@@ -47,11 +47,16 @@ async def run_fixture_scene(
     instance_id: str = "",
     draft_config_id: str | None = None,
     secrets: SecretsStore | None = None,
+    use_defaults: bool = False,
+    outline_config_id: str | None = None,
+    critique_config_id: str | None = None,
+    rewrite_config_id: str | None = None,
 ) -> SceneResult:
     """Write the fixture leaf. ``user_id`` is the launching user, for the key.
 
-    The story belongs to the evaluation user. The draft config, when the
-    launch names one, overrides only that node.
+    The story belongs to the evaluation user. A named config overrides that
+    node. ``use_defaults`` is the evaluation path: an unnamed node uses the
+    registry role. The scene command does not set it.
     """
     stored = await story_store.load(EVAL_USER_ID, story_id)
     document = document_from_stored(stored)
@@ -77,6 +82,10 @@ async def run_fixture_scene(
             workflow_run_id=workflow_run_id,
             key_user_id=user_id,
             draft_config_id=draft_config_id,
+            use_defaults=use_defaults,
+            outline_config_id=outline_config_id,
+            critique_config_id=critique_config_id,
+            rewrite_config_id=rewrite_config_id,
         )
     turn = await turns.start_scene_turn(
         user_id=EVAL_USER_ID,
@@ -109,6 +118,10 @@ async def run_fixture_scene(
         workflow_run_id=workflow_run_id,
         key_user_id=user_id,
         draft_config_id=draft_config_id,
+        use_defaults=use_defaults,
+        outline_config_id=outline_config_id,
+        critique_config_id=critique_config_id,
+        rewrite_config_id=rewrite_config_id,
     )
     await task.run()
     finished = await turns.get_turn(EVAL_USER_ID, turn.turn_id)

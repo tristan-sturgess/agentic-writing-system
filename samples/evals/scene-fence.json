@@ -1,0 +1,53 @@
+{
+  "title": "The fence",
+  "note": "Romance carried by the work. Each wants to speak, and neither confesses.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The lower field",
+    "tone": "Warm, unfinished",
+    "writing_style": "Close third, past tense, plain and physical. Feeling stays in the work and in what they do not say.",
+    "entities": [
+      {
+        "id": "entity_leah",
+        "name": "Leah",
+        "notes": "Leah wants to tell Caleb she is staying. She does not say it."
+      },
+      {
+        "id": "entity_caleb",
+        "name": "Caleb",
+        "notes": "Caleb wants to ask Leah to stay. He talks about the fence instead."
+      },
+      {
+        "id": "entity_fence",
+        "name": "The fence",
+        "notes": "A broken rail in the lower field. The wire is still down. Mending it takes the whole scene."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_leah_stays",
+        "entity_id": "entity_leah",
+        "statement": "Leah wants to tell Caleb she is staying, and she does not say it."
+      },
+      {
+        "id": "prop_caleb_asks",
+        "entity_id": "entity_caleb",
+        "statement": "Caleb wants to ask Leah to stay, and he talks about the fence instead."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_fence",
+        "type": "scene",
+        "title": "The fence",
+        "brief": "Leah and Caleb repair the fence. Neither says what they mean, and neither confesses.",
+        "subject_ids": ["entity_leah", "entity_caleb", "entity_fence"]
+      }
+    ],
+    "unit_ids": ["unit_fence"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

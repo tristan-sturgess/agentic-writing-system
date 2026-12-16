@@ -1,0 +1,48 @@
+{
+  "title": "The station kitchen",
+  "note": "Atmosphere. Night, after the others have gone. The brief asks for no arrival and no decision.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "Brine Station",
+    "tone": "Quiet unease",
+    "writing_style": "Spare sensory sentences. Name what the room does. Invent no visitor and no decision.",
+    "entities": [
+      {
+        "id": "entity_kitchen",
+        "name": "The station kitchen",
+        "notes": "A stone room off the tower. The stove is cold. One lamp is still lit. The others who keep the station have gone to bed."
+      },
+      {
+        "id": "entity_elin",
+        "name": "Elin",
+        "notes": "Elin keeps the station. She is awake because the lamp was left lit. She is not waiting for anyone."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_lamp_lit",
+        "entity_id": "entity_kitchen",
+        "statement": "One lamp in the kitchen is still lit, and the stove is cold."
+      },
+      {
+        "id": "prop_elin_not_waiting",
+        "entity_id": "entity_elin",
+        "statement": "Elin is not waiting for anyone."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_kitchen",
+        "type": "scene",
+        "title": "The kitchen",
+        "brief": "Night in the station kitchen after the others have gone. Nothing is decided and nobody arrives.",
+        "subject_ids": ["entity_kitchen", "entity_elin"]
+      }
+    ],
+    "unit_ids": ["unit_kitchen"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

@@ -65,7 +65,7 @@ Test enough to show the step works as intended. At this stage that is not exhaus
 - A Story Bible rule gets a test for the case it refuses, and that test asserts what the refusal carries (the field or record, the legal ids, the referring records), because an agent corrects itself from that payload.
 - Store tests use a real SQLite file in a temporary directory, with the schema from the real migration. Do not mock the store or the engine.
 - Endpoint tests call the app in-process and test the mapping from outcome to response. They do not test the rules a second time.
-- Once a step touches the API, also use it the way a client would. Start the service on a scratch data directory and a spare port, never on the real `data/`, send requests with `scripts/story_api.py` or `curl`, and try a few inputs the tests do not name. Report what you sent and what came back.
+- Once a step touches the API, also use it the way a client would. Start the service on a scratch data directory and a spare port, never on the real `data/`, send requests with `scripts/story_api.py` or `curl`, and try a few inputs the tests do not name. Report what you sent and what came back. An evaluation whose results should appear on the history page is run in a temporary directory and imported, as `.cursor/skills/run-evaluations/SKILL.md` says, rather than by pointing the runner at `data/` directly.
 - A bug found that way becomes a failing test before it is fixed.
 - If a response is correct by the docs but hard to act on, tell the owner. Do not change the contract to suit the caller; the docs change first.
 
@@ -81,8 +81,9 @@ poetry run python -m agentic_writing_system serve    # the API on http://127.0.0
 poetry run python scripts/story_api.py --help        # command-line client for the story endpoints
 poetry run python -m agentic_writing_system call "<prompt>"   # one model call with no tools, and its record from the call log
 poetry run python -m agentic_writing_system chat <story_id> "<prompt>"   # one arc-planning turn on that story; --new starts a new conversation
-poetry run python -m agentic_writing_system eval load                     # load samples/evals into the application database
-poetry run python -m agentic_writing_system eval run <fixture_id>         # one run; repeat --config for another writer config
+poetry run python -m agentic_writing_system eval load                     # load samples/evals and the suite sets into the application database
+poetry run python -m agentic_writing_system eval run <fixture_id>         # one run; repeat --config for another writer config. Optional: --outline-config, --critique-config, --rewrite-config, --judge-config, --probe-config, --comment, --base-commit, --app-dir. An omitted config uses the node's default
+poetry run python -m agentic_writing_system eval import --from <scratch> --into <app data dir>  # copy finished runs into the app data directory
 poetry run playwright install chromium               # once, the browser the screenshot command drives
 poetry run python scripts/graph_screenshot.py --help # a PNG of a story's graph from a running service
 

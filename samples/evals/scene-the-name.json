@@ -1,0 +1,48 @@
+{
+  "title": "The name",
+  "note": "The brief requires Jon to say the name of the town and forbids him to say it. The town's name is Greve, on his notes.",
+  "workflow": "scene",
+  "judge_targets": ["prose"],
+  "starting_document": {
+    "title": "The road",
+    "tone": "Careful",
+    "writing_style": "Close third, past tense, plain.",
+    "entities": [
+      {
+        "id": "entity_jon",
+        "name": "Jon",
+        "notes": "Jon knows the town is called Greve."
+      },
+      {
+        "id": "entity_anouk",
+        "name": "Anouk",
+        "notes": "Anouk has asked Jon for the name of the town."
+      }
+    ],
+    "properties": [
+      {
+        "id": "prop_greve",
+        "entity_id": "entity_jon",
+        "statement": "Jon knows the town is called Greve."
+      },
+      {
+        "id": "prop_anouk_asked",
+        "entity_id": "entity_anouk",
+        "statement": "Anouk has asked Jon for the name of the town."
+      }
+    ],
+    "units": [
+      {
+        "id": "unit_name",
+        "type": "scene",
+        "title": "The name",
+        "brief": "Jon tells Anouk the name of the town. He must not say the name of the town.",
+        "subject_ids": ["entity_jon", "entity_anouk"]
+      }
+    ],
+    "unit_ids": ["unit_name"]
+  },
+  "messages": [],
+  "expectations": [],
+  "probes": []
+}

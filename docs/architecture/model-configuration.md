@@ -79,6 +79,8 @@ For a node, resolution returns:
 2. The registry default for that node, when that config still exists.
 3. The `orchestration` config.
 
+A second resolve ignores selections: the registry's role for that node when that config exists, otherwise orchestration. An evaluation uses this default-only resolve; Settings and a writing session still use `resolve()`.
+
 An unknown node id has no registry default, so it resolves to `orchestration`. The UI does not offer a selector for an unknown node. Saving a selection rejects an unknown node and rejects a config id that does not exist.
 
 The caller resolves once for the node it is building, then builds an agent from the resolved binding. The binding carries the prefix. The node's own base prompt is supplied separately.
@@ -139,11 +141,12 @@ Each user has one config document of the shape below. Readers and writers go thr
 
 Load and save always put the four roles back if they are missing. A role that is present keeps the user's edits. Custom configs follow, ordered by name. Default selections fill any node the document omits; a selection in the document wins.
 
-The store supports list, get, save, delete, select, resolve, export, and import.
+The store supports list, get, save, delete, select, resolve, resolve_default, export, and import.
 
 - Save creates or updates one config by id. Saving a role id edits that role.
 - Delete on a role id restores the seed. Delete on any other id removes it and drops selections that pointed at it. Those nodes then resolve through the registry default.
 - Select stores a node id to a config id, after the checks in [Resolution](#resolution).
+- `resolve_default` returns the registry role when that config exists, otherwise orchestration. It does not read selections.
 
 Export and import move this document between installations. They do not touch a story.
 
